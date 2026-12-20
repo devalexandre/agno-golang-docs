@@ -1,0 +1,98 @@
+---
+title: Memory Tools
+description: Let an agent read, add, update and delete user memories with MemoryTools.
+---
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/memorytools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	db, err := sqlite.NewSqliteMemoryDb("user_memories", "memories.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	mt, err := memorytools.NewMemoryTools(db, memorytools.WithUserID("john@example.com"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:         model,
+		Instructions:  mt.Instructions,
+		Tools:         []toolkit.Tool{mt},
+		ShowToolsCall: true,
+		Markdown:      true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("My name is John, I live in Lisbon and I love hiking. Please remember that.", true, true)
+	ag.PrintResponse("What do you remember about me?", true, true)
+}
+```
+
+`NewMemoryTools` takes any `memorytools.DB`:
+
+| Method | Description |
+| :--- | :--- |
+| `CreateUserMemory(ctx, m *memory.UserMemory) error` | Stores a new memory. |
+| `GetUserMemories(ctx, userID string) ([]*memory.UserMemory, error)` | Lists a user's memories. |
+| `UpdateUserMemory(ctx, m *memory.UserMemory) error` | Updates a memory. |
+| `DeleteUserMemory(ctx, memoryID string) error` | Deletes a memory. |
+
+The SQLite memory database from `agno/memory/sqlite` implements it. The toolkit manages the memories of one user, set with `WithUserID`.
+
+<Note>
+The agent does not read `AddInstructions`. Pass `mt.Instructions` in `AgentConfig.Instructions`.
+</Note>
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithUserID(id string)` | Sets the user whose memories are managed (default "default"). |
+| `WithGetMemories(b bool)` | Enables or disables GetMemories (default true). |
+| `WithAddMemory(b bool)` | Enables or disables AddMemory (default true). |
+| `WithUpdateMemory(b bool)` | Enables or disables UpdateMemory (default true). |
+| `WithDeleteMemory(b bool)` | Enables or disables DeleteMemory (default true). |
+| `WithThink(b bool)` | Enables or disables Think (default true). |
+| `WithAnalyze(b bool)` | Enables or disables Analyze (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithInstructions(s string)` | Replaces the default instructions. |
+| `WithAddInstructions(b bool)` | Controls whether instructions are added to the prompt (default true). |
+| `WithFewShot(add bool, examples string)` | Controls the few-shot examples (default add_few_shot=true; examples "" uses the defaults). |
+| `WithSessionState(s map[string]interface{})` | Backs the logs/operations with the given map. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Think` | Use this tool as a scratchpad to reason about memory operations, refine your approach, brainstorm memory content, or revise your plan. Call Think whenever you need to figure out what to do next, analyze the user's requirements, plan memory operations, or decide on execution strategy. |
+| `GetMemories` | Use this tool to get a list of memories for the current user from the database. |
+| `AddMemory` | Use this tool to add a new memory to the database. Returns a JSON string containing the created memory information. |
+| `UpdateMemory` | Use this tool to update an existing memory in the database. Returns a JSON string containing the updated memory information. |
+| `DeleteMemory` | Use this tool to delete a memory from the database. Returns a JSON string containing the deletion result. |
+| `Analyze` | Use this tool to evaluate whether the memory operations results are correct and sufficient. If not, go back to Think or use memory operations with refined parameters. |
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/memorytools)
+- [Custom Toolkits](/tools/creating-tools/toolkits)

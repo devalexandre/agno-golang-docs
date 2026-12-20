@@ -1,0 +1,58 @@
+---
+title: Together Embedder
+description: "Embed text with Together using embedder.NewTogetherEmbedder."
+---
+
+`embedder.NewTogetherEmbedder` calls the Together embeddings API at `https://api.together.xyz/v1`. Empty arguments use the defaults below.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewTogetherEmbedder("", "togethercomputer/m2-bert-80M-8k-retrieval", 768)
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "together_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `apiKey` | `TOGETHER_API_KEY` | API key. Empty reads the environment variable. |
+| `model` | `togethercomputer/m2-bert-80M-8k-retrieval` | Embedding model. |
+| `dimensions` | `768` | Vector size. Must match the model output and the vector table. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `TOGETHER_API_KEY` | API key when `apiKey` is empty |
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

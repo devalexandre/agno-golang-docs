@@ -1,0 +1,123 @@
+---
+title: Agentic Memory
+description: "Give the model tools to add, update and delete user memories with tools/memorytools."
+keywords: [agentic memory, memory tools, memorytools, add memory, delete memory]
+---
+
+With agentic memory the model decides when to store, change or forget a fact. It does so through the `memory_tools` toolkit from `agno/tools/memorytools`.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/memorytools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	db, err := memorysqlite.NewSqliteMemoryDb("user_memories", "memory.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	userID := "john@example.com"
+
+	memTools, err := memorytools.NewMemoryTools(db, memorytools.WithUserID(userID))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		Tools:        []toolkit.Tool{memTools},
+		Instructions: memTools.Instructions,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("My name is John and I like to hike in the mountains on weekends.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+
+	resp, err = ag.Run("I stopped hiking. Remove that from my memories.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+
+	memories, err := db.GetUserMemories(context.Background(), userID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range memories {
+		fmt.Printf("- %s\n", m.Memory)
+	}
+}
+```
+
+The model calls `AddMemory` after the first message and `GetMemories` then `DeleteMemory` after the second. The memories are written to the same `memory.MemoryDatabase` that `memory.NewMemory` uses, so an agent with `EnableUserMemories` reads them too.
+
+## Tools
+
+| Tool | Parameters | Effect |
+|------|------------|--------|
+| `Think` | `thought` | Scratchpad for planning memory operations. |
+| `GetMemories` | none | Lists the user's memories with their IDs. |
+| `AddMemory` | `memory`, `topics` | Stores a new memory. |
+| `UpdateMemory` | `memory_id`, `memory`, `topics` | Replaces the text of a memory. |
+| `DeleteMemory` | `memory_id` | Removes a memory. |
+| `Analyze` | `analysis` | Scratchpad for checking the result of the operations. |
+
+## Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `WithUserID(id)` | `"default"` | User whose memories the tools manage. Fixed for the toolkit. |
+| `WithGetMemories(b)`, `WithAddMemory(b)`, `WithUpdateMemory(b)`, `WithDeleteMemory(b)` | `true` | Enable or disable one tool. |
+| `WithThink(b)`, `WithAnalyze(b)` | `true` | Enable or disable the scratchpad tools. |
+| `WithAll()` | | Enable every tool. |
+| `WithInstructions(s)` | built-in | Replace the usage instructions in `Instructions`. |
+| `WithFewShot(add, examples)` | `true`, built-in | Append few-shot examples to `Instructions`. |
+
+`MemoryTools.Instructions` holds the usage instructions. The agent does not add them on its own: pass them in `AgentConfig.Instructions`, as above.
+
+<Warning>
+The user ID is fixed when the toolkit is created. Tool calls do not receive the run's user, so an agent serving several users needs one `MemoryTools` per user. Topics are returned in tool results but not persisted: `memory.UserMemory` has no topics field.
+</Warning>
+
+## Automatic vs Agentic
+
+| | Automatic (`EnableAgenticMemory`) | Agentic (`MemoryTools`) |
+|---|---|---|
+| Who decides | Extraction after every run | The model, through tool calls |
+| Extra model calls | One per run | Tool-call round trips when the model uses them |
+| Update and delete | No | Yes |
+| Per-run user ID | Yes | No, fixed on the toolkit |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Extract memories after every run | [Agent Memory](/memory/agent/overview) |
+| Change memories from code | [Working with Memories](/memory/working-with-memories/overview) |

@@ -1,0 +1,60 @@
+---
+title: Tavily Reader
+description: Extract web page content through the Tavily Extract API with reader.TavilyReader.
+keywords: [tavily, extract, web, reader]
+---
+
+`TavilyReader` sends a URL to Tavily Extract and returns its content.
+
+```go tavily_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewTavilyReader("") // TAVILY_API_KEY
+	r.ExtractDepth = "advanced"
+
+	docs, err := r.Read(ctx, "https://docs.agno.com/introduction")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.ID, len(d.Content))
+	}
+}
+```
+
+The document ID is the URL.
+
+## Setup
+
+```bash
+export TAVILY_API_KEY=your-api-key
+```
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `APIKey` | `TAVILY_API_KEY` | API key |
+| `ExtractFormat` | `markdown` | `markdown` or `text` |
+| `ExtractDepth` | `basic` | `basic` or `advanced` |
+| `Params` | `nil` | Merged into the request body |
+| `AllowedHosts` | `nil` | When set, refuse URLs on other hosts |
+| `BaseURL` | `https://api.tavily.com` | API URL |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Tavily reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/tavily)
+- [Readers overview](/knowledge/concepts/readers/overview)

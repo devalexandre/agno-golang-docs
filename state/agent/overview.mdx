@@ -1,0 +1,67 @@
+---
+title: Agent State
+sidebarTitle: Overview
+description: "Pass state to a single run, or keep persistent session state that the model and your code both change."
+keywords: [session state, agent state, WithSessionState, EnableAgenticState]
+---
+
+An agent handles state two ways: state you hand to one run, and state that belongs to the session.
+
+## Run State
+
+Pass a map with the run and ask the agent to show it to the model:
+
+```go
+resp, err := ag.Run("How many open tickets do I have?",
+	agent.WithSessionState(map[string]interface{}{"open_tickets": 2}),
+	agent.WithAddSessionStateToContext(true),
+)
+```
+
+The map is added to the request as a system message (`Session State: {...}`). It is not stored and not visible to tools. See [State in Context](/state/agent/session-state-in-context).
+
+## Session State
+
+Set `EnableAgenticState: true` and the agent keeps a state map per session:
+
+```go
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Model:              model,
+	DB:                 db,
+	EnableAgenticState: true,
+})
+
+if err := ag.SetSessionState("plan", "pro"); err != nil {
+	log.Fatal(err)
+}
+plan, ok := ag.GetSessionStateValue("plan")
+fmt.Println(plan, ok)
+```
+
+| Method | Effect |
+|--------|--------|
+| `GetSessionState()` | Copy of the whole map |
+| `GetSessionStateValue(key)` | One value and whether it exists |
+| `SetSessionState(key, value)` | Sets a key and saves |
+| `DeleteSessionState(key)` | Removes a key and saves |
+| `ClearSessionState()` | Empties the map and saves |
+
+These methods work on the agent's own session (`AgentConfig.SessionID`). With a `DB`, the state is written to `SessionData["session_state"]` and loaded again on the first run of the session. The methods return an error, and `GetSessionState` returns nil, when `EnableAgenticState` is off.
+
+<Warning>
+Stored state is loaded by the first run of the session. In a new process, calling `SetSessionState` before any run saves the in-memory map, which is still empty, over the stored state. Run the agent once first, or set the values through a run.
+</Warning>
+
+The model sees session state only through the state tools. Add them with `ag.AddTool(agent.NewAgenticStateTool(ag))`; see [Agentic State](/state/agent/agentic-session-state).
+
+## Per User
+
+State belongs to a session, and a session to the user who created it. Give each user their own session IDs (`agent.WithSessionID`). A run by another user on the same session ID does not load the state and cannot save it.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Pass state to one run | [State in Context](/state/agent/session-state-in-context) |
+| Let the model change state | [Agentic State](/state/agent/agentic-session-state) |
+| Store sessions | [Database](/database/overview) |

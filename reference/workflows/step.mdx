@@ -1,0 +1,164 @@
+---
+title: Steps
+sidebarTitle: Steps
+description: "Step, Condition, Loop, Parallel, Router and Steps options, with StepInput and StepOutput."
+mode: wide
+---
+
+```go
+func text(s string) v2.ExecutorFunc {
+	return func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: s}, nil
+	}
+}
+
+parallel := v2.NewParallel(
+	v2.WithParallelName("gather"),
+	v2.WithParallelSteps(text("news"), text("prices")),
+	v2.WithMaxConcurrency(2),
+)
+
+condition := v2.NewCondition(
+	v2.WithConditionName("needs-summary"),
+	v2.WithIf(v2.IfContentContains("news")),
+	v2.WithThen(text("summary")),
+	v2.WithElse(text("skipped")),
+)
+
+router := v2.NewRouter(
+	v2.WithRouterName("by-topic"),
+	v2.WithRouteFunc(func(in *v2.StepInput) string {
+		if strings.Contains(in.GetMessageAsString(), "stock") {
+			return "finance"
+		}
+		return "general"
+	}),
+	v2.WithRoute("finance", text("finance desk")),
+	v2.WithDefaultRoute(text("general desk")),
+)
+
+loop := v2.NewLoop(
+	v2.WithLoopName("refine"),
+	v2.WithLoopSteps(text("draft")),
+	v2.WithMaxIterations(3),
+	v2.WithLoopCondition(func(iteration int, last *v2.StepOutput) bool {
+		return iteration < 2
+	}),
+)
+
+wf := v2.NewWorkflow(
+	v2.WithWorkflowName("pipeline"),
+	v2.WithWorkflowSteps([]interface{}{parallel, condition, router, loop}),
+)
+```
+
+Every container (`Condition`, `Loop`, `Parallel`, `Router`) accepts `*v2.Step`, `v2.ExecutorFunc`, `*v2.Condition`, `*v2.Loop`, `*v2.Parallel` and `*v2.Router` as children.
+
+## Step
+
+`v2.NewStep(options ...StepOption) (*Step, error)`. Give exactly one executor: an agent, a team or a function.
+
+| Option | Default | Description |
+|:--|:--|:--|
+| `WithName(name)` | | Step name, used by `GetStepOutput`. |
+| `WithDescription(desc)` | | Description. |
+| `WithAgent(agent)` | | Run an agent. Any value with `Run(input, opts...)`, `RunStream` and `GetName`, such as `*agent.Agent`. |
+| `WithTeam(team)` | | Run a team. Any value with `Run(prompt)` and `GetName`, such as `*team.Team`. |
+| `WithExecutor(fn)` | | Run a `func(*StepInput) (*StepOutput, error)`. |
+| `WithMaxRetries(n)` | `3` | Retries on failure. |
+| `WithTimeout(seconds)` | | Timeout. |
+| `WithSkipOnFailure(bool)` | `false` | Continue the workflow when the step fails. |
+| `WithStrictValidation(bool)` | `false` | Validate the step input strictly. |
+| `WithStepStreaming(bool)` | `false` | Stream the agent output of the step. |
+
+## Condition
+
+`v2.NewCondition(options ...ConditionOption) *Condition`.
+
+| Option | Description |
+|:--|:--|
+| `WithConditionName(name)`, `WithConditionDescription(desc)` | Name and description. |
+| `WithIf(fn v2.ConditionFunc)` | `func(*StepInput) bool`. |
+| `WithThen(steps...)` | Steps run when the condition is true. |
+| `WithElse(steps...)` | Steps run when it is false. |
+| `WithEvaluateAsync(bool)` | Evaluate asynchronously. |
+
+Condition helpers: `IfTrue`, `IfContentEquals`, `IfContentContains`, `IfHasOutput`, `IfMetadataExists`, `IfMetadataEquals`, `IfAnd`, `IfOr`, `IfNot`.
+
+## Loop
+
+`v2.NewLoop(options ...LoopOption) *Loop`.
+
+| Option | Description |
+|:--|:--|
+| `WithLoopName(name)`, `WithLoopDescription(desc)` | Name and description. |
+| `WithLoopSteps(steps...)` | Steps of each iteration. |
+| `WithMaxIterations(n)` | Maximum iterations. |
+| `WithLoopCondition(fn v2.LoopCondition)` | `func(iteration int, lastOutput *StepOutput) bool`. The loop runs while it returns true, up to `WithMaxIterations`. |
+| `WithBreakOnError(bool)` | Stop on the first error. |
+| `WithCollectOutputs(bool)` | Keep the output of every iteration in `LoopStepOutputs`. |
+
+## Parallel
+
+`v2.NewParallel(options ...ParallelOption) *Parallel`.
+
+| Option | Description |
+|:--|:--|
+| `WithParallelName(name)`, `WithParallelDescription(desc)` | Name and description. |
+| `WithParallelSteps(steps...)` | Steps run concurrently. |
+| `WithMaxConcurrency(n)` | Maximum steps at once. |
+| `WithFailFast(bool)` | Stop on the first error. |
+| `WithWaitForAll(bool)` | Wait for every step. |
+| `WithCombineOutputs(bool)` | Combine the outputs into one. |
+| `WithParallelTimeout(seconds)` | Timeout. |
+| `WithContinueOnError(bool)` | Keep going when a step fails. |
+
+## Router
+
+`v2.NewRouter(options ...RouterOption) *Router`.
+
+| Option | Description |
+|:--|:--|
+| `WithRouterName(name)`, `WithRouterDescription(desc)` | Name and description. |
+| `WithRouteFunc(fn v2.RouterFunc)` | `func(*StepInput) string` returning a route name. |
+| `WithRoute(name, steps...)` | Add a route. |
+| `WithRoutes(map[string][]interface{})` | Add several routes. |
+| `WithDefaultRoute(steps...)` | Steps run when no route matches. |
+| `WithCaseSensitive(bool)` | Match route names with case. |
+| `WithPartialMatch(bool)` | Allow partial matches. |
+
+## Steps
+
+`v2.NewSteps(options ...StepsOption) *Steps` groups steps run in order, with `WithStepsName`, `WithStepsDescription`, `WithStepsList(steps...)`, `WithStepsContinueOnError(bool)` and `WithCollectStepsOutputs(bool)`. A `*Steps` value can be nested in another `*Steps`, or run from a function step with `Execute(ctx, input)`.
+
+## StepInput
+
+| Field / method | Description |
+|:--|:--|
+| `Message` | Workflow input. |
+| `PreviousStepContent` | Content of the previous step. |
+| `PreviousStepOutputs` | Outputs of earlier steps by name. |
+| `AdditionalData` | Extra data. |
+| `Images`, `Videos`, `Audio`, `Files` | Media and documents available to the step. |
+| `GetMessageAsString()` | Input as text. |
+| `GetLastStepContent()` | Content of the previous step. |
+| `GetStepOutput(name)`, `GetStepContent(name)` | Output of a named step. |
+| `GetAllPreviousContent()` | Content of every earlier step as text. |
+| `ReportProgress(content, data)` | Emit a `StepProgress` event while the step runs. |
+
+## StepOutput
+
+| Field | Description |
+|:--|:--|
+| `Content` | Output of the step. |
+| `StepName`, `ExecutorName`, `ExecutorType` | Set by the workflow. |
+| `NextStep` | Name of the next step, when set by the step. |
+| `ParallelStepOutputs`, `LoopStepOutputs` | Outputs of children. |
+| `Metadata` | Metadata. |
+| `Images`, `Videos`, `Audio`, `Files` | Artifacts produced by the step. |
+| `Metrics` | `*StepMetrics`. |
+
+## See also
+
+- [Workflow reference](/reference/workflows/workflow)
+- [Workflow patterns](/workflows/workflow-patterns/overview)

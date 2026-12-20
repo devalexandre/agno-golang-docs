@@ -1,0 +1,52 @@
+---
+title: Structured outputs
+sidebarTitle: Structured outputs
+description: "How OutputSchema fills a Go struct from the model answer, and when to add an output or parser model."
+---
+
+```go
+type User struct {
+	Name  string `json:"name" description:"Full name"`
+	Age   int    `json:"age"`
+	Email string `json:"email"`
+}
+
+user := &User{}
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Context:      context.Background(),
+	Model:        model,
+	Description:  "You extract user profiles.",
+	OutputSchema: user,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+resp, err := ag.Run("Ana Souza, 34, ana@example.com")
+if err != nil {
+	log.Fatal(err)
+}
+parsed := resp.Output.(*User) // same pointer as user
+fmt.Println(parsed.Name, parsed.Age, parsed.Email)
+```
+
+The agent turns the struct into a JSON schema, adds it to the system message and parses the answer into the pointer you passed. `resp.Output` holds the same pointer. Pass a pointer to a slice to get a list.
+
+## Choosing an approach
+
+| Situation | Use |
+|:--|:--|
+| The model follows JSON instructions well | `OutputSchema` |
+| The main model writes good content but bad JSON | `OutputSchema` plus `OutputModel`, a second model that formats the JSON |
+| The main model answers in free text | `ParserModel`, which converts the text into the struct |
+| You need the provider's native JSON mode | `ModelOptions: []models.Option{models.WithResponseFormat(...)}` |
+
+The agent does not switch to the provider's native structured output API on its own. The schema goes in the prompt for every provider.
+
+## Next steps
+
+| Task | Guide |
+|:--|:--|
+| Output example | [Output schema](/examples/agents/input-and-output/output) |
+| Output model example | [Output model](/examples/agents/input-and-output/output-model) |
+| Parser model example | [Parser model](/examples/agents/parser-model) |

@@ -1,0 +1,80 @@
+---
+title: "Registry"
+description: "agno/registry: a catalog of the agents, teams, workflows, models, tools, databases, knowledge, and schemas a stored component config refers to."
+---
+
+A `registry.Registry` maps IDs and names to the live objects of your application, and refuses component IDs reserved by the framework:
+
+```go main.go
+package main
+
+import (
+	"fmt"
+
+	"github.com/devalexandre/agno-golang/agno/registry"
+	"github.com/devalexandre/agno-golang/agno/tools"
+)
+
+type component struct{ id string }
+
+func (c *component) GetID() string { return c.id }
+
+type Report struct {
+	Title string `json:"title"`
+}
+
+func main() {
+	r := registry.New("my-os")
+
+	if err := r.AddAgent(&component{"support-agent"}); err != nil {
+		fmt.Println(err)
+	}
+	if err := r.AddAgent(&component{registry.ManagerTeamID}); err != nil {
+		fmt.Println("refused:", err)
+	}
+
+	r.AddTool(tools.NewEchoTool(), registry.ToolDeclared)
+	r.AddSchema(Report{})
+	r.AddKnowledge("docs", &component{"kb-1"})
+
+	fmt.Println(r.AgentIDs())
+	fmt.Println(r.ToolIsDeclared("EchoTool"))
+	fmt.Printf("%#v\n", r.GetSchema("Report"))
+	if _, err := r.GetKnowledgeStrict("docs"); err != nil {
+		fmt.Println(err)
+	}
+}
+```
+
+## What It Stores
+
+| Kind | Add | Look up |
+|------|-----|---------|
+| Agents, teams, workflows (anything with `GetID()`) | `AddAgent`, `AddTeam`, `AddWorkflow` (return an error for reserved IDs) | `GetAgent`, `GetTeam`, `GetWorkflow`, `AgentIDs`, `AllComponentIDs` |
+| Models | `AddModel` | `GetModel(id, provider)`, `Models` |
+| Tools | `AddTool(tool, registry.ToolDeclared or registry.ToolDiscovered)` | `GetTool`, `ToolIsDeclared` |
+| Functions | `AddFunction(name, fn)` | `GetFunction` |
+| Databases and vector databases | `AddDB`, `AddVectorDB` | `GetDB`, `GetVectorDB` |
+| Memory managers | `AddMemoryManager` | `GetMemoryManager` |
+| Knowledge | `AddKnowledge(name, k)` | `GetKnowledge`, `GetKnowledgeStrict` (error when the name is ambiguous) |
+| Schemas | `AddSchema(example)` | `GetSchema(typeName)` returns a new instance |
+
+## Reserved IDs
+
+| Constant | ID |
+|----------|----|
+| `registry.ManagerTeamID` | `superagent` |
+| `registry.BuilderID` | `platform-builder` |
+| `registry.MiniAgentID` | `miniagent` |
+| `registry.LegacyProductManagerID` | `product-manager-internal` |
+| `registry.FormerRoutineExecutorID` | `company-manager-internal` |
+
+`IsReservedID(id)` checks an ID. `ReserveComponentIDs(ids...)` reserves more.
+
+## Scope
+
+The Go port has no component serialization yet. The registry is the catalog that such rehydration builds on. AgentOS does not read it, and the AgentOS Studio visual builder is not available in Go.
+
+## Developer Resources
+
+- [Component registry cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/registry/component_registry)

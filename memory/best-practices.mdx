@@ -1,0 +1,51 @@
+---
+title: Production Best Practices
+description: "User IDs, model cost, memory list size and error handling for agents with memory."
+sidebarTitle: Best Practices
+keywords: [memory, production, best practices, cost, pruning, user_id]
+---
+
+## Quick Reference
+
+| Practice | Why |
+|----------|-----|
+| Always set a user ID | Without one the agent neither reads nor writes memories. |
+| Use a small model for `memory.NewMemory` | Extraction runs after every run with `EnableAgenticMemory`. |
+| Prune or summarize long lists | Only 10 memories reach the prompt, and search embeds every memory. |
+| Turn on `Debug` while testing | Memory errors are logged, not returned by `Run`. |
+| One `MemoryTools` per user | Its user ID is fixed at creation. |
+
+## Set the User ID per Run
+
+One agent can serve every user. Pass the user on each run instead of creating an agent per user:
+
+```go
+resp, err := ag.Run(input, agent.WithUserID(userID), agent.WithSessionID(sessionID))
+```
+
+`AgentConfig.UserID` is the default for runs that do not pass one. If several users share it, they share memories.
+
+## Control Cost
+
+Automatic extraction (`EnableAgenticMemory`) costs one memory-model call per successful run, whatever the input. Reduce it with:
+
+| Option | How |
+|--------|-----|
+| Cheaper memory model | `memory.NewMemory(cheapModel, db)` while the agent keeps its main model. |
+| Extract less often | Leave `EnableAgenticMemory` off and call `Memory.CreateMemory` from your code when an exchange matters. |
+| Model-driven writes | [MemoryTools](/memory/agent/agentic-memory): the model writes only when it decides to. |
+
+## Keep the List Short
+
+With `EnableUserMemories`, the agent adds 10 memories to the prompt and ignores the rest. Merge or drop old ones with [Memory Optimization](/memory/working-with-memories/memory-optimization) on a schedule, or delete them with `ClearUserMemories` when a user asks.
+
+<Warning>
+With the SQLite backend the agent adds the 10 oldest memories, not the newest: the backend returns the newest first and the agent keeps the end of the list. Keep fewer than 10 memories per user, or summarize them, until this is fixed.
+</Warning>
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Configure agent memory | [Agent Memory](/memory/agent/overview) |
+| Search memories | [Memory Search](/memory/working-with-memories/memory-search) |

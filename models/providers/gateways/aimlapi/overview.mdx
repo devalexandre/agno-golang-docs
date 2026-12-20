@@ -1,0 +1,80 @@
+---
+title: AI/ML API
+sidebarTitle: AI/ML API
+description: Use AI/ML API models with Agno-Go agents.
+---
+
+`aimlapi.NewAIMLAPIChat` connects an agent to the [AI/ML API](https://aimlapi.com) gateway, an OpenAI-compatible API in front of many model vendors.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/aimlapi"
+)
+
+func main() {
+	model, err := aimlapi.NewAIMLAPIChat(
+		models.WithID("gpt-5.6-luna"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `AIMLAPI_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export AIMLAPI_API_KEY=***
+```
+
+```bash Windows
+setx AIMLAPI_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `gpt-5.6-luna` |
+| API key | `models.WithAPIKey` | `AIMLAPI_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.aimlapi.com/v1` |
+| Factory string | `factory.GetModel` | `aimlapi:<model-id>`, `aiml:<model-id>` |
+
+Every request carries attribution headers (`aimlapi.AttributionHeaders`). Headers you pass with `models.WithDefaultHeaders` win on a clash.
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

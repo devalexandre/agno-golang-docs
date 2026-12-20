@@ -1,0 +1,160 @@
+---
+title: Building Teams
+sidebarTitle: Building Teams
+description: "Configure a team with team.TeamConfig: a leader model, member agents, a mode and instructions."
+---
+
+Start with a leader model, two members and instructions. Add guardrails, memory and storage as needed.
+
+## Minimal Example
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/team"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	ctx := context.Background()
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	newsAgent, err := agent.NewAgent(agent.AgentConfig{
+		Context: ctx,
+		Name:    "News Agent",
+		Role:    "Search the web for recent tech news",
+		Model:   model,
+		Tools:   []toolkit.Tool{tools.NewDuckDuckGoTool()},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	financeAgent, err := agent.NewAgent(agent.AgentConfig{
+		Context: ctx,
+		Name:    "Finance Agent",
+		Role:    "Get stock prices and financial data",
+		Model:   model,
+		Tools:   []toolkit.Tool{tools.NewYFinanceTool()},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	researchTeam := team.NewTeam(team.TeamConfig{
+		Context:      ctx,
+		Name:         "Research Team",
+		Model:        model,
+		Members:      []*agent.Agent{newsAgent, financeAgent},
+		Instructions: []string{"Combine the news and the stock data into one short report."},
+	})
+
+	resp, err := researchTeam.Run("What are the trending AI stories and how is NVDA stock doing?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+<Warning>
+Always set `Context`. `team.NewTeam` derives values from it and panics on a nil context.
+</Warning>
+
+## Team Modes
+
+`Mode` defaults to `team.CoordinateMode`. Set it to change how the leader uses the members:
+
+```go
+router := team.NewTeam(team.TeamConfig{
+	Context: ctx,
+	Name:    "Language Router",
+	Mode:    team.RouteMode,
+	Model:   model,
+	Members: []*agent.Agent{englishAgent, japaneseAgent},
+})
+```
+
+| Mode | Leader calls | Members run |
+|------|--------------|-------------|
+| `team.CoordinateMode` | Plan, then synthesis | All, in order |
+| `team.RouteMode` | Selection (one retry if no member is named) | One |
+| `team.CollaborateMode` | Conflict check, then synthesis or resolution | All; concurrently with `Async: true` |
+
+See [Delegation](/teams/delegation) for details.
+
+## Team Members
+
+The leader picks and describes members from their fields. In route mode it sees each member as `N. Name - Role: Description`; in coordinate mode as `N. Name - Role`. Give every member a distinct `Name` and `Role`, and a `Description` when the role alone is ambiguous.
+
+```go
+billing, err := agent.NewAgent(agent.AgentConfig{
+	Context:     ctx,
+	Name:        "Billing",
+	Role:        "Billing specialist",
+	Description: "Handles invoices, refunds and payments",
+	Model:       model,
+})
+```
+
+Each member needs its own `Model`. `agent.NewAgent` returns an error when `Model` is nil; members do not inherit the team model. Members can share one model value.
+
+## TeamConfig
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `Context` | `context.Context` | Base context of every run. Required |
+| `Name` | `string` | Team name. AgentOS accepts it as the team ID |
+| `Role` | `string` | Role of the team |
+| `Description` | `string` | Added to the leader prompts |
+| `Instructions` | `[]string` | Added to the leader prompts |
+| `Model` | `models.AgnoModelInterface` | Leader model |
+| `Members` | `[]*agent.Agent` | Member agents |
+| `Mode` | `team.TeamMode` | `CoordinateMode` (default), `RouteMode` or `CollaborateMode` |
+| `Async` | `bool` | Run members concurrently in collaborate mode |
+| `InputGuardrails` | `[]guardrails.Guardrail` | Check or rewrite the input. See [Team Guardrails](/teams/guardrails) |
+| `OutputGuardrails` | `[]guardrails.Guardrail` | Check or rewrite the final answer |
+| `Followups` | `*agent.FollowupConfig` | Generate suggested follow-up prompts into `RunResponse.Followups` |
+| `Memory` | `memory.MemoryManager` | Memory manager for user memories and session summaries |
+| `SessionID` | `string` | Session to load and save |
+| `UserID` | `string` | User of the session |
+| `EnableUserMemories` | `bool` | Create a user memory from each completed run |
+| `EnableSessionSummaries` | `bool` | Update the session summary after each completed run |
+| `ReadChatHistory` | `bool` | Load the session summary when the team is created |
+| `Storage` | `storage.Storage` | Save the team session (messages, mode, member count) after each run |
+| `ShowMembersResponses` | `bool` | Label each member answer with its name before synthesis |
+| `Debug` | `bool` | Print routing decisions and member errors |
+
+<Note>
+`Tools`, `AddHistoryToMessages`, `NumHistoryRuns`, `EnableAgenticMemory`, `Markdown`, `Stream` and `ShowToolCalls` exist on `TeamConfig` but the team does not use them yet. Give tools to the members, and set `Markdown` on the member agents.
+</Note>
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Run, stream and cancel teams | [Running Teams](/teams/running-teams) |
+| Choose a mode | [Delegation](/teams/delegation) |
+| Add guardrails | [Team Guardrails](/teams/guardrails) |
+| Confirm member tool calls | [Human-in-the-Loop](/teams/human-in-the-loop) |
+
+## Developer Resources
+
+- [Team source](https://github.com/devalexandre/agno-golang/tree/main/agno/team)
+- [Team cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/teams)

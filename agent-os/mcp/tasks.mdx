@@ -1,0 +1,68 @@
+---
+title: "MCP Tasks"
+description: "Run agents, teams, and workflows as MCP tasks: the tool call returns a task at once and the client polls it until the run ends."
+keywords: [agentos, mcp, tasks, long running, background, tasks/cancel]
+---
+
+With `EnableTasks`, a run tool call from a client that declares the `io.modelcontextprotocol/tasks` extension returns a task immediately. The run continues in the background and the client follows it with `tasks/get`.
+
+```go
+server, err := mcpserver.New(nil, &mcpserver.Config{
+	Name:        "shop",
+	Stateless:   true,
+	EnableTasks: true,
+	Expose:      []mcpserver.Exposure{{Component: support, Name: "ask_support"}},
+})
+```
+
+`support` is a `component.Component`, for example `component.FromAgent(agent)`. In an AgentOS, put the same `Config` in `AgentOSOptions.Protocols.MCP`.
+
+## The Client
+
+The Go `MCPTool` follows tasks after `EnableTasks`. `Execute` and agent tool calls block until the task ends, as with a normal call:
+
+```go
+ctx := context.Background()
+shop, err := mcp.NewMCPToolWithTransport("shop", &sdk.StreamableClientTransport{Endpoint: "http://localhost:7777/mcp"})
+if err != nil {
+	log.Fatal(err)
+}
+shop.EnableTasks(10 * time.Minute)
+shop.OnElicitation(confirm)
+if err := shop.Connect(ctx); err != nil {
+	log.Fatal(err)
+}
+defer shop.Close()
+
+out, err := shop.Execute("ask_support", json.RawMessage(`{"message":"Please cancel order 1042."}`))
+```
+
+`EnableTasks(0)` uses `mcp.DefaultTaskTimeout` (30 minutes). When the wait ends early, the client sends `tasks/cancel`.
+
+## Task Lifecycle
+
+| Status | Meaning | Client action |
+|--------|---------|---------------|
+| `working` | The run is executing | Poll `tasks/get` (the server suggests every 2 seconds) |
+| `input_required` | The run paused for confirmation or input | Answer the questions with `tasks/update`, as with [elicitation](/agent-os/mcp/elicitation) |
+| `completed` | The run ended. A run error is a completed task with an error result | Read the result |
+| `failed` | The task failed | Read the error |
+| `cancelled` | `tasks/cancel` stopped the run | None |
+
+## Requirements and Limits
+
+| Constraint | Detail |
+|------------|--------|
+| Opt-in | `EnableTasks: true`. Other tools, and clients without the extension, are served as usual |
+| Protocol | Only MCP 2026-07-28 clients use tasks. Over HTTP that needs `Stateless: true` |
+| Storage | Tasks live in process memory. They are lost on restart and kept one hour after they finish. At most 1000 tasks; when every slot is running, the call is served without a task |
+| Routing | Task requests carry the task ID in the `Mcp-Name` header. Behind a load balancer, route them to the process that holds the task |
+| Ownership | A task is visible only to the authenticated caller that started it. With anonymous callers, the task ID is the only secret |
+| Updates | Polling only. The server sends no `notifications/tasks` |
+
+## Developer Resources
+
+- [AgentOS as MCP server](/agent-os/mcp/mcp)
+- [MCP client tools](/tools/mcp/overview#mcp-tasks)
+- [Run cancellation](/run-cancellation/overview)
+- Cookbook: `cookbook/os/mcp_tasks`

@@ -1,0 +1,63 @@
+---
+title: Field Labeled CSV Reader
+description: Turn each CSV row into a field-labeled document with reader.FieldLabeledCSVReader.
+keywords: [csv, field labeled, reader]
+---
+
+`FieldLabeledCSVReader` writes every row as `Label: value` lines, with an optional title per row.
+
+```go field_labeled_csv_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewFieldLabeledCSVReader()
+	r.ChunkTitles = []string{"Movie"}
+	r.FieldNames = []string{"Title", "Year", "Genre"}
+
+	docs, err := r.Read(ctx, "data/movies.csv")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Printf("%s\n%s\n\n", d.ID, d.Content)
+	}
+}
+```
+
+Output for one row:
+
+```text
+Movie
+Title: Inception
+Year: 2010
+Genre: Sci-Fi
+```
+
+Document IDs are `<file>_row_<n>`. Each row is a complete unit, so no chunking is needed. `ReadBytes(ctx, data, name)` reads in-memory CSV.
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `ChunkTitles` | `nil` | Title line for each row. Titles rotate by row index; one entry is used for every row |
+| `FieldNames` | headers | Labels by position |
+| `FormatHeaders` | `true` | Turn `first_name` into `First Name` |
+| `SkipEmptyFields` | `true` | Omit fields with empty values |
+| `Delimiter` | `','` | Field separator |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Field labeled CSV cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/field_labeled_csv)
+- [Readers overview](/knowledge/concepts/readers/overview)

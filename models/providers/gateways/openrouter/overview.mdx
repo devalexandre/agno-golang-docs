@@ -1,0 +1,80 @@
+---
+title: OpenRouter
+sidebarTitle: OpenRouter
+description: Use the OpenRouter unified API with Agno-Go agents.
+---
+
+`openrouter.NewOpenRouterChat` connects an agent to [OpenRouter](https://openrouter.ai), which routes one OpenAI-compatible API to many vendors.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openrouter"
+)
+
+func main() {
+	model, err := openrouter.NewOpenRouterChat(
+		models.WithID("openai/gpt-4o"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `OPENROUTER_API_KEY` or pass `models.WithAPIKey`. Get a key from [openrouter.ai](https://openrouter.ai/settings/keys).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export OPENROUTER_API_KEY=***
+```
+
+```bash Windows
+setx OPENROUTER_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | none, always pass `models.WithID` |
+| API key | `models.WithAPIKey` | `OPENROUTER_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://openrouter.ai/api/v1` |
+| Factory string | `factory.GetModel` | `openrouter:<model-id>` |
+
+The package exports model constants such as `openrouter.ModelGPT4o` and `openrouter.ModelGPT4Turbo`.
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

@@ -1,0 +1,65 @@
+---
+title: Sentence Transformers Embedder
+description: "Embed text with Sentence Transformers models served by Text Embeddings Inference."
+---
+
+Go cannot load Python models in-process. `embedder.NewSentenceTransformerEmbedder` calls a [Text Embeddings Inference](https://github.com/huggingface/text-embeddings-inference) (TEI) server instead:
+
+```bash
+docker run -p 8080:80 ghcr.io/huggingface/text-embeddings-inference:cpu-1.5 \
+  --model-id sentence-transformers/all-MiniLM-L6-v2
+```
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewSentenceTransformerEmbedder("http://localhost:8080", "sentence-transformers/all-MiniLM-L6-v2", 384)
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "st_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `baseURL` | `SENTENCE_TRANSFORMERS_BASE_URL`, `TEI_BASE_URL`, then `http://localhost:8080` | TEI server URL. |
+| `model` | `sentence-transformers/all-MiniLM-L6-v2` | Model ID. The server decides which model runs. |
+| `dimensions` | `384` | Vector size. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `SENTENCE_TRANSFORMERS_BASE_URL` | Server URL when `baseURL` is empty |
+| `TEI_BASE_URL` | Fallback server URL |
+| `TEI_API_KEY` | Bearer token sent to the server |
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

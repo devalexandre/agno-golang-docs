@@ -1,0 +1,76 @@
+---
+title: llms.txt
+description: Read an llms.txt index and fetch the documentation pages it links to.
+---
+
+Read an llms.txt index and fetch the documentation pages it links to. The toolkit is `llmstxt.LLMsTxtTools`, in package `github.com/devalexandre/agno-golang/agno/tools/llmstxt`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/llmstxt"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{llmstxt.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Use https://docs.agno.com/llms.txt to find how tools are created", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `llmstxt.New(opts ...Option)` | `*LLMsTxtTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithMaxURLs(n int)` | Sets the maximum number of linked URLs (default 20). |
+| `WithSkipOptional(b bool)` | Skips entries of the "Optional" section. |
+| `WithAllowedHosts(hosts ...string)` | Restricts fetching (including redirects) to these hostnames (case-insensitive exact match). Nil allows every host. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 60s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetLlmsTxtIndex` | Read an llms.txt file and return the index of available documentation pages (JSON). Use ReadLlmsTxtUrl afterwards to fetch specific pages. |
+| `ReadLlmsTxtUrl` | Fetch and return the text content of a documentation page. Use after GetLlmsTxtIndex. |
+
+The model sees each function as `llms_txt_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/llmstxt)

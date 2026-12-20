@@ -1,0 +1,92 @@
+---
+title: X (Twitter)
+description: Post, reply, send direct messages and search on X.
+---
+
+Post, reply, send direct messages and search on X. The toolkit is `xtools.XTools`, in package `github.com/devalexandre/agno-golang/agno/tools/xtools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export X_ACCESS_TOKEN=***
+export X_ACCESS_TOKEN_SECRET=***
+export X_BEARER_TOKEN=***
+export X_CONSUMER_KEY=***
+export X_CONSUMER_SECRET=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/xtools"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{xtools.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Search recent posts about Go 1.26", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `xtools.New(opts ...Option)` | `*XTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithBearerToken(s string)` | Sets the app bearer token (default: X_BEARER_TOKEN). |
+| `WithConsumerKey(s string)` | Sets the consumer key (default: X_CONSUMER_KEY). |
+| `WithConsumerSecret(s string)` | Sets the consumer secret (default: X_CONSUMER_SECRET). |
+| `WithAccessToken(s string)` | Sets the user access token (default: X_ACCESS_TOKEN). |
+| `WithAccessTokenSecret(s string)` | Sets the user access token secret (default: X_ACCESS_TOKEN_SECRET). |
+| `WithIncludePostMetrics(v bool)` | Adds engagement metrics to SearchPosts results. |
+| `WithWaitOnRateLimit(v bool)` | Sleeps until the rate-limit reset (max 15m) and retries once on HTTP 429. |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `CreatePost` | Create a new X post. Returns JSON with the post URL or an error. |
+| `ReplyToPost` | Reply to an existing post. Returns JSON with the reply URL or an error. |
+| `SendDm` | Send a direct message to a user (username or numeric user ID). |
+| `GetUserInfo` | Retrieve profile information (id, name, description, follower counts) about a user. |
+| `GetHomeTimeline` | Retrieve the authenticated user's home timeline. |
+| `SearchPosts` | Search for recent posts matching a query. |
+
+The model sees each function as `x_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/xtools)

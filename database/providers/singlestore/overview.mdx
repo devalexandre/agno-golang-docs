@@ -1,0 +1,106 @@
+---
+title: SingleStore
+sidebarTitle: Overview
+description: "Store agent sessions, runs and approvals in SingleStore with singlestore.New."
+---
+
+`singlestore.New` stores sessions and runs in SingleStore over the MySQL wire protocol.
+
+## Setup
+
+```bash
+docker run -d -p 3306:3306 -e ROOT_PASSWORD=pw ghcr.io/singlestore-labs/singlestoredb-dev
+```
+
+Then create the database: `CREATE DATABASE agno;`
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/singlestore"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := singlestore.New("root:pw@tcp(localhost:3306)/agno", "agno")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Config
+
+`singlestore.New(conn, tablePrefix string)` opens the connection and pings the server.
+
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `conn` | `SINGLESTORE_DSN` | MySQL-protocol DSN, for example `admin:pass@tcp(svc-xxx.singlestore.com:3306)/agno?tls=true` |
+| `tablePrefix` | `"agno"` | Prefix of every table |
+
+Use `singlestore.NewWithDB(db *sql.DB, tablePrefix string)` to reuse an existing connection pool. `db.DB()` returns the underlying `*sql.DB`.
+
+## Tables
+
+`CreateTables` creates these tables, named from the table prefix (default `agno`):
+
+| Table | Content |
+|-------|---------|
+| `{prefix}_sessions` | Sessions |
+| `{prefix}_runs` | Runs |
+| `{prefix}_approvals` | Approval records |
+| `{prefix}_component_metrics`, `{prefix}_metrics_state` | Metrics |
+| `{prefix}_knowledge` | Knowledge content rows |
+
+The store implements `storage.DB`, `storage.SessionSearcher`, `storage.MetricsStore`, `storage.KnowledgeStorage` and `approval.Store`. See [Session Search](/database/session-search) and [Metrics](/database/metrics).
+
+## Teams
+
+This backend does not implement `storage.Storage`, so it cannot be used as `TeamConfig.Storage`. Use [SQLite](/database/providers/sqlite/overview) or a document backend for teams.
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Table names](/database/providers/selecting-tables)
+- [Cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/singlestore)

@@ -1,0 +1,90 @@
+---
+title: Financial Datasets
+description: Financial statements, prices, filings and news from Financial Datasets.
+---
+
+Financial statements, prices, filings and news from Financial Datasets. The toolkit is `financialdatasets.FinancialDatasetsTools`, in package `github.com/devalexandre/agno-golang/agno/tools/financialdatasets`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export FINANCIAL_DATASETS_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/financialdatasets"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{financialdatasets.NewFinancialDatasetsTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Get Apple's latest income statement", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `financialdatasets.NewFinancialDatasetsTools(opts ...Option)` | `*FinancialDatasetsTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default FINANCIAL_DATASETS_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the per-request timeout (default 30s). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetIncomeStatements` | Get income statements for a ticker. |
+| `GetBalanceSheets` | Get balance sheets for a ticker. |
+| `GetCashFlowStatements` | Get cash flow statements for a ticker. |
+| `GetSegmentedFinancials` | Get segmented financials for a ticker. |
+| `GetFinancialMetrics` | Get financial metrics for a ticker. |
+| `GetCompanyInfo` | Get company information for a ticker. |
+| `GetStockPrices` | Get stock prices for a ticker. |
+| `GetEarnings` | Get earnings data for a ticker. |
+| `GetInsiderTrades` | Get insider trades for a ticker. |
+| `GetInstitutionalOwnership` | Get institutional ownership data for a ticker. |
+| `GetNews` | Get market news, optionally filtered by ticker. |
+| `GetSecFilings` | Get SEC filings for a ticker. |
+| `GetCryptoPrices` | Get cryptocurrency prices. |
+| `SearchTickers` | Search for tickers based on a query. |
+
+The model sees each function as `financial_datasets_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/financialdatasets)

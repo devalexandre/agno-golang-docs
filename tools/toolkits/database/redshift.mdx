@@ -1,0 +1,90 @@
+---
+title: Redshift
+description: Inspect and query an Amazon Redshift database.
+---
+
+Inspect and query an Amazon Redshift database. The toolkit is `redshift.RedshiftTools`, in package `github.com/devalexandre/agno-golang/agno/tools/redshift`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export REDSHIFT_DATABASE=***
+export REDSHIFT_HOST=***
+export REDSHIFT_PASSWORD=***
+export REDSHIFT_USER=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/redshift"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{redshift.NewRedshiftTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the tables and summarize the sales table", true, true)
+}
+```
+
+The toolkit connects with the PostgreSQL wire protocol (`github.com/lib/pq`).
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `redshift.NewRedshiftTools(opts ...Option)` | `*RedshiftTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithHost(h string)` | Sets the cluster endpoint (default REDSHIFT_HOST). |
+| `WithPort(p int)` | Sets the port (default 5439). |
+| `WithDatabase(d string)` | Sets the database (default REDSHIFT_DATABASE). |
+| `WithCredentials(user, password string)` | Sets user and password (default REDSHIFT_USER / REDSHIFT_PASSWORD). |
+| `WithSSL(b bool)` | Toggles SSL (default true -> sslmode=require). |
+| `WithTableSchema(s string)` | Sets the schema for table operations (default "public"). |
+| `WithDB(db *sql.DB)` | Supplies an existing connection (bypasses DSN construction). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ShowTables` | Lists all tables in the configured schema. |
+| `DescribeTable` | Provides the schema (column name, data type, is nullable) for a given table. |
+| `SummarizeTable` | Computes and returns key summary statistics for a table's columns. |
+| `InspectQuery` | Shows the execution plan for a SQL query (using EXPLAIN). |
+| `RunQuery` | Runs a read-only SQL query and returns the result. |
+| `ExportTableToPath` | Exports a table's data to a local CSV file. |
+
+The model sees each function as `redshift_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/redshift)

@@ -1,0 +1,108 @@
+---
+title: "AgentOS Reference"
+sidebarTitle: "Overview"
+description: "AgentOSOptions, AgentOSSettings, and the methods of agno/os.AgentOS."
+---
+
+`agnoos.NewAgentOS` builds the runtime from your agents, teams, and workflows. `Serve` starts the HTTP server.
+
+```go
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:        "demo-os",
+	Name:        agnoos.StringPtr("Demo AgentOS"),
+	Description: agnoos.StringPtr("Agents, a team and a workflow"),
+	Agents:      []*agent.Agent{researcher, writer},
+	Teams:       []*team.Team{planners},
+	Workflows:   []*v2.Workflow{shout},
+	Settings: &agnoos.AgentOSSettings{
+		Host:       "0.0.0.0",
+		Port:       7777,
+		EnableCORS: true,
+		Timeout:    5 * time.Minute,
+	},
+})
+if err != nil {
+	log.Fatal(err)
+}
+log.Fatal(app.Serve())
+```
+
+Import the package as `agnoos "github.com/devalexandre/agno-golang/agno/os"`. The alias avoids a clash with the standard `os` package.
+
+## AgentOSOptions
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `OSID` | `string` | Required. Identifies the instance. It is the default JWT audience. |
+| `Name` | `*string` | Display name. Default: `OSID`. |
+| `Description` | `*string` | Description shown by `/config` and the interfaces. |
+| `Version` | `*string` | Version string. Default: `1.0.0`. |
+| `Agents` | `[]*agent.Agent` | Agents served under `/agents`. |
+| `Teams` | `[]*team.Team` | Teams served under `/teams`. |
+| `Workflows` | `[]*v2.Workflow` | Workflows served under `/workflows`. A workflow without `WorkflowID` gets one generated from its name. |
+| `Knowledge` | `[]knowledge.Knowledge` | Knowledge bases served by the `/knowledge` routes, in addition to the ones found on agents. |
+| `Config` | `*AgentOSConfig` | UI configuration. See [Configuration](/agent-os/config). |
+| `Settings` | `*AgentOSSettings` | Server settings. See below. |
+| `DB` | `agnoos.Database` | Database for sessions, runs, memories, eval runs, and metrics. Default: `NewInMemoryDB("agno-storage")`. |
+| `Databases` | `[]agnoos.Database` | Extra databases, selected per request with `?db_id=`. |
+| `JWT` | `*JWTConfig` | JWT authentication and RBAC. Replaces the security key. See [JWT middleware](/agent-os/middleware/jwt). |
+| `Protocols` | `ProtocolOptions` | MCP, A2A, and AG-UI mounts. See [Interfaces](/agent-os/interfaces/overview). |
+| `EnableMCP` | `bool` | Mount the MCP server with every default tool. |
+| `Telemetry` | `bool` | Export an OpenTelemetry span per HTTP request. See [Tracing](/agent-os/tracing/overview). |
+| `Middleware` | `[]interface{}` | Extra `gin.HandlerFunc` middleware. Other types are ignored. |
+| `Interfaces` | `[]AgentOSInterface` | Objects with `Initialize()` and `Shutdown()` hooks called by `NewAgentOS` and `Shutdown`. |
+
+## AgentOSSettings
+
+When `Settings` is nil, AgentOS uses the defaults in the table. When you pass `Settings`, unset fields keep their zero value, so set `Host`, `Port`, and `EnableCORS` explicitly.
+
+| Field | Default (nil `Settings`) | Description |
+|-------|--------------------------|-------------|
+| `Host` | `0.0.0.0` | Listen address |
+| `Port` | `8080` | Listen port |
+| `Debug` | `false` | Gin debug mode and request logs |
+| `Timeout` | `30s` | HTTP read and write timeout. Raise it for long streaming runs. `0` disables it. |
+| `EnableCORS` | `true` | Enable the CORS middleware |
+| `CORSAllowedOrigins` | none | Origins allowed in addition to the Agno defaults. `"*"` allows any origin. |
+| `CORSOriginPatterns` | none | Regular expressions matched against the full origin |
+| `SecurityKey` | none | Bearer token required on every non-public route. See [Security](/agent-os/security/overview). |
+| `EnableTLS` | `false` | Serve HTTPS with `CertFile` and `KeyFile` |
+| `CertFile`, `KeyFile` | none | TLS certificate and key paths |
+
+The default CORS origins are `http://localhost:3000`, `https://agno.com`, `https://www.agno.com`, `https://app.agno.com`, `https://os-stg.agno.com`, and `https://os.agno.com`. The same origin policy applies to preflight requests, WebSocket upgrades, and auth errors.
+
+## Methods
+
+| Method | Description |
+|--------|-------------|
+| `Serve() error` | Builds the router and listens on `Host:Port` (HTTPS when `EnableTLS`). Blocks until the server stops. |
+| `GetApp() *gin.Engine` | Builds and returns the Gin router with every route mounted. Use it to add routes and serve it yourself. See [Custom routes](/agent-os/custom-fastapi/overview). |
+| `Shutdown() error` | Shuts down interfaces and gracefully stops the server started by `Serve` (5 second timeout). See [Startup and shutdown](/agent-os/lifespan). |
+| `RunDiagnostics(ctx, requiredEnv...) *DiagnosticReport` | Checks the database, auth, components, and environment without calling a model. See [Diagnostics](/agent-os/diagnostics). |
+| `Registry() *component.Registry` | The agents, teams, workflows, and `Protocols.Extra` components as a protocol-neutral registry |
+| `GetOSID()`, `GetName()`, `GetDescription()`, `GetVersion()` | Instance metadata |
+| `GetAgents()`, `GetTeams()`, `GetWorkflows()` | Registered components |
+| `GetConfig()`, `GetSettings()` | Configuration and settings |
+
+`Serve` calls `GetApp` and builds a new router each time. Routes you add to the router returned by an earlier `GetApp` call are not served by `Serve`.
+
+## Databases
+
+AgentOS stores the sessions and runs it executes, plus memories, eval runs, and daily metrics, in an `agnoos.Database`. The Go port ships `agnoos.NewInMemoryDB(id)`. Data is lost when the process exits.
+
+```go
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:      "my-os",
+	Agents:    []*agent.Agent{assistant},
+	DB:        agnoos.NewInMemoryDB("main"),
+	Databases: []agnoos.Database{agnoos.NewInMemoryDB("archive")},
+})
+```
+
+Requests pick a database with `?db_id=main`. Implement the `agnoos.Database` interface to persist this data elsewhere. Agent history is separate: an agent with `DB` set (for example SQLite) keeps its own sessions there.
+
+## Developer Resources
+
+- [Run your AgentOS](/agent-os/run-your-os)
+- [API routes](/agent-os/api/routes)
+- [AgentOS cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os)

@@ -1,0 +1,146 @@
+---
+title: Performance Tips
+description: "Speed up loading and improve search results with batching, upserts, filters, chunk sizes and reranking."
+keywords: [performance, optimization, speed, memory]
+---
+
+The defaults load a few thousand chunks without tuning. The tips below address slow re-ingestion, large tables and weak search results.
+
+## Re-Ingest with Upsert
+
+`LoadDocuments(ctx, docs, false)` calls `Insert`. On pgvector, inserting a chunk whose `ID` already exists fails with a duplicate key error. Call the vector database `Upsert` for re-runs so unchanged IDs are overwritten instead of duplicated:
+
+```go upsert.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "handbook",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	docs, err := reader.NewMarkdownReader().Read(ctx, "handbook.md")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	chunker := chunking.NewMarkdownChunking(1000, 100)
+	var chunks []*document.Document
+	for i, doc := range docs {
+		doc.ID = fmt.Sprintf("handbook-%d", i)
+		parts, err := chunker.Chunk(doc)
+		if err != nil {
+			log.Fatal(err)
+		}
+		chunks = append(chunks, parts...)
+	}
+
+	if err := db.Create(ctx); err != nil {
+		log.Println("create:", err)
+	}
+	for i := 0; i < len(chunks); i += 100 {
+		end := min(i+100, len(chunks))
+		if err := db.Upsert(ctx, chunks[i:end], nil); err != nil {
+			log.Fatal(err)
+		}
+	}
+}
+```
+
+Stable IDs (`<source>-<n>`) make the upsert idempotent. Skip unchanged files with `db.IDExists(ctx, id)` or `db.NameExists(ctx, name)` before reading them.
+
+## Batching
+
+`LoadDocuments` batches inserts automatically:
+
+| Documents | Batch size | Workers |
+|-----------|------------|---------|
+| Up to 500 | 100 | 1 (sequential) |
+| 501 to 1000 | 100 | 10 |
+| More than 1000 | 150 | 15 |
+
+Each worker calls `Insert`, and the vector database embeds every document in the batch. Provider rate limits are the usual bottleneck with 10 or 15 workers. Documents that already carry `Embeddings` are not embedded again, so precompute vectors when you load the same content into several tables.
+
+`PDFKnowledgeBase.LoadParallel(ctx, recreate, numWorkers)` reads and loads PDFs with a worker pool.
+
+## Chunk Size
+
+| Symptom | Change |
+|---------|--------|
+| Answers miss details that are in the source | Smaller chunks (`500`) |
+| Answers lack surrounding context | Larger chunks (`1500`) or more overlap |
+| Too many embedding requests | Larger chunks |
+| Markdown sections split mid-topic | [Markdown](/knowledge/concepts/chunking/markdown-chunking) or [page chunking](/knowledge/concepts/chunking/page-chunking) |
+
+The agent injects only the first 200 characters of each match into its prompt. Use [agentic RAG](/knowledge/concepts/search-and-retrieval/agentic-rag) with the knowledge tools when the model needs full chunk text.
+
+## Embedding Dimensions
+
+Smaller vectors use less storage and make search faster. OpenAI `text-embedding-3-*` models accept a reduced size:
+
+```go dimensions.go
+package main
+
+import (
+	"fmt"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+)
+
+func main() {
+	emb := embedder.NewOpenAIEmbedder(
+		embedder.WithModel("text-embedding-3-small"),
+		embedder.WithDimensions(512),
+	)
+	fmt.Println(emb.GetDimensions())
+}
+```
+
+Changing dimensions requires a new table. Reload all content with `recreate` set to `true`.
+
+## Search Quality
+
+| Problem | Fix | Guide |
+|---------|-----|-------|
+| Results from the wrong product, user or language | Metadata filters | [Filters](/knowledge/concepts/filters/overview) |
+| Exact terms (IDs, error codes) not found | Hybrid search | [Search and retrieval](/knowledge/concepts/search-and-retrieval/overview) |
+| Relevant chunk ranked below the top results | Reranker | [Reranking](/knowledge/concepts/search-and-retrieval/reranking) |
+| Short or vague queries | Query transformation | [Query transformation](/knowledge/concepts/search-and-retrieval/query-transformation) |
+
+Rerankers widen the candidate search to three times the requested limit (capped at 100). MMR widens it to five times. Each wider search costs one vector query and one reranker call.
+
+## Vector Database Choice
+
+| Need | Store |
+|------|-------|
+| SQL, hybrid search and filters in one place | [PgVector](/knowledge/vector-stores/pgvector/overview) |
+| Dedicated vector engine with filters | [Qdrant](/knowledge/vector-stores/qdrant/overview) |
+| Managed service | [Pinecone](/knowledge/vector-stores/pinecone/overview) |
+| Existing search cluster | [Elasticsearch](/knowledge/vector-stores/elasticsearch/overview), [OpenSearch](/knowledge/vector-stores/opensearch/overview) |
+
+See the [support matrix](/knowledge/vector-stores) for search types and filters per store.
+
+## Developer Resources
+
+- [Knowledge bases](/knowledge/knowledge-bases)
+- [Chunking](/knowledge/concepts/chunking/overview)
+- [Embedders](/knowledge/concepts/embedder/overview)

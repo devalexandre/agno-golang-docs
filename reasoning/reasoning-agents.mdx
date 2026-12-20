@@ -1,0 +1,79 @@
+---
+title: Reasoning Model Step
+sidebarTitle: Reasoning Model Step
+description: Set Reasoning and ReasoningModel so a reasoning model thinks about the prompt first and its thinking is passed to the main model.
+keywords: [reasoning agent, reasoning model, ReasoningModel, ReasoningMaxSteps, chain of thought]
+---
+
+With `Reasoning: true` and a `ReasoningModel`, the agent sends the prompt to the reasoning model before calling its main model. The reasoning model's thinking is added to the main model's context as an assistant message.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/deepseek"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	reasoner, err := deepseek.NewDeepSeekChat(models.WithID(deepseek.ModelDeepSeekReasoner))
+	if err != nil {
+		log.Fatal(err)
+	}
+	writer, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:           context.Background(),
+		Model:             writer,
+		Reasoning:         true,
+		ReasoningModel:    reasoner,
+		ReasoningMaxSteps: 1,
+		Markdown:          true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Give me steps to write a Go script that fetches the 10 most recent HackerNews stories.", false, true)
+}
+```
+
+## Configuration
+
+| `AgentConfig` field | Default | Description |
+|---|---|---|
+| `Reasoning` | `false` | Enable the reasoning step. It only runs when `ReasoningModel` is set |
+| `ReasoningModel` | None | Model that reasons about the prompt. It must return its thinking (`Thinking` on the model response) |
+| `ReasoningMinSteps` | `1` | Minimum steps before a `final_answer` step stops the loop |
+| `ReasoningMaxSteps` | `3` | Maximum calls to the reasoning model |
+| `ReasoningAgent` | None | Replace the built-in reasoning agent. A `models.AgentInterface` that also has `Reason(prompt string) ([]models.ReasoningStep, error)`. `ReasoningModel` must still be set |
+
+## How it works
+
+1. The agent builds an internal reasoning agent on `ReasoningModel`, with the main agent's tools and step-by-step instructions.
+2. The reasoning agent runs the prompt and the thinking of each response is parsed into a `models.ReasoningStep`. Lines starting with `## ` become titles, and `Action:`, `Result:`, `Confidence:` and `Next:` lines fill the matching fields.
+3. The loop stops at `ReasoningMaxSteps` or at a step whose next action is `final_answer`.
+4. The steps are formatted and added to the main model's messages. The main model writes the answer.
+
+The steps are not returned in the `RunResponse`. When the reasoning model returns no thinking, no reasoning reaches the main model. For models without native reasoning, use [reasoning tools](/reasoning/reasoning-tools).
+
+## Choosing an approach
+
+| Need | Use |
+|---|---|
+| One model that reasons natively | [Reasoning models](/reasoning/reasoning-models) |
+| A reasoning model plans, another model answers | Reasoning model step |
+| Readable steps, any model | [Reasoning tools](/reasoning/reasoning-tools) |
+
+## Developer Resources
+
+- [Example](/reasoning/usage/agents/basic-cot)
+- [Reasoning overview](/reasoning/overview)

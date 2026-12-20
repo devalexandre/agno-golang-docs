@@ -1,0 +1,109 @@
+---
+title: Output and Parser Models
+description: "Use a second model to produce the JSON for OutputSchema or to rewrite the answer."
+---
+
+An agent can hand its answer to a second model. `OutputModel` turns the answer into JSON for `OutputSchema`. `ParserModel` rewrites the answer text.
+
+```go output_model.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+type MovieScript struct {
+	Name      string `json:"name"`
+	Genre     string `json:"genre"`
+	Storyline string `json:"storyline"`
+}
+
+func main() {
+	mainModel, err := ollama.NewOllamaChat(
+		models.WithID("llama3.2:latest"),
+		models.WithBaseURL("http://localhost:11434"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	outputModel, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        mainModel,
+		Description:  "You write movie scripts.",
+		OutputSchema: &MovieScript{},
+		OutputModel:  outputModel,
+		OutputModelPrompt: "Convert the text to JSON matching this shape: " +
+			`{"name": string, "genre": string, "storyline": string}. Return only JSON.`,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("A heist movie set in Lisbon")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent) // free-form answer of the main model
+	script := resp.Output.(*MovieScript)
+	fmt.Println(script.Name)
+
+	parser, err := agent.NewAgent(agent.AgentConfig{
+		Context:           context.Background(),
+		Model:             mainModel,
+		ParserModel:       outputModel,
+		ParserModelPrompt: "Rewrite the answer as at most five bullet points.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp, err = parser.Run("Explain how HTTPS works.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Output) // text rewritten by the parser model
+}
+```
+
+## How It Works
+
+| Field | Runs when | Input | Result |
+|-------|-----------|-------|--------|
+| `OutputModel` | `OutputSchema` is set | The main model's answer and the schema | JSON parsed into `resp.Output` |
+| `ParserModel` | Always, when set | The main model's answer | Rewritten text in `resp.Output`, or passed on to `OutputSchema` parsing |
+
+With `OutputModel`, the schema is not added to the main model's system message. The main model answers freely, and only the output model sees the schema. `resp.TextContent` keeps the main model's answer in both cases.
+
+When the parser model fails, the original answer is used and a warning is logged. When the output model fails, `Run` returns the error.
+
+## Custom Prompts
+
+| Field | Replaces |
+|-------|----------|
+| `OutputModelPrompt` | The system prompt of the output model. The default includes the JSON schema; a custom prompt must describe the shape itself. |
+| `ParserModelPrompt` | The system prompt of the parser model |
+
+## Choosing Models
+
+| Goal | Main model | Second model |
+|------|------------|--------------|
+| Structured output from a model with weak JSON | Local or reasoning model | Small model with reliable JSON, such as `gpt-4o-mini` |
+| Lower cost | Strong model for the task | Cheap model for formatting |
+| House style | Any | Model with a `ParserModelPrompt` describing the style |
+
+## Related
+
+- [Structured output](/input-output/structured-output/agent)
+- [Output model example](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/input_and_output/output-model)
+- [Parser model example](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/parser_model)

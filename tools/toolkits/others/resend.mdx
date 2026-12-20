@@ -1,0 +1,80 @@
+---
+title: Resend
+description: Send email with Resend.
+---
+
+Send email with Resend. The toolkit is `resend.ResendTools`, in package `github.com/devalexandre/agno-golang/agno/tools/resend`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export RESEND_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/resend"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{resend.New(resend.WithFromEmail("noreply@example.com"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Email jane@example.com that the report is ready", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `resend.New(opts ...Option)` | `*ResendTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: RESEND_API_KEY). |
+| `WithFromEmail(from string)` | Sets the sender address. |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableSendEmail(v bool)` | Toggles the SendEmail tool (default true). |
+| `WithAll()` | Registers every tool regardless of the enable flags. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SendEmail` | Send an email using the Resend API. Returns if the email was sent successfully or an error message. |
+
+The model sees each function as `resend_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/resend)

@@ -1,0 +1,84 @@
+---
+title: vLLM
+sidebarTitle: vLLM
+description: Run models served by vLLM in Agno-Go agents.
+---
+
+`vllm.NewVLLMProvider` connects an agent to a [vLLM](https://docs.vllm.ai/en/latest/) server through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/vllm"
+)
+
+func main() {
+	model, err := vllm.NewVLLMProvider(
+		models.WithID("Qwen/Qwen2.5-7B-Instruct"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Start the server. The tool flags are needed only when the agent has tools:
+
+```bash
+vllm serve Qwen/Qwen2.5-7B-Instruct --enable-auto-tool-choice --tool-call-parser hermes
+```
+
+Set `VLLM_API_KEY` only if the server was started with `--api-key`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export VLLM_API_KEY=***
+```
+
+```bash Windows
+setx VLLM_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | none, always pass `models.WithID` with the served model |
+| API key | `models.WithAPIKey` | `VLLM_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `http://localhost:8000/v1` |
+| Factory string | `factory.GetModel` | `vllm:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

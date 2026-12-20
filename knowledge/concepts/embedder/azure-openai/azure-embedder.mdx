@@ -1,0 +1,61 @@
+---
+title: Azure OpenAI Embedder
+description: "Embed text with an Azure OpenAI deployment using embedder.NewAzureOpenAIEmbedder."
+---
+
+`embedder.NewAzureOpenAIEmbedder` calls an embeddings deployment in your Azure OpenAI resource.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewAzureOpenAIEmbedder("", "", "text-embedding-3-small", "", 1536)
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "azure_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `apiKey` | `AZURE_OPENAI_API_KEY` | API key. |
+| `endpoint` | `AZURE_OPENAI_ENDPOINT` | Resource endpoint, for example `https://my-resource.openai.azure.com`. |
+| `deployment` | none (required) | Deployment name. Also used as the embedder ID. |
+| `apiVersion` | `2023-05-15` | Azure API version. |
+| `dimensions` | `1536` | Vector size. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `AZURE_OPENAI_API_KEY` | API key when `apiKey` is empty |
+| `AZURE_OPENAI_ENDPOINT` | Endpoint when `endpoint` is empty |
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

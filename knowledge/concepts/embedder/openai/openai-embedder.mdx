@@ -1,0 +1,68 @@
+---
+title: OpenAI Embedder
+description: "Embed text with OpenAI using embedder.NewOpenAIEmbedder and functional options."
+---
+
+`embedder.NewOpenAIEmbedder` is the default embedder in most examples. Configure it with functional options.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewOpenAIEmbedder(
+		embedder.WithModel("text-embedding-3-large"),
+		embedder.WithDimensions(1024),
+	)
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "openai_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `WithModel(model)` | `text-embedding-3-small` | Embedding model. |
+| `WithDimensions(n)` | `1536` | Vector size. `text-embedding-3-*` models accept smaller sizes. |
+| `WithAPIKey(key)` | `OPENAI_API_KEY` | API key. |
+| `WithBaseURL(url)` | `https://api.openai.com/v1` | API base URL. Point it at any OpenAI-compatible server. |
+| `WithOrganization(org)` | none | OpenAI organization header. |
+| `WithTimeout(d)` | `30s` | HTTP timeout. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `OPENAI_API_KEY` | API key when `WithAPIKey` is not set |
+
+## OpenAI-Compatible Servers
+
+`embedder.NewOpenAILikeEmbedder(baseURL, model, apiKey, dimensions)` targets any server that implements `/embeddings` in the OpenAI format. Mistral, Jina, Together, Nebius, Fireworks, Hugging Face, vLLM and LangDB embedders are built on it.
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

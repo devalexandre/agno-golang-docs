@@ -1,0 +1,88 @@
+---
+title: "AgentOS with MCPTools"
+description: "AgentOS serving an agent that uses tools from a remote MCP server."
+---
+
+## Code
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	agentOS "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/tools/mcp"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func main() {
+	ctx := context.Background()
+
+	docs, err := mcp.NewMCPToolWithTransport("agno_docs", &sdk.StreamableClientTransport{
+		Endpoint: "https://docs.agno.com/mcp",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := docs.Connect(ctx); err != nil {
+		log.Fatal(err)
+	}
+	defer docs.Close()
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	support, err := agent.NewAgent(agent.AgentConfig{
+		Context:  ctx,
+		Name:     "Agno Support Agent",
+		Model:    model,
+		Tools:    []toolkit.Tool{docs},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	aos, err := agentOS.NewAgentOS(agentOS.AgentOSOptions{
+		OSID:     "mcp-tools-os",
+		Agents:   []*agent.Agent{support},
+		Settings: &agentOS.AgentOSSettings{Port: 7777, Host: "localhost"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := aos.Serve(); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+## Usage
+
+<Steps>
+  <Step title="Set Environment Variables">
+    ```bash
+    export OPENAI_API_KEY=your_openai_api_key
+    ```
+  </Step>
+
+  <Step title="Install dependencies">
+    ```bash
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+
+  <Step title="Run Server">
+    ```bash
+    go run main.go
+    ```
+    The AgentOS API is at `http://localhost:7777`.
+  </Step>
+</Steps>

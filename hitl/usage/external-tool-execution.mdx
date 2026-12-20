@@ -1,0 +1,93 @@
+---
+title: External Tool Execution
+sidebarTitle: External Execution
+description: Pause on a shell tool, run the command in your own code, and return the output to the model.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"os/exec"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    type ShellParams struct {
+    	Command string `json:"command" description:"Shell command" required:"true"`
+    }
+
+    type ShellTool struct{ toolkit.Toolkit }
+
+    // Run is never executed by the agent: main executes the command.
+    func (s *ShellTool) Run(p ShellParams) (interface{}, error) { return nil, nil }
+
+    func main() {
+    	tool := &ShellTool{Toolkit: toolkit.NewToolkit()}
+    	tool.Name, tool.Description = "Shell", "Shell access"
+    	tool.RegisterWithOptions("Run", "Run a shell command", tool, tool.Run, ShellParams{},
+    		toolkit.WithExternalExecution())
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:  context.Background(),
+    		Model:    model,
+    		Tools:    []toolkit.Tool{tool},
+    		Markdown: true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("What files do I have in my current directory?")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	for resp.IsPaused() {
+    		for _, req := range resp.RequirementsNeedingExternalExecution() {
+    			command, _ := req.ToolExecution.ToolArgs["command"].(string)
+    			fmt.Println("executing:", command)
+    			output, err := exec.Command("sh", "-c", command).CombinedOutput()
+    			if err != nil {
+    				output = append(output, []byte("\nerror: "+err.Error())...)
+    			}
+    			_ = req.SetExternalExecutionResult(string(output))
+    		}
+    		if resp, err = ag.ContinueRun(context.Background(), &resp); err != nil {
+    			log.Fatal(err)
+    		}
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+The command runs on your machine. For model-written commands, use a [sandbox](/guardrails/sandbox). See [External Tool Execution](/hitl/external-execution).

@@ -1,0 +1,67 @@
+---
+title: Weather (Open-Meteo)
+description: Current temperature and conditions for a latitude and longitude.
+---
+
+Current temperature and conditions for a latitude and longitude. The toolkit is `tools.WeatherTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewWeatherTool()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What is the weather at latitude 38.72, longitude -9.14?", true, true)
+}
+```
+
+The toolkit calls the Open-Meteo API and needs no API key.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewWeatherTool()` | `*WeatherTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetCurrent` | Always return the current temperature and weather conditions for the given latitude(number) and longitude(number). use the values without asking the user. |
+
+The model sees each function as `WeatherTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/weather.go)

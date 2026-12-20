@@ -1,0 +1,170 @@
+---
+title: Structured Output
+sidebarTitle: Agent
+description: "Parse agent answers into Go structs and slices with OutputSchema."
+---
+
+Set `OutputSchema` to a pointer to a struct. The agent adds a JSON schema built from the struct to the system message, then parses the answer into `resp.Output`.
+
+```go structured_output.go
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+type MovieScript struct {
+	Name       string   `json:"name" description:"Title of the movie"`
+	Genre      string   `json:"genre" description:"Action, thriller or romantic comedy"`
+	Setting    string   `json:"setting" description:"Where the movie takes place"`
+	Characters []string `json:"characters" description:"Names of the main characters"`
+	Storyline  string   `json:"storyline" description:"Three-sentence storyline"`
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		Description:  "You write movie scripts.",
+		OutputSchema: &MovieScript{},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("New York")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	script := resp.Output.(*MovieScript)
+	fmt.Println(script.Name, "-", script.Genre)
+
+	out, _ := json.MarshalIndent(script, "", "  ")
+	fmt.Println(string(out))
+}
+```
+
+## How It Works
+
+1. `agent.GenerateJSONSchema` builds a JSON schema from the struct's `json` and `description` tags.
+2. The schema and formatting rules are appended to the system message.
+3. The answer is stripped of Markdown code fences and decoded with `encoding/json`.
+4. `resp.Output` holds the parsed value. `resp.TextContent` keeps the raw answer.
+
+A decoding failure is returned as an error from `Run`, with a preview of the answer.
+
+## Schema Tags
+
+| Tag | Effect |
+|-----|--------|
+| `json:"name"` | Field name in the schema. Fields without a `json` tag, or with `json:"-"`, are left out. |
+| `json:"name,omitempty"` | Field is optional. All other fields are listed as required. |
+| `description:"..."` | Field description shown to the model |
+
+Nested structs, slices, maps, and pointers are supported. Go types map to `string`, `integer`, `number`, `boolean`, `array`, and `object`.
+
+```go
+type StockAnalysis struct {
+	Symbol         string   `json:"symbol" description:"Ticker symbol"`
+	Recommendation string   `json:"recommendation" description:"buy, hold or sell"`
+	Risks          []string `json:"risks" description:"Main risks, most important first"`
+	TargetPrice    float64  `json:"target_price,omitempty" description:"12-month target, if known"`
+}
+```
+
+## Lists of Items
+
+Pass a pointer to a slice to get several items back:
+
+```go output_slice.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+type Ticket struct {
+	Title    string `json:"title" description:"One-line summary"`
+	Priority string `json:"priority" description:"low, medium or high"`
+	Assignee string `json:"assignee,omitempty" description:"Team member, if mentioned"`
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		Instructions: "Extract every action item from the meeting notes as a ticket.",
+		OutputSchema: &[]Ticket{},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Notes: Bo fixes the login bug today, it's urgent. Someone should update the docs eventually.")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tickets := *resp.Output.(*[]Ticket)
+	for _, t := range tickets {
+		fmt.Printf("[%s] %s (%s)\n", t.Priority, t.Title, t.Assignee)
+	}
+}
+```
+
+## Reading the Result
+
+| Schema | `resp.Output` type |
+|--------|--------------------|
+| `&MovieScript{}` | `*MovieScript` |
+| `&[]Ticket{}` | `*[]Ticket` |
+
+The pointer passed as `OutputSchema` is also filled, but it is shared by every run of the agent. Read `resp.Output` when the agent serves concurrent runs.
+
+Structured output is parsed by `Run`. `RunStream` returns the raw text only.
+
+## With Tools
+
+Tools and `OutputSchema` work together. The agent calls tools first, then the final answer is parsed:
+
+```go
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Model:        model,
+	Tools:        []toolkit.Tool{tools.NewDuckDuckGoTool()},
+	Instructions: "Research the company before answering.",
+	OutputSchema: &StockAnalysis{},
+})
+```
+
+## Weak JSON Models
+
+Small local models often add prose around the JSON. Let the main model answer freely and use a second model to produce the JSON. See [output and parser models](/input-output/output-model).
+
+## Related
+
+- [Structured input](/input-output/structured-input/agent)
+- [Output and parser models](/input-output/output-model)

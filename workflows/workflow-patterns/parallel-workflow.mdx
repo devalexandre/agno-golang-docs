@@ -1,0 +1,105 @@
+---
+title: Parallel Workflows
+description: "Run independent steps concurrently and read their results as one map."
+---
+
+A `Parallel` runs its steps in goroutines and waits for all of them. Its output `Content` is a `map[string]interface{}` from member name to content.
+
+<img
+  className="block dark:hidden"
+  src="/images/workflows-parallel-steps-light.png"
+  alt="Workflows parallel steps diagram"
+/>
+
+<img
+  className="hidden dark:block"
+  src="/images/workflows-parallel-steps.png"
+  alt="Workflows parallel steps diagram"
+/>
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func source(name string, delay time.Duration) *v2.Step {
+	s, err := v2.NewStep(v2.WithName(name), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		time.Sleep(delay)
+		return &v2.StepOutput{Content: fmt.Sprintf("%s results for %s", name, in.GetMessageAsString())}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+	return s
+}
+
+func main() {
+	research := v2.NewParallel(
+		v2.WithParallelName("research"),
+		v2.WithParallelSteps(
+			source("hackernews", 300*time.Millisecond),
+			source("web", 200*time.Millisecond),
+			source("papers", 100*time.Millisecond),
+		),
+	)
+
+	write, err := v2.NewStep(v2.WithName("write"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		results := in.GetStepContent("research").(map[string]interface{})
+		return &v2.StepOutput{Content: fmt.Sprintf("Article from:\n- %v\n- %v\n- %v",
+			results["hackernews"], results["web"], results["papers"])}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Parallel Research"),
+		v2.WithWorkflowSteps([]interface{}{research, write}),
+	)
+
+	start := time.Now()
+	resp, err := workflow.Run(context.Background(), "AI agents")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+	fmt.Println("took", time.Since(start).Round(100*time.Millisecond))
+}
+```
+
+The three sources take about 300 ms together.
+
+## Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `WithParallelName(name)` | `""` | Name of the group's output |
+| `WithParallelSteps(steps...)` | none | Members |
+| `WithMaxConcurrency(n)` | `10` | Members running at once |
+| `WithParallelTimeout(seconds)` | none | Deadline for the group |
+| `WithFailFast(bool)` | `false` | Cancel the other members on the first failure |
+| `WithContinueOnError(bool)` | `false` | Count failed members in `Metadata["failure_count"]` |
+| `WithCombineOutputs(bool)` | `true` | Set `Content` and `ParallelStepOutputs`. When `false`, the group has no content |
+
+`v2.ParallelGroup(steps...)` builds an unnamed group with defaults.
+
+## Data Rules
+
+| Rule | Detail |
+|------|--------|
+| Member input | Each member gets a copy of the group's input. Members do not see each other's outputs |
+| Output keys | The member's name. Unnamed functions get `<group>_func_<i>` |
+| Failed members | Left out of the output. The group does not fail. See [Retries and errors](/workflows/error-handling) |
+| Shared state | Members run concurrently. Guard any shared variables with a mutex |
+
+## Developer Resources
+
+- [Parallel steps example](/workflows/usage/parallel-steps-workflow)
+- [Access previous steps](/workflows/access-previous-steps)

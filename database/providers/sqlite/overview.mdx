@@ -1,0 +1,155 @@
+---
+title: SQLite
+sidebarTitle: Overview
+description: "Store agent and team sessions in a local SQLite file with sqlite.NewSqliteStorage."
+---
+
+`sqlite.NewSqliteStorage` stores sessions and runs in a SQLite file. It uses the pure-Go `modernc.org/sqlite` driver, so no CGO is needed.
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	ctx := context.Background()
+
+	dbFile := "tmp/agent.db"
+	if err := os.MkdirAll("tmp", 0o755); err != nil {
+		log.Fatal(err)
+	}
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+		DBFile:    &dbFile,
+		TableName: "agno_sessions",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+`TableName` and `CreateTables` are required. Without them the agent logs `failed to load session` and persists nothing. The storage does not create parent directories.
+
+## Config
+
+`sqlite.SqliteStorageConfig`:
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `TableName` | `string` | none, required | Sessions table |
+| `DBFile` | `*string` | `nil` | Path of the database file |
+| `DBURL` | `*string` | `nil` | Data source name passed to `sql.Open`. Takes priority over `DBFile` |
+| `DB` | `*sql.DB` | `nil` | Existing connection. Takes priority over `DBURL` and `DBFile` |
+| `Driver` | `string` | `"sqlite"` | `database/sql` driver name. Set `"sqlite3"` when you import `github.com/mattn/go-sqlite3` |
+| `Mode` | `storage.StorageMode` | `storage.AgentMode` | Session schema: `AgentMode`, `TeamMode`, `WorkflowMode`, `WorkflowV2Mode` |
+| `ID` | `string` | random UUID | Value returned by `GetID()` |
+| `SchemaVersion` | `int` | `1` | Schema version |
+| `AutoUpgradeSchema` | `bool` | `false` | Upgrade the schema on `Upsert` |
+
+With none of `DB`, `DBURL` and `DBFile`, the storage opens `:memory:`.
+
+## Tables
+
+| Table | Content |
+|-------|---------|
+| `TableName` | Sessions, with columns for the configured `Mode` |
+| `agent_runs` | Runs (fixed name) |
+| `agno_approvals` | Approval records |
+| `agno_knowledge` | Knowledge content rows |
+
+`SqliteStorage` implements `storage.DB`, `storage.Storage`, `storage.KnowledgeStorage` and `approval.Store`. It does not implement session search or metrics.
+
+## Teams
+
+Use a separate table in team mode:
+
+```go
+teamFile := "tmp/team.db"
+teamDB, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+	DBFile:    &teamFile,
+	TableName: "team_sessions",
+	Mode:      storage.TeamMode,
+})
+if err != nil {
+	log.Fatal(err)
+}
+if err := teamDB.Create(); err != nil {
+	log.Fatal(err)
+}
+```
+
+Pass `teamDB` as `TeamConfig.Storage`. See [Session Storage](/database/session-storage#teams).
+
+## SQLite With Search and Metrics
+
+For [session search](/database/session-search) and [metrics](/database/metrics) on SQLite, wrap a `*sql.DB` in the shared SQL store:
+
+```go
+import (
+	"database/sql"
+
+	"github.com/devalexandre/agno-golang/agno/storage/sqlstore"
+	_ "modernc.org/sqlite"
+)
+
+sqlDB, err := sql.Open("sqlite", "tmp/agno.db")
+if err != nil {
+	log.Fatal(err)
+}
+sqlDB.SetMaxOpenConns(1)
+
+db := sqlstore.New(sqlDB, sqlstore.Dialect{Driver: "sqlite"}, "agno")
+if err := db.CreateTables(ctx); err != nil {
+	log.Fatal(err)
+}
+```
+
+This store uses the same tables as [PostgreSQL](/database/providers/postgres/overview) and does not implement `storage.Storage`.
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Cookbook: agent with storage](https://github.com/devalexandre/agno-golang/tree/main/cookbook/getting_started/06_agent_with_storage)
+- [Cookbook: approvals in SQLite](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/approvals)

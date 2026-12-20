@@ -1,0 +1,83 @@
+---
+title: What are Teams?
+description: "A team leader model that routes or splits a request across member agents and returns one answer."
+mode: wide
+---
+
+A Team is a group of agents run by a leader model. The leader picks who answers (route mode) or combines the answers of all members (coordinate and collaborate modes).
+
+```go
+researchTeam := team.NewTeam(team.TeamConfig{
+	Context: ctx,
+	Name:    "Research Team",
+	Model:   model,
+	Members: []*agent.Agent{newsAgent, financeAgent},
+	Instructions: []string{
+		"Combine the news and the stock data into one short report.",
+	},
+})
+
+resp, err := researchTeam.Run("What are the trending AI stories and how is NVDA stock doing?")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(resp.TextContent)
+```
+
+`team.NewTeam` takes a `team.TeamConfig`. Members are `*agent.Agent` values, each with its own model and tools. The leader uses the team `Model`.
+
+## Why Teams?
+
+| Benefit | Description |
+|---------|-------------|
+| Specialization | Each agent has a narrow role, its own instructions and its own tools |
+| Parallel work | In collaborate mode with `Async: true`, members run concurrently |
+| Maintainability | When an answer is wrong, you know which member produced it |
+| Guardrails in one place | Team guardrails check the input before any member sees it |
+
+The tradeoff is cost. Every mode adds at least one leader call, and coordinate and collaborate run every member.
+
+## When to Use Teams
+
+| Situation | Use |
+|-----------|-----|
+| One domain, a few tools | A single [agent](/agents/overview) |
+| Several specialists, one of them answers each request | Team in `RouteMode` |
+| Several specialists, the answer needs all of them | Team in `CoordinateMode` |
+| Several independent opinions on the same question | Team in `CollaborateMode` |
+| Fixed, ordered steps | A [workflow](/workflows/overview) |
+
+## Team Modes
+
+| Mode | Constant | Behavior |
+|------|----------|----------|
+| Coordinate (default) | `team.CoordinateMode` | Leader plans, every member runs in order, leader synthesizes |
+| Route | `team.RouteMode` | Leader names one member, that member's answer is returned |
+| Collaborate | `team.CollaborateMode` | Every member gets the same task, leader resolves conflicts and synthesizes |
+
+See [Delegation](/teams/delegation) for how each mode runs.
+
+## Guides
+
+<CardGroup cols={3}>
+  <Card title="Build Teams" icon="wrench" iconType="duotone" href="/teams/building-teams">
+    Configure members, modes and the leader model.
+  </Card>
+  <Card title="Run Teams" icon="user-robot" iconType="duotone" href="/teams/running-teams">
+    Execute, stream and cancel team runs.
+  </Card>
+  <Card title="Debug Teams" icon="bug" iconType="duotone" href="/teams/debugging-teams">
+    Inspect routing and member answers.
+  </Card>
+  <Card title="Team Guardrails" icon="shield" iconType="duotone" href="/teams/guardrails">
+    Check input and output for the whole team.
+  </Card>
+  <Card title="Human-in-the-Loop" icon="hand" iconType="duotone" href="/teams/human-in-the-loop">
+    Confirm member tool calls and continue the run.
+  </Card>
+</CardGroup>
+
+## Developer Resources
+
+- [Team source](https://github.com/devalexandre/agno-golang/tree/main/agno/team)
+- [Team cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/teams)

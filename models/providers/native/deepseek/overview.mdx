@@ -1,0 +1,78 @@
+---
+title: DeepSeek
+sidebarTitle: DeepSeek
+description: Use DeepSeek models with Agno-Go agents.
+---
+
+`deepseek.NewDeepSeekChat` connects an agent to [DeepSeek](https://platform.deepseek.com) through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/deepseek"
+)
+
+func main() {
+	model, err := deepseek.NewDeepSeekChat(
+		models.WithID("deepseek-chat"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `DEEPSEEK_API_KEY` or pass `models.WithAPIKey`. Get a key from [platform.deepseek.com](https://platform.deepseek.com/api_keys).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export DEEPSEEK_API_KEY=***
+```
+
+```bash Windows
+setx DEEPSEEK_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `deepseek-chat` |
+| API key | `models.WithAPIKey` | `DEEPSEEK_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.deepseek.com/v1` |
+| Factory string | `factory.GetModel` | `deepseek:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

@@ -1,0 +1,80 @@
+---
+title: Website
+description: Read a website, or add its pages to a knowledge base.
+---
+
+Read a website, or add its pages to a knowledge base. The toolkit is `website.WebsiteTools`, in package `github.com/devalexandre/agno-golang/agno/tools/website`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/website"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{website.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Read https://go.dev and tell me what Go is used for", true, true)
+}
+```
+
+With `WithKnowledge`, the toolkit registers `AddWebsiteToKnowledge` and stores the crawled pages in the knowledge base instead of returning them.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `website.New(opts ...Option)` | `*WebsiteTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithKnowledge(k DocumentLoader)` | Registers AddWebsiteToKnowledge instead of ReadUrl. |
+| `WithMaxDepth(n int)` | Sets the crawl depth (default 3). |
+| `WithMaxLinks(n int)` | Sets the maximum number of pages read (default 10). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `AddWebsiteToKnowledge` | Add a website's content to the knowledge base. The website must start with https:// and be a valid website. Use this to get information about products from the internet. Off by default. |
+| `ReadUrl` | Read a url and return its content as a JSON list of documents. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `website_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/website)

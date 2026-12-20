@@ -1,0 +1,147 @@
+---
+title: Accuracy Evals
+sidebarTitle: Overview
+description: Score agent output against an expected output with eval.AccuracyEval and a judge model.
+keywords: [accuracy evals, llm as a judge, AccuracyEval, expected output]
+---
+
+`eval.AccuracyEval` runs an agent over an input, then asks a judge model to compare the output to the expected output and return a score from 1 to 10 with its reasoning.
+
+```go accuracy.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/eval"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	judge, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	calculator, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Name:         "Calculator",
+		Model:        model,
+		Instructions: "You are a calculator. Answer with the final number.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	evaluation := &eval.AccuracyEval{
+		Name:           "calculator-accuracy",
+		Agent:          calculator,
+		Judge:          judge,
+		Input:          "What is 10*5 then to the power of 2? Do it step by step.",
+		ExpectedOutput: "2500",
+		AdditionalGuidelines: []string{
+			"Only the final numeric answer matters.",
+		},
+		NumIterations: 3,
+		PrintResults:  true,
+		PrintSummary:  true,
+	}
+
+	result, err := evaluation.Run(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("average score: %.2f/10\n", result.AvgScore)
+}
+```
+
+```bash
+export OPENAI_API_KEY=sk-...
+go run accuracy.go
+```
+
+The judge is told to treat `ExpectedOutput` as correct and to grade accuracy and completeness. `Run` returns an error if the agent fails, returns an empty answer, or the judge returns a score outside 1 to 10.
+
+## Fields
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `Agent` | `eval.AgentRunner` | For `Run` | Agent under evaluation. `*agent.Agent` implements it. |
+| `Judge` | `eval.Judge` | Yes | Model that grades the output. Any `models.AgnoModelInterface` works. |
+| `Input` | `string` | Yes | Input given to the agent. |
+| `ExpectedOutput` | `string` | Yes | Output the answer is compared against. |
+| `AdditionalGuidelines` | `[]string` | No | Extra grading rules added to the judge prompt. |
+| `AdditionalContext` | `string` | No | Extra context added to the judge prompt. |
+| `NumIterations` | `int` | No | Number of agent runs. Defaults to 1. |
+| `PrintSummary` | `bool` | No | Print average, min, max, and standard deviation. |
+| `PrintResults` | `bool` | No | Print every input, output, score, and reason. |
+
+See [Common Fields](/evals/overview#common-fields) for `Name`, `Writer`, and `FilePathToSaveResults`.
+
+## Result
+
+`Run` returns an `*eval.AccuracyResult`:
+
+| Field | Description |
+|-------|-------------|
+| `Results` | One `AccuracyEvaluation` per iteration: `Input`, `Output`, `ExpectedOutput`, `Score`, `Reason`. |
+| `AvgScore` / `MeanScore` | Average score. |
+| `MinScore` / `MaxScore` | Lowest and highest score. |
+| `StdDevScore` | Sample standard deviation of the scores. |
+
+## Grade an Existing Answer
+
+`RunWithOutput` grades an output produced elsewhere. No agent is needed:
+
+```go
+evaluation := &eval.AccuracyEval{
+	Name:           "given-answer",
+	Judge:          judge,
+	Input:          "What is 10*5 then to the power of 2?",
+	ExpectedOutput: "2500",
+}
+
+result, err := evaluation.RunWithOutput(ctx, "10*5 is 50, and 50 squared is 2500.")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(result.Results[0].Score, result.Results[0].Reason)
+```
+
+## Evaluate a Team
+
+`Team.Run` takes a `string`, so wrap the team in a type that implements `eval.AgentRunner`:
+
+```go
+type teamRunner struct{ t *team.Team }
+
+func (r teamRunner) Run(input interface{}, _ ...interface{}) (models.RunResponse, error) {
+	return r.t.Run(fmt.Sprint(input))
+}
+
+evaluation := &eval.AccuracyEval{
+	Agent:          teamRunner{t: geoTeam},
+	Judge:          judge,
+	Input:          "What is the capital of Japan?",
+	ExpectedOutput: "Tokyo",
+	PrintSummary:   true,
+}
+```
+
+The same adapter works for any type you want to evaluate.
+
+## Developer Resources
+
+- [cookbook/eval/accuracy](https://github.com/devalexandre/agno-golang/tree/main/cookbook/eval/accuracy)
+- [Performance evals](/evals/performance/overview)
+- [Reliability evals](/evals/reliability/overview)

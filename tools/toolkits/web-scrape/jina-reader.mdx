@@ -1,0 +1,86 @@
+---
+title: Jina Reader
+description: Read URLs and search the web through Jina Reader.
+---
+
+Read URLs and search the web through Jina Reader. The toolkit is `jina.JinaReaderTools`, in package `github.com/devalexandre/agno-golang/agno/tools/jina`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export JINA_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/jina"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{jina.New(jina.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Read https://go.dev/doc/effective_go and summarize the section on names", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `jina.New(opts ...Option)` | `*JinaReaderTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: JINA_API_KEY). It is optional. |
+| `WithBaseURL(u string)` | Overrides the Reader URL (default https://r.jina.ai/). |
+| `WithSearchURL(u string)` | Overrides the Search URL (default https://s.jina.ai/). |
+| `WithMaxContentLength(n int)` | Sets the max returned length in characters (default 10000). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout and sends it to Jina as the X-Timeout header (whole seconds). |
+| `WithSearchQueryContent(b bool)` | Toggles full page content in search results (default true). |
+| `WithEnableReadURL(b bool)` | Toggles ReadURL (default true). |
+| `WithEnableSearchQuery(b bool)` | Toggles SearchQuery (default false). |
+| `WithAll()` | Enables every tool. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ReadURL` | Reads a URL and returns the truncated content using Jina Reader API. |
+| `SearchQuery` | Performs a web search using Jina Reader API and returns the truncated results. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `jina_reader_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/jina)

@@ -1,0 +1,111 @@
+---
+title: Retries and Errors
+sidebarTitle: Retries and Errors
+description: "Control how step failures propagate with MaxRetries, SkipOnFailure, and the error options of Parallel and Loop."
+---
+
+A step retries on error, then fails the workflow unless it is marked `WithSkipOnFailure(true)`.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	calls := 0
+	flaky, err := v2.NewStep(
+		v2.WithName("fetch"),
+		v2.WithMaxRetries(2),
+		v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+			calls++
+			if calls < 3 {
+				return nil, errors.New("temporary network error")
+			}
+			return &v2.StepOutput{Content: "fetched"}, nil
+		}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	optional, err := v2.NewStep(
+		v2.WithName("enrich"),
+		v2.WithMaxRetries(0),
+		v2.WithSkipOnFailure(true),
+		v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+			return nil, errors.New("enrichment service down")
+		}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	report, err := v2.NewStep(v2.WithName("report"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		enrich := in.GetStepOutput("enrich")
+		return &v2.StepOutput{Content: fmt.Sprintf("%v (enrich: %s, %v)", in.GetStepContent("fetch"), enrich.Event, enrich.Metadata["error"])}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	workflow := v2.NewWorkflow(v2.WithWorkflowSteps([]*v2.Step{flaky, optional, report}))
+	resp, err := workflow.Run(context.Background(), "go")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+`fetch` succeeds on its third attempt. `enrich` fails and is skipped. `report` reads the skip reason.
+
+## Step Failure Options
+
+| Option | Default | Effect |
+|--------|---------|--------|
+| `WithMaxRetries(n)` | `3` | Retries after the first failure. Waits 1s, 2s, 3s... between attempts |
+| `WithSkipOnFailure(true)` | `false` | After the last attempt, returns a `StepOutput` with `Event: "StepSkipped"` and the error in `Metadata["error"]`. The workflow continues |
+| `WithTimeout(seconds)` | none | The step context expires after the limit. Retries stop when it expires |
+
+A guardrail rejection from an agent (`guardrails.AsCheckError`) is not retried. `SkipOnFailure` still applies.
+
+<Note>
+The default of 3 retries means a failing step can take 6 seconds of backoff before the workflow fails. Set `WithMaxRetries(0)` for steps with side effects that must not repeat.
+</Note>
+
+## Container Failure Options
+
+| Container | Option | Default | Effect |
+|-----------|--------|---------|--------|
+| `Parallel` | `WithContinueOnError(bool)` | `false` | Keep the successful outputs and count the failures in `Metadata["failure_count"]` |
+| `Parallel` | `WithFailFast(bool)` | `false` | Cancel the other members' context on the first failure |
+| `Parallel` | `WithParallelTimeout(seconds)` | none | Deadline for the whole group |
+| `Loop` | `WithBreakOnError(bool)` | `false` | Fail on an iteration error. When `false`, the failed iteration is skipped and the loop continues |
+| `Condition`, `Router` | none | | A failing member fails the container |
+
+<Warning>
+A `Parallel` does not fail when a member fails, with or without `WithContinueOnError`. The failed member is left out of `Content` and `ParallelStepOutputs`. Check for the member's key in the next step, or give the member `WithSkipOnFailure(true)` and read its `StepSkipped` output.
+</Warning>
+
+## What the Caller Sees
+
+| Outcome | `Run` returns |
+|---------|---------------|
+| All steps succeed | `resp.Status == v2.RunStatusCompleted`, `err == nil` |
+| A step fails | `resp.Status == v2.RunStatusFailed`, `err` wraps the step error. `resp.Metrics.StepsFailed` counts the failure |
+| Context cancelled | `err` is `context.Canceled` or `context.DeadlineExceeded` |
+| Input fails `WithInputSchema` validation | `resp == nil`, `err` starts with `input validation failed` |
+
+Check errors with `errors.Is` and `errors.As`. The step error is wrapped with `%w`.
+
+## Developer Resources
+
+- [Running workflows](/workflows/running-workflows)
+- [Durable workflows](/workflows/durable-workflows): resume after a failure without repeating finished steps

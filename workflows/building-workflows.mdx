@@ -1,0 +1,175 @@
+---
+title: Building Workflows
+sidebarTitle: Building Workflows
+description: "Define a workflow from steps, parallel groups, conditions, loops, and routers in workflow/v2."
+---
+
+A workflow is a `*v2.Workflow` built with `v2.NewWorkflow` and a list of steps. Each step wraps one executor: an agent, a team, or a Go function.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	analyst, err := agent.NewAgent(agent.AgentConfig{
+		Name:         "Analyst",
+		Model:        model,
+		Instructions: "Analyze the competitive landscape of the given market.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	clean, err := v2.NewStep(
+		v2.WithName("clean"),
+		v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+			return &v2.StepOutput{Content: strings.TrimSpace(in.GetMessageAsString())}, nil
+		}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	analyze, err := v2.NewStep(v2.WithName("analyze"), v2.WithAgent(analyst))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Mixed Execution Pipeline"),
+		v2.WithWorkflowSteps([]interface{}{clean, analyze}),
+	)
+
+	resp, err := workflow.Run(context.Background(), "  fintech startups  ")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+## Building Blocks
+
+| Type | Constructor | Purpose |
+|------|-------------|---------|
+| `Workflow` | `v2.NewWorkflow(opts...)` | Runs the steps and collects outputs, events, and metrics |
+| `Step` | `v2.NewStep(opts...)` | One executor: agent, team, or function, with retries and a timeout |
+| `ExecutorFunc` | `func(*v2.StepInput) (*v2.StepOutput, error)` | A Go function used directly as a step |
+| `Parallel` | `v2.NewParallel(opts...)` | Runs its steps concurrently |
+| `Condition` | `v2.NewCondition(opts...)` | Runs the `Then` or `Else` steps based on a `func(*StepInput) bool` |
+| `Loop` | `v2.NewLoop(opts...)` | Repeats its steps while a condition holds |
+| `Router` | `v2.NewRouter(opts...)` | Picks a named route from a `func(*StepInput) string` |
+
+Parallel, Condition, Loop, and Router accept any of these types as children, so they nest.
+
+<img 
+  className="block dark:hidden" 
+  src="/images/workflows-step-io-flow-light.png" 
+  alt="Workflows step IO flow diagram"
+/>
+
+<img 
+  className="hidden dark:block" 
+  src="/images/workflows-step-io-flow.png" 
+  alt="Workflows step IO flow diagram"
+/>
+
+## The Steps Value
+
+`v2.WithWorkflowSteps` accepts:
+
+| Value | Use |
+|-------|-----|
+| `[]*v2.Step` | Only `Step` values. Agent steps at this level stream chunks with `RunWithStream` |
+| `[]interface{}` | Any mix of `*Step`, `ExecutorFunc`, `*Parallel`, `*Condition`, `*Loop`, `*Router` |
+| `[]v2.ExecutorFunc` | Only functions |
+| A single `v2.ExecutorFunc` | The whole workflow is one Go function. See [Function workflows](/workflows/workflow-patterns/fully-go-workflow) |
+
+<Warning>
+`*v2.Steps` (from `v2.NewSteps`, `v2.Sequential`, `v2.Pipeline`, `v2.TryAll`) is not accepted as a workflow step. The run fails with `unsupported step type`. Group steps with a plain `[]interface{}` instead. See [Grouped steps](/workflows/workflow-patterns/grouped-steps-workflow).
+</Warning>
+
+## Step Input and Output
+
+Every executor receives a `*v2.StepInput` and returns a `*v2.StepOutput`.
+
+| `StepInput` field or method | Contains |
+|-----------------------------|----------|
+| `Message` | The workflow input |
+| `GetMessageAsString()` | `Message` as a string (maps and slices as indented JSON) |
+| `PreviousStepContent` | `Content` of the step that ran just before |
+| `PreviousStepOutputs` | Outputs of earlier steps, by step name |
+| `GetStepContent(name)` | `Content` of a named step. For a `Parallel`, a map of member name to content |
+| `AdditionalData` | Extra data passed with the input. See [Additional data](/workflows/additional-data) |
+| `Files` | Input files plus files produced by earlier steps. See [Files](/workflows/files) |
+| `ReportProgress(content, data)` | Emits a `StepProgress` event |
+
+| `StepOutput` field | Purpose |
+|--------------------|---------|
+| `Content` | The result passed to the next step (any type) |
+| `Files` | Files the step produces |
+| `Metadata` | Free-form data. Read by `v2.RouteByStepOutput` |
+| `StepName` | Filled from the step name when empty |
+
+## How Agent and Team Steps Read Input
+
+An agent or team step sends `GetMessageAsString()` to `Run`. It falls back to `PreviousStepContent` only when the workflow input is empty. To give an agent the output of an earlier step, call the agent from a function step:
+
+```go
+write, err := v2.NewStep(v2.WithName("write"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+	resp, err := writer.Run(fmt.Sprintf("Topic: %s\n\nResearch:\n%v", in.GetMessageAsString(), in.GetStepContent("research")))
+	if err != nil {
+		return nil, err
+	}
+	return &v2.StepOutput{Content: resp.TextContent}, nil
+}))
+```
+
+## Step Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `WithName(name)` | type name of the executor | Step name, used as the key in `PreviousStepOutputs`. Always set it |
+| `WithAgent(a)` / `WithTeam(t)` / `WithExecutor(fn)` | none | The executor. Exactly one is required |
+| `WithDescription(desc)` | `""` | Free text |
+| `WithMaxRetries(n)` | `3` | Extra attempts after a failure, with 1s, 2s, 3s... backoff |
+| `WithTimeout(seconds)` | `0` (none) | Deadline for the step context |
+| `WithSkipOnFailure(bool)` | `false` | Return a `StepSkipped` output instead of failing the workflow |
+| `WithStepStreaming(bool)` | `false` | Run the agent with `RunStream` and collect the chunks |
+
+See [Retries and errors](/workflows/error-handling) for how failures propagate.
+
+## Workflow Options
+
+| Option | Description |
+|--------|-------------|
+| `WithWorkflowName`, `WithWorkflowDescription`, `WithWorkflowID` | Identification. The ID defaults to a UUID |
+| `WithWorkflowSteps(steps)` | The steps |
+| `WithInputSchema(v)` | Validate the run input against a struct type. See [Input schema](/workflows/usage/workflow-with-input-schema) |
+| `WithStreaming(stream, intermediateSteps)` | Enable streaming and WebSocket event delivery |
+| `WithWebSocketHandler(h)` | Receive events through a `WebSocketHandler` |
+| `WithEventStorage(store, skip...)` | Drop the listed events before handlers see them |
+| `WithStorage(s)`, `WithSessionID(id)`, `WithDurable(bool)` | Session state and checkpoints. See [Durable workflows](/workflows/durable-workflows) |
+| `WithUserID(id)`, `WithDebugMode(bool)` | Run metadata |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Run a workflow and read events | [Running workflows](/workflows/running-workflows) |
+| Choose an execution pattern | [Workflow patterns](/workflows/workflow-patterns/overview) |
+| Build with a fluent API | [Flow builder](/workflows/workflow-patterns/flow-builder) |

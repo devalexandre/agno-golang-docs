@@ -1,0 +1,103 @@
+---
+title: Team Memory
+sidebarTitle: Overview
+description: "Extract user memories from team runs and share them with the team's member agents."
+keywords: [team memory, team, user memories, shared memory]
+---
+
+A team with a `Memory` manager extracts a memory from every run. The team leader does not read memories back into its prompt, so give the same manager to the member agents with `EnableUserMemories` to use them.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/memory"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/team"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	db, err := memorysqlite.NewSqliteMemoryDb("user_memories", "memory.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+	mem := memory.NewMemory(model, db)
+	userID := "john@example.com"
+
+	researcher, err := agent.NewAgent(agent.AgentConfig{
+		Context:            ctx,
+		Name:               "Researcher",
+		Role:               "Finds information",
+		Model:              model,
+		UserID:             userID,
+		Memory:             mem,
+		EnableUserMemories: true, // the member reads the team's memories
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	t := team.NewTeam(team.TeamConfig{
+		Context:            ctx,
+		Name:               "Assistant team",
+		Model:              model,
+		Members:            []*agent.Agent{researcher},
+		Mode:               team.CoordinateMode,
+		Memory:             mem,
+		UserID:             userID,
+		SessionID:          "team-session-1",
+		EnableUserMemories: true, // the team extracts a memory after each run
+	})
+
+	if _, err := t.Run("I'm John and I only read papers published after 2022."); err != nil {
+		log.Fatal(err)
+	}
+
+	memories, err := mem.GetUserMemories(ctx, userID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range memories {
+		fmt.Printf("- %s\n", m.Memory)
+	}
+}
+```
+
+## Team Settings
+
+| Field | Effect |
+|-------|--------|
+| `Memory` | The memory manager (`memory.NewMemory(model, db)`). |
+| `SessionID` | Required. Without it the team writes no memories or summaries. |
+| `UserID` | The user the memories belong to. Like `SessionID`, it is fixed per team: `team.Run` has no per-run user or session option. |
+| `EnableUserMemories` | After each run, calls `Memory.CreateMemory` with the input and the team's answer. |
+| `EnableSessionSummaries` | After each run, writes a session summary with `Memory.CreateSessionSummary`. |
+| `ReadChatHistory` | When the team is created, loads the stored session summary into the team's messages. |
+
+<Note>
+On a team, `EnableUserMemories` writes memories. On an agent, `EnableUserMemories` reads them and `EnableAgenticMemory` writes them. `TeamConfig.EnableAgenticMemory` has no effect.
+</Note>
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Memory on a single agent | [Agent Memory](/memory/agent/overview) |
+| Build teams | [Teams](/teams/overview) |

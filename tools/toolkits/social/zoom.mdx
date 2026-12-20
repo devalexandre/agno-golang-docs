@@ -1,0 +1,88 @@
+---
+title: Zoom
+description: Schedule, list and delete Zoom meetings and fetch recordings.
+---
+
+Schedule, list and delete Zoom meetings and fetch recordings. The toolkit is `zoom.ZoomTools`, in package `github.com/devalexandre/agno-golang/agno/tools/zoom`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export ZOOM_ACCOUNT_ID=***
+export ZOOM_CLIENT_ID=***
+export ZOOM_CLIENT_SECRET=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/zoom"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{zoom.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Schedule a 30 minute meeting tomorrow at 10:00 UTC called Sprint Review", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `zoom.New(opts ...Option)` | `*ZoomTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAccountID(id string)` | Sets the account ID (default: ZOOM_ACCOUNT_ID). |
+| `WithClientID(id string)` | Sets the OAuth client ID (default: ZOOM_CLIENT_ID). |
+| `WithClientSecret(s string)` | Sets the OAuth client secret (default: ZOOM_CLIENT_SECRET). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTokenURL(u string)` | Overrides the OAuth token endpoint. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetAccessToken` | Get a valid access token, refreshing if necessary using Zoom's Server-to-Server OAuth. |
+| `ScheduleMeeting` | Schedule a new Zoom meeting. |
+| `GetUpcomingMeetings` | Get a list of upcoming meetings for a specified user. |
+| `ListMeetings` | List all meetings for a specified user. |
+| `GetMeetingRecordings` | Get all recordings for a specific meeting. |
+| `DeleteMeeting` | Delete a scheduled Zoom meeting. |
+| `GetMeeting` | Get the details of a specific Zoom meeting. |
+
+The model sees each function as `zoom_tool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/zoom)

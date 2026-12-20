@@ -1,0 +1,88 @@
+---
+title: ClickHouse
+sidebarTitle: Overview
+description: Store knowledge in ClickHouse with Array(Float32) embeddings and cosineDistance search.
+keywords: [clickhouse, vector database]
+---
+
+```go clickhouse_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/clickhouse"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := clickhouse.New(clickhouse.Options{
+		Addr:     []string{"localhost:9000"},
+		Database: "default",
+		Username: "default",
+		Table:    "recipes",
+		Embedder: embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "1", Name: "tom-kha-gai", Content: "Tom Kha Gai is a Thai chicken soup with coconut milk."},
+		{ID: "2", Name: "minestrone", Content: "Minestrone is an Italian vegetable soup."},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.Search(ctx, "coconut soup", 3)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -d -p 8123:8123 -p 9000:9000 -e CLICKHOUSE_PASSWORD=clickhouse clickhouse/clickhouse-server
+```
+
+Set `Password` to match. `Create` creates a `MergeTree` table with `id`, `content`, `name`, `source` and `embedding Array(Float32)` columns.
+
+## Search
+
+| Method | Implementation |
+|--------|----------------|
+| `Search` / `VectorSearch` | `ORDER BY cosineDistance(embedding, query)` |
+| `KeywordSearch` | `position(content, query) > 0` |
+| `HybridSearch` | Returns an error |
+
+Filters are ignored, and `Document.Metadata` is not persisted.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `Addr` | `[]string` | | Native protocol addresses. Required unless `Conn` is set |
+| `Database` | `string` | `default` | Database |
+| `Username` | `string` | `default` | User |
+| `Password` | `string` | | Password |
+| `Conn` | `driver.Conn` | | Existing clickhouse-go v2 connection |
+| `Table` | `string` | `agno_documents` | Table name |
+| `Embedder` | `embedder.Embedder` | | Embedder for documents and queries |
+
+## Developer Resources
+
+- [Vector stores](/knowledge/vector-stores)
+- [Vector DB interface](/knowledge/concepts/vector-db)

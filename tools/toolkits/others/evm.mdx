@@ -1,0 +1,89 @@
+---
+title: EVM
+description: Read balances and transactions and send ETH on an EVM chain.
+---
+
+Read balances and transactions and send ETH on an EVM chain. The toolkit is `evm.EvmTools`, in package `github.com/devalexandre/agno-golang/agno/tools/evm`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export EVM_PRIVATE_KEY=***
+export EVM_RPC_URL=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/evm"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{evm.NewEvmTools(evm.WithEVMAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What is the balance of 0x742d35Cc6634C0532925a3b844Bc454e4438f44e?", true, true)
+}
+```
+
+`SendTransaction` requires confirmation. The private key never leaves the process: transactions are signed locally.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `evm.NewEvmTools(opts ...Option)` | `*EvmTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithEVMPrivateKey(k string)` | Sets the signing key (default EVM_PRIVATE_KEY). |
+| `WithEVMRPCURL(u string)` | Sets the JSON-RPC endpoint (default EVM_RPC_URL). |
+| `WithEVMHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEVMEnableSendTransaction(b bool)` | Toggles SendTransaction (default true). |
+| `WithEVMEnableReadMethods(b bool)` | Toggles the read-only helpers (default false). |
+| `WithEVMAll()` | Enables every method. |
+| `WithEVMReceiptTimeout(d time.Duration)` | Bounds how long SendTransaction waits for a receipt (default 120s). |
+| `WithEVMPollInterval(d time.Duration)` | Sets the receipt polling interval (default 1s). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SendTransaction` | Sends a transaction (ETH transfer) to the address provided. Returns the transaction hash or an error message. Requires confirmation. |
+| `GetBalance` | Get the balance (in wei) of an address. Off by default. |
+| `GetTransactionCount` | Get the nonce (transaction count) of an address. Off by default. |
+| `GetTransactionReceipt` | Get the receipt of a transaction by hash. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `evm_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/evm)

@@ -1,0 +1,120 @@
+---
+title: Distributed RAG with PgVector
+description: A team whose members search the same PgVector table with different search types, coordinated by a leader that composes the answer.
+keywords: [distributed rag, team, pgvector, hybrid search]
+---
+
+Two members read the same table: one with vector search, one with hybrid search. The leader in coordinate mode asks both and merges their findings.
+
+<Steps>
+  <Step title="Create the file">
+    ```go distributed_rag_pgvector.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/document"
+    	"github.com/devalexandre/agno-golang/agno/embedder"
+    	"github.com/devalexandre/agno-golang/agno/knowledge"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/team"
+    	"github.com/devalexandre/agno-golang/agno/vectordb"
+    	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+    )
+
+    const dbURL = "postgres://ai:ai@localhost:5532/ai?sslmode=disable"
+
+    func store(searchType vectordb.SearchType) *pgvector.PgVector {
+    	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+    		ConnectionString: dbURL,
+    		TableName:        "recipes",
+    		Embedder:         embedder.NewOpenAIEmbedder(),
+    		SearchType:       searchType,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	return db
+    }
+
+    func main() {
+    	ctx := context.Background()
+
+    	vectorKB := knowledge.NewBaseKnowledge("recipes_vector", store(vectordb.SearchTypeVector))
+    	hybridKB := knowledge.NewBaseKnowledge("recipes_hybrid", store(vectordb.SearchTypeHybrid))
+
+    	err := vectorKB.LoadDocuments(ctx, []document.Document{
+    		{ID: "r1", Content: "Tom Kha Gai: chicken, galangal, lemongrass and coconut milk."},
+    		{ID: "r2", Content: "Massaman curry: beef, potatoes, peanuts and coconut milk."},
+    		{ID: "r3", Content: "Pad Thai: rice noodles, tamarind, egg and peanuts."},
+    	}, true)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	newMember := func(name, role string, kb knowledge.Knowledge) *agent.Agent {
+    		a, err := agent.NewAgent(agent.AgentConfig{
+    			Context:   ctx,
+    			Name:      name,
+    			Role:      role,
+    			Model:     model,
+    			Knowledge: kb,
+    		})
+    		if err != nil {
+    			log.Fatal(err)
+    		}
+    		return a
+    	}
+
+    	ragTeam := team.NewTeam(team.TeamConfig{
+    		Context: ctx,
+    		Name:    "Recipe RAG Team",
+    		Mode:    team.CoordinateMode,
+    		Model:   model,
+    		Members: []*agent.Agent{
+    			newMember("Vector Retriever", "Find recipes by semantic similarity", vectorKB),
+    			newMember("Hybrid Searcher", "Find recipes by keywords and similarity", hybridKB),
+    		},
+    		Instructions: []string{
+    			"Ask both members, then combine their findings into one answer.",
+    			"Name the recipes you used.",
+    		},
+    	})
+
+    	resp, err := ragTeam.Run("Which dishes use coconut milk and peanuts?")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+  <Step title="Start PgVector">
+    ```bash
+    docker run -d -e POSTGRES_DB=ai -e POSTGRES_USER=ai -e POSTGRES_PASSWORD=ai \
+      -p 5532:5432 --name pgvector agnohq/pgvector:16
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    export OPENAI_API_KEY=your-openai-api-key
+    go run distributed_rag_pgvector.go
+    ```
+  </Step>
+</Steps>
+
+Both knowledge bases point to the same `recipes` table, so the documents are loaded once. Each member injects its own search results before it answers.
+
+## Developer Resources
+
+- [Teams with knowledge](/knowledge/teams/overview)
+- [PgVector](/knowledge/vector-stores/pgvector/overview)

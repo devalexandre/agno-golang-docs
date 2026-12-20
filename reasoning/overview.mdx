@@ -1,0 +1,68 @@
+---
+title: What is Reasoning?
+sidebarTitle: Overview
+description: Three ways to make an agent think before answering. Reasoning models, reasoning tools and a reasoning model step.
+keywords: [reasoning, reasoning models, reasoning tools, chain of thought, think, analyze]
+---
+
+Reasoning makes the agent work through a problem before it answers: plan, act, check the result, and correct itself.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/reasoning"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	rt := reasoning.NewReasoningTools()
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		Instructions: "Think before answering.\n" + rt.Instructions,
+		Tools:        []toolkit.Tool{rt},
+		Markdown:     true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Which is bigger: 9.11 or 9.9?", false, true)
+
+	for i, s := range rt.Steps() {
+		fmt.Printf("step %d: %s (next=%s, confidence=%.1f)\n", i+1, s.Title, s.NextAction, s.Confidence)
+	}
+}
+```
+
+The model calls `Think` and `Analyze` as tools. Each call is recorded as a step you can read back with `rt.Steps()`.
+
+## Three approaches
+
+| Approach | How | Works with | Use when |
+|---|---|---|---|
+| [Reasoning models](/reasoning/reasoning-models) | The model reasons internally before answering | OpenAI o-series and GPT-5 through the Responses API, DeepSeek Reasoner, DashScope thinking models | Single-shot hard problems: math, code, logic |
+| [Reasoning tools](/reasoning/reasoning-tools) | `Think` and `Analyze` tools give the model a scratchpad between tool calls | Any model with tool calling | Multi-step tasks that interleave thinking and tool calls |
+| [Reasoning model step](/reasoning/reasoning-agents) | `Reasoning: true` with a `ReasoningModel`: a reasoning model thinks first, and its thinking is added to the main model's context | A `ReasoningModel` that returns its thinking (DeepSeek Reasoner and other `reasoning_content` providers) | Pair a cheap reasoning model with a different main model |
+
+## Next steps
+
+| Task | Guide |
+|---|---|
+| Use a model that reasons natively | [Reasoning models](/reasoning/reasoning-models) |
+| Add a scratchpad to any model | [Reasoning tools](/reasoning/reasoning-tools) |
+| Reason over a knowledge base | [Knowledge tools](/reasoning/usage/tools/knowledge-tools) |
+| Let a reasoning model plan for another model | [Reasoning model step](/reasoning/reasoning-agents) |

@@ -1,0 +1,86 @@
+---
+title: OpenWeather
+description: Current weather, forecasts, air pollution and geocoding from OpenWeatherMap.
+---
+
+Current weather, forecasts, air pollution and geocoding from OpenWeatherMap. The toolkit is `openweather.OpenWeatherTools`, in package `github.com/devalexandre/agno-golang/agno/tools/openweather`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export OPENWEATHER_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/openweather"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{openweather.NewOpenWeatherTools(openweather.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What is the weather in Lisbon this week?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `openweather.NewOpenWeatherTools(opts ...Option)` | `*OpenWeatherTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default OPENWEATHER_API_KEY). |
+| `WithUnits(u string)` | Sets units: standard, metric (default) or imperial. |
+| `WithBaseURLs(dataURL, geoURL string)` | Overrides the data and geocoding base URLs. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the per-request timeout. |
+| `WithCurrentWeather(b bool)` | Toggles GetCurrentWeather (default true). |
+| `WithForecast(b bool)` | Toggles GetForecast (default true). |
+| `WithAirPollution(b bool)` | Toggles GetAirPollution (default true). |
+| `WithGeocoding(b bool)` | Toggles GeocodeLocation (default true). |
+| `WithAll()` | Enables every method. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetCurrentWeather` | Get current weather data for a location. |
+| `GetForecast` | Get weather forecast for a location. |
+| `GetAirPollution` | Get current air pollution data for a location. |
+| `GeocodeLocation` | Convert a location name to geographic coordinates. |
+
+The model sees each function as `openweather_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/openweather)

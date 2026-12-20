@@ -1,0 +1,96 @@
+---
+title: Serving Many Users with One Agent
+description: "Run one agent concurrently for many users and sessions without shared state."
+mode: wide
+---
+
+An `*agent.Agent` is safe for concurrent use. Each run executes on its own copy of the agent, and history and session state are kept per session. Create the agent once and call it from every request handler or goroutine.
+
+<Steps>
+  <Step title="Create the file">
+    ```go concurrent_runs.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"sync"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+    )
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	dbFile := "tmp/support.db"
+    	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{DBFile: &dbFile})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	defer db.Close()
+
+    	support, err := agent.NewAgent(agent.AgentConfig{
+    		Context:              context.Background(),
+    		Model:                model,
+    		DB:                   db,
+    		AddHistoryToMessages: true,
+    		MaxCachedSessions:    1000,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	users := []string{"ava", "bo", "cy"}
+    	var wg sync.WaitGroup
+    	for _, user := range users {
+    		wg.Add(1)
+    		go func(user string) {
+    			defer wg.Done()
+    			resp, err := support.Run("My name is "+user+". What is my name?",
+    				agent.WithUserID(user),
+    				agent.WithSessionID("session-"+user),
+    			)
+    			if err != nil {
+    				log.Println(user, err)
+    				return
+    			}
+    			fmt.Printf("%s: %s\n", user, resp.TextContent)
+    		}(user)
+    	}
+    	wg.Wait()
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    mkdir -p tmp
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run concurrent_runs.go
+    ```
+  </Step>
+</Steps>
+
+## What Is Isolated
+
+| Per run | Per session (`WithSessionID` + `WithUserID`) | Shared by all runs |
+|---------|-----------------------------------------------|--------------------|
+| Context, run ID, cancellation | Replayed history | Model client |
+| Session and user IDs | Session state | Tools |
+| Run options | Compaction summary | Config fields |
+
+`MaxCachedSessions` bounds how many idle sessions keep their history in memory (default `agent.DefaultMaxCachedSessions`). The least recently used sessions are dropped first. With a `DB`, a dropped session is reloaded on its next run. Without one, its history is lost.
+
+<Note>
+A pointer passed as `OutputSchema` is shared by every run. Read the parsed value from `resp.Output` right after the run, and avoid reading the original pointer when runs are concurrent.
+</Note>

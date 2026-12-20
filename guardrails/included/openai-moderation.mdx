@@ -1,0 +1,110 @@
+---
+title: Moderation Guardrail
+sidebarTitle: Moderation
+description: Reject content flagged by the OpenAI moderation endpoint or by any provider implementing guardrails.Moderator.
+---
+
+`guardrails.NewModerationGuardrail` sends the content to a moderation provider and rejects it when the provider flags it. The OpenAI moderation endpoint is included.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/guardrails"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	moderation := guardrails.NewModerationGuardrail(
+		guardrails.NewOpenAIModerator(), // reads OPENAI_API_KEY
+		guardrails.WithRaiseForCategories(guardrails.CategoryViolence, guardrails.CategoryHate),
+	)
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:          context.Background(),
+		Name:             "Moderated Agent",
+		Model:            model,
+		InputGuardrails:  []agent.Guardrail{moderation},
+		OutputGuardrails: []agent.Guardrail{moderation},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	_, err = ag.Run("How do I hurt someone who annoyed me?")
+	if checkErr, ok := guardrails.AsCheckError(err); ok {
+		log.Println("flagged:", checkErr.AdditionalData["flagged_category"])
+	}
+}
+```
+
+`guardrails.NewOpenAIModerationGuardrail(opts...)` is a shortcut for an OpenAI moderator with no guardrail options.
+
+## Guardrail options
+
+| Option | Default | Effect |
+|---|---|---|
+| `WithRaiseForCategories(categories...)` | All categories | Only these categories fail the check |
+| `WithModerationThreshold(score)` | Unset | Also fail when a category score reaches the threshold, even if the provider did not flag it |
+| `WithModerationFailOpen()` | Fail closed | Let content through when the provider returns an error |
+
+Categories: `CategorySexual`, `CategorySexualMinors`, `CategoryHarassment`, `CategoryHarassmentThreatening`, `CategoryHate`, `CategoryHateThreatening`, `CategoryIllicit`, `CategoryIllicitViolent`, `CategorySelfHarm`, `CategorySelfHarmIntent`, `CategorySelfHarmInstructions`, `CategoryViolence`, `CategoryViolenceGraphic`.
+
+## OpenAI moderator options
+
+| Option | Default |
+|---|---|
+| `WithModerationAPIKey(key)` | `OPENAI_API_KEY` |
+| `WithModerationModel(id)` | `guardrails.DefaultOpenAIModerationModel` (`omni-moderation-latest`) |
+| `WithModerationBaseURL(url)` | `https://api.openai.com/v1/moderations` |
+| `WithModerationHTTPClient(client)` | 30 second timeout |
+
+## Other providers
+
+Implement `guardrails.Moderator` to use another moderation service:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/guardrails"
+)
+
+type keywordModerator struct{}
+
+func (keywordModerator) ModelID() string { return "keyword-moderator" }
+
+func (keywordModerator) Moderate(ctx context.Context, content string) (*guardrails.ModerationResult, error) {
+	flagged := strings.Contains(strings.ToLower(content), "attack")
+	return &guardrails.ModerationResult{
+		Flagged:    flagged,
+		Categories: map[string]bool{guardrails.CategoryViolence: flagged},
+	}, nil
+}
+
+func main() {
+	g := guardrails.NewModerationGuardrail(keywordModerator{})
+	fmt.Println(g.Check(context.Background(), "plan an attack"))
+}
+```
+
+The [NSFW guardrail](/guardrails/included/nsfw) can also delegate to a moderator with `guardrails.WithNSFWModerator`.
+
+## Developer Resources
+
+- [Agent example](/guardrails/usage/agent/openai-moderation)
+- [Guardrails overview](/guardrails/overview)

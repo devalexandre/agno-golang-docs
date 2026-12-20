@@ -1,0 +1,90 @@
+---
+title: Cal.com
+description: Find slots and create, reschedule and cancel Cal.com bookings.
+---
+
+Find slots and create, reschedule and cancel Cal.com bookings. The toolkit is `calcom.CalComTools`, in package `github.com/devalexandre/agno-golang/agno/tools/calcom`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export CALCOM_API_KEY=***
+export CALCOM_EVENT_TYPE_ID=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/calcom"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{calcom.New(calcom.WithUserTimezone("America/New_York"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What slots are available tomorrow?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `calcom.New(opts ...Option)` | `*CalComTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: CALCOM_API_KEY). |
+| `WithEventTypeID(id int)` | Sets the default event type (default: CALCOM_EVENT_TYPE_ID). |
+| `WithUserTimezone(tz string)` | Sets the IANA timezone used for display (default America/New_York). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(h *http.Client)` | Replaces the HTTP client. |
+| `WithAll()` | Enables all methods. |
+| `WithEnableGetAvailableSlots(b bool)` | Toggles GetAvailableSlots (default true). |
+| `WithEnableCreateBooking(b bool)` | Toggles CreateBooking (default true). |
+| `WithEnableGetUpcomingBookings(b bool)` | Toggles GetUpcomingBookings (default true). |
+| `WithEnableRescheduleBooking(b bool)` | Toggles RescheduleBooking (default true). |
+| `WithEnableCancelBooking(b bool)` | Toggles CancelBooking (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetAvailableSlots` | Get available time slots for booking. |
+| `CreateBooking` | Create a new booking. |
+| `GetUpcomingBookings` | Get all upcoming bookings for an attendee. |
+| `RescheduleBooking` | Reschedule an existing booking. |
+| `CancelBooking` | Cancel an existing booking. |
+
+The model sees each function as `calcom_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/calcom)

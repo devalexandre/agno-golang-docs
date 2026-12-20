@@ -1,0 +1,92 @@
+---
+title: Valyu
+description: Academic, web and in-paper search with the Valyu DeepSearch API.
+---
+
+Academic, web and in-paper search with the Valyu DeepSearch API. The toolkit is `valyu.ValyuTools`, in package `github.com/devalexandre/agno-golang/agno/tools/valyu`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export VALYU_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/valyu"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{valyu.New(valyu.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find papers on diffusion models for protein design", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `valyu.New(opts ...Option)` | `*ValyuTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: VALYU_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithEnableAcademicSearch(b bool)` | Toggles SearchAcademicSources (default true). |
+| `WithEnableWebSearch(b bool)` | Toggles SearchWeb (default true). |
+| `WithEnablePaperSearch(b bool)` | Toggles SearchWithinPaper (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithTextLength(n int)` | Sets the max content length per result (default 1000). |
+| `WithMaxResults(n int)` | Sets the max number of results (default 10). |
+| `WithRelevanceThreshold(f float64)` | Sets the minimum relevance score (default 0.5). |
+| `WithContentCategory(c string)` | Sets the default content category. |
+| `WithSearchDates(start, end string)` | Sets the default start/end dates (YYYY-MM-DD). |
+| `WithSearchDomains(d ...string)` | Stores the domains to search within (not sent to the API). |
+| `WithSources(s ...string)` | Sets the default included sources. |
+| `WithMaxPrice(f float64)` | Sets the max price per call (default 30.0). |
+| `WithToolCallMode(b bool)` | Sets is_tool_call (default false). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchAcademicSources` | Search academic sources (ArXiv, PubMed, academic publishers). Returns a JSON array of academic papers. |
+| `SearchWeb` | Search web sources for real-time information. Returns a JSON array of web search results. |
+| `SearchWithinPaper` | Search within a specific ArXiv paper. Returns a JSON array of relevant sections from the paper. |
+
+The model sees each function as `valyu_search_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/valyu)

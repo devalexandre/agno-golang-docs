@@ -1,0 +1,102 @@
+---
+title: E2B
+description: Run code and shell commands and manage files in an E2B cloud sandbox.
+---
+
+Run code and shell commands and manage files in an E2B cloud sandbox. The toolkit is `e2b.E2BTools`, in package `github.com/devalexandre/agno-golang/agno/tools/e2b`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export E2B_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/e2b"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{e2b.NewE2BTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Run a Python script that prints the current date in the sandbox", true, true)
+}
+```
+
+`ShutdownSandbox` requires confirmation. See [Human-in-the-loop](/hitl/overview).
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `e2b.NewE2BTools(opts ...Option)` | `*E2BTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithE2BAPIKey(k string)` | Sets the API key (default E2B_API_KEY). |
+| `WithE2BAPIURL(u string)` | Overrides the control plane URL. |
+| `WithE2BTemplate(t string)` | Sets the sandbox template (default code-interpreter-v1). |
+| `WithE2BTimeout(seconds int)` | Sets the sandbox timeout in seconds (default 300). |
+| `WithE2BMetadata(m map[string]string)` | Sets sandbox metadata. |
+| `WithE2BEnvVars(m map[string]string)` | Sets sandbox environment variables. |
+| `WithE2BSandboxID(id, domain, accessToken string)` | Attaches to an existing sandbox instead of creating one. |
+| `WithE2BHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithE2BHostURL(f func(port int, sandboxID, domain string) string)` | Overrides how sandbox port URLs are built (tests, proxies). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `RunPythonCode` | Run Python code in an isolated E2B sandbox environment. |
+| `UploadFile` | Upload a local file to the E2B sandbox. |
+| `DownloadPngResult` | Save a PNG image result from the last code execution to a local file. |
+| `DownloadChartData` | Extract chart data from an interactive chart in the last execution results and save it as JSON. |
+| `DownloadFileFromSandbox` | Download a file from the E2B sandbox to the local system. |
+| `ListFiles` | List files and directories in the specified path in the sandbox. |
+| `ReadFileContent` | Read the content of a file from the sandbox. |
+| `WriteFileContent` | Write text content to a file in the sandbox. |
+| `WatchDirectory` | Watch a directory for changes for a specified duration. |
+| `GetPublicUrl` | Get a public URL for a service running in the sandbox on the specified port. |
+| `RunServer` | Start a server in the sandbox and return its public URL. |
+| `SetSandboxTimeout` | Update the timeout for the sandbox. |
+| `GetSandboxStatus` | Get the current status (ID) of the sandbox. |
+| `ShutdownSandbox` | Shutdown the sandbox immediately. Requires confirmation. |
+| `ListRunningSandboxes` | List all running sandboxes. |
+| `RunCommand` | Run a shell command in the sandbox environment. |
+| `StreamCommand` | Run a shell command and return its stdout/stderr chunks in order. |
+| `RunBackgroundCommand` | Run a shell command in the background. Returns its PID. |
+| `KillBackgroundCommand` | Kill a background command by PID. |
+
+The model sees each function as `e2b_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/e2b)

@@ -1,0 +1,92 @@
+---
+title: File Generation
+description: Generate JSON, CSV, PDF, DOCX, text, HTML and source files.
+---
+
+Generate JSON, CSV, PDF, DOCX, text, HTML and source files. The toolkit is `filegeneration.FileGenerationTools`, in package `github.com/devalexandre/agno-golang/agno/tools/filegeneration`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/filegeneration"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk, err := filegeneration.NewFileGenerationTools(filegeneration.WithOutputDirectory("./output"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Create a CSV with the populations of the five largest cities in Brazil", true, true)
+}
+```
+
+PDF and DOCX files are produced by pure-Go writers, so no external tools are needed. Without `WithSaveFiles` or `WithOutputDirectory`, files are kept in memory and returned as artifacts.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `filegeneration.NewFileGenerationTools(opts ...Option)` | `(*FileGenerationTools, error)` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithOutputDirectory(dir string)` | Saves files into dir (implies save_files). |
+| `WithSaveFiles(b bool)` | Saves files to disk (current directory unless WithOutputDirectory). |
+| `WithJSON(b bool)` | Toggles GenerateJSONFile (default true). |
+| `WithCSV(b bool)` | Toggles GenerateCSVFile (default true). |
+| `WithPDF(b bool)` | Toggles GeneratePDFFile (default true). |
+| `WithDOCX(b bool)` | Toggles GenerateDocxFile (default true). |
+| `WithText(b bool)` | Toggles GenerateTextFile (default true). |
+| `WithHTML(b bool)` | Toggles GenerateHTMLFile (default true). |
+| `WithCode(b bool)` | Toggles GenerateCodeFile (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GenerateJSONFile` | Generate a JSON file from the provided data. |
+| `GenerateCSVFile` | Generate a CSV file from the provided data. |
+| `GeneratePDFFile` | Generate a PDF file from the provided content. |
+| `GenerateDocxFile` | Generate a DOCX file from the provided content. |
+| `GenerateTextFile` | Generate a text file from the provided content. |
+| `GenerateHTMLFile` | Generate an HTML file from the provided content. |
+| `GenerateCodeFile` | Generate a source code file for any programming language. |
+
+The model sees each function as `file_generation_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/filegeneration)

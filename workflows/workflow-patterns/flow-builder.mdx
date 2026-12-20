@@ -1,0 +1,97 @@
+---
+title: Flow Builder
+description: "Build a workflow by chaining Step, If, Else, Loop, Parallel, and Router calls with the flow package."
+---
+
+The `flow` package builds a `*v2.Workflow` with chained calls. Each call appends one step or container.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/flow"
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	workflow := flow.New("Greeting Pipeline").
+		Description("Normalizes a message and answers greetings").
+		Step("uppercase", func(in *v2.StepInput) (*v2.StepOutput, error) {
+			return &v2.StepOutput{Content: strings.ToUpper(in.GetMessageAsString())}, nil
+		}).
+		If(v2.IfContentContains("HELLO"),
+			func(in *v2.StepInput) (*v2.StepOutput, error) {
+				return &v2.StepOutput{Content: fmt.Sprintf("Greeting detected: %v", in.PreviousStepContent)}, nil
+			},
+		).
+		Else(
+			func(in *v2.StepInput) (*v2.StepOutput, error) {
+				return &v2.StepOutput{Content: fmt.Sprintf("Normal message: %v", in.PreviousStepContent)}, nil
+			},
+		).
+		Build()
+
+	for _, msg := range []string{"hello world", "how are you?"} {
+		resp, err := workflow.Run(context.Background(), msg)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(resp.Content)
+	}
+}
+```
+
+`Build()` returns a regular `*v2.Workflow`. Run it with `Run`, `RunWithStream`, or `PrintResponse`, and register events with `OnEvent`.
+
+## Methods
+
+| Method | Adds |
+|--------|------|
+| `flow.New(name)` | Starts a builder |
+| `Description(desc)`, `Debug(bool)` | Workflow description and debug mode |
+| `Step(name, executor, opts...)` | A `*v2.Step`. `executor` is an agent, a team, or a function. `opts` are `v2.StepOption` values such as `v2.WithMaxRetries(0)` |
+| `If(check, steps...)` | A `Condition`. Returns a condition builder |
+| `.Else(steps...)` | Else steps for the condition just added |
+| `.End()` | Returns to the flow builder without an else branch |
+| `Loop(condition, steps...)` | A `Loop` with the default cap of 10 iterations |
+| `Parallel(steps...)` | An unnamed `Parallel` |
+| `Router(name, routeFunc, opts...)` | A `Router`. Returns a router builder |
+| `.Route(name, steps...)`, `.DefaultRoute(steps...)` | Routes for the router just added. `.End()` returns to the flow builder |
+| `Build()` | The `*v2.Workflow` |
+
+`flow.IfSuccess()` is a check that is true when an earlier step has content.
+
+## Router Example
+
+```go
+workflow := flow.New("Support").
+	Router("triage", v2.RouteByMetadata("tier"), v2.WithCaseSensitive(false)).
+	Route("gold", goldStep).
+	Route("silver", silverStep).
+	DefaultRoute(basicStep).
+	End().
+	Step("log", logStep).
+	Build()
+```
+
+## Limits
+
+| Limit | Workaround |
+|-------|------------|
+| `Step` ignores the `v2.NewStep` error. An executor that is not an agent, team, or function adds a nil step, and the run panics | Pass only agents, teams, or functions. For a prebuilt `*v2.Step`, pass it to `If`, `Loop`, `Parallel`, or `Route` |
+| `Loop` and `Parallel` take no name or options | Build them with `v2.NewLoop` or `v2.NewParallel` and pass them inside `If(...)` or a route, or use a step list |
+| No storage or durable option | Set `Storage`, `SessionID`, and `Durable` on the built workflow's fields before `Run` |
+
+<Warning>
+`workflow/v2` also has a `v2.NewFlow(name)` builder. Its `Build()` and `Run()` produce a workflow that fails with `unsupported workflow steps type: *v2.Steps`. Use the `flow` package.
+</Warning>
+
+## Developer Resources
+
+- [Building workflows](/workflows/building-workflows)
+- Cookbook: `cookbook/flow`

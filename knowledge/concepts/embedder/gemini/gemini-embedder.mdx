@@ -1,0 +1,61 @@
+---
+title: Gemini Embedder
+description: "Embed text with Google Gemini using embedder.NewGoogleEmbedder."
+---
+
+`embedder.NewGoogleEmbedder` calls the Gemini API at `https://generativelanguage.googleapis.com/v1beta`. Empty arguments use the defaults below.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewGoogleEmbedder("", "text-embedding-004", 768)
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "gemini_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `apiKey` | `GOOGLE_API_KEY`, then `GEMINI_API_KEY` | API key. |
+| `model` | `text-embedding-004` | Embedding model. |
+| `dimensions` | `768` | Vector size. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `GOOGLE_API_KEY` | API key when `apiKey` is empty |
+| `GEMINI_API_KEY` | Fallback when `GOOGLE_API_KEY` is unset |
+
+Vertex AI is not supported. The embedder uses the Gemini API key flow only.
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

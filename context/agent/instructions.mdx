@@ -1,0 +1,81 @@
+---
+title: Instructions
+description: "Shape agent behavior with Description, Goal, Instructions, and ExpectedOutput."
+---
+
+`Instructions` is a single string. Build it in Go when it depends on the user, the plan, or the environment.
+
+```go instructions.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func buildInstructions(plan string) string {
+	rules := []string{
+		"Answer questions about billing and invoices.",
+		"Link to the relevant help article when one exists.",
+	}
+	if plan == "enterprise" {
+		rules = append(rules, "Offer to schedule a call with the account manager.")
+	}
+	return "- " + strings.Join(rules, "\n- ")
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		Description:  "You are a support agent for Acme Cloud.",
+		Instructions: buildInstructions("enterprise"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Why was I charged twice this month?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Which Field to Use
+
+| Field | Put here | Tag in the system message |
+|-------|----------|---------------------------|
+| `Description` | Who the agent is | `<description>` |
+| `Goal` | What the agent is trying to achieve | `<goal>` |
+| `Instructions` | Rules to follow, one per line | `<instructions>` |
+| `ExpectedOutput` | Shape and length of the answer | `<expected_output>` |
+| `AdditionalContext` | Facts that are not rules, such as account details | `<additional_context>` |
+
+## Instructions That Change per Request
+
+`Instructions` is fixed when the agent is created. For values that change on every request, either:
+
+| Approach | When |
+|----------|------|
+| Create the agent per request with `buildInstructions(...)` | The rules themselves change |
+| Pass `agent.WithDependencies` with `agent.WithAddDependenciesToContext(true)` | Only data changes, such as the user profile. See [dependencies](/dependencies/overview). |
+
+Creating an agent is cheap. Reuse the model client across agents.
+
+## Related
+
+- [Agent context](/context/agent/overview)
+- [Date, time, and timezone](/context/agent/datetime-instructions)

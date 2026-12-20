@@ -1,0 +1,103 @@
+---
+title: Redmine
+description: Read, create and update Redmine issues, log time and list projects.
+---
+
+Read, create and update Redmine issues, log time and list projects. The toolkit is `redmine.RedmineTools`, in package `github.com/devalexandre/agno-golang/agno/tools/redmine`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export REDMINE_PASSWORD=***
+export REDMINE_SERVER_URL=***
+export REDMINE_TOKEN=***
+export REDMINE_USERNAME=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/redmine"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{redmine.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the open issues of project website", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `redmine.New(opts ...Option)` | `*RedmineTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithServerURL(u string)` | Sets the Redmine server URL (default: REDMINE_SERVER_URL). |
+| `WithBaseURL(u string)` | Is an alias of WithServerURL. |
+| `WithUsername(u string)` | Sets the username for basic auth (default: REDMINE_USERNAME). |
+| `WithPassword(p string)` | Sets the password for basic auth (default: REDMINE_PASSWORD). |
+| `WithToken(t string)` | Sets the API key (default: REDMINE_TOKEN). Takes precedence over basic auth. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithAll()` | Enables every method. |
+| `WithEnableGetIssue(b bool)` | Toggles GetIssue (default true). |
+| `WithEnableCreateIssue(b bool)` | Toggles CreateIssue (default true). |
+| `WithEnableUpdateIssue(b bool)` | Toggles UpdateIssue (default true). |
+| `WithEnableSearchIssues(b bool)` | Toggles SearchIssues (default true). |
+| `WithEnableAddComment(b bool)` | Toggles AddComment (default true). |
+| `WithEnableLogTime(b bool)` | Toggles LogTime (default true). |
+| `WithEnableListProjects(b bool)` | Toggles ListProjects (default true). |
+| `WithEnableListUsers(b bool)` | Toggles ListUsers (default true). |
+| `WithEnableListProjectMembers(b bool)` | Toggles ListProjectMembers (default true). |
+| `WithEnableListVersions(b bool)` | Toggles ListVersions (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetIssue` | Retrieve issue details from Redmine. |
+| `CreateIssue` | Create a new issue in Redmine. Returns the new issue's id and URL. |
+| `UpdateIssue` | Update an existing issue in Redmine. Only the provided fields are changed. Use this to move an issue to a new status, reassign it, or set its priority. |
+| `SearchIssues` | Search for issues, optionally filtering by subject, project, status, tracker and assignee. |
+| `AddComment` | Add a comment to an issue. |
+| `LogTime` | Log time spent on an issue. |
+| `ListProjects` | List the projects available on the Redmine server. |
+| `ListUsers` | List the active users on the Redmine server. Use this to resolve an assignee name to the numeric id required by create_issue and update_issue. This requires an admin token; with a non-admin token use list_project_members instead. |
+| `ListProjectMembers` | List the users who are members of a project. An issue can only be assigned to a member of its project, so use this to find valid assignee ids. |
+| `ListVersions` | List the versions (sprints/milestones) of a project. Use this to resolve a version name to the numeric id required by create_issue and update_issue. |
+
+The model sees each function as `redmine_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/redmine)

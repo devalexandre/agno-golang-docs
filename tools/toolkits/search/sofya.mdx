@@ -1,0 +1,90 @@
+---
+title: Sofya
+description: Web search, URL extraction and cited research with the Sofya API.
+---
+
+Web search, URL extraction and cited research with the Sofya API. The toolkit is `sofya.SofyaTools`, in package `github.com/devalexandre/agno-golang/agno/tools/sofya`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SOFYA_API_KEY=***
+export SOFYA_BASE_URL=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/sofya"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{sofya.New(sofya.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Research the current state of solid-state batteries", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `sofya.New(opts ...Option)` | `*SofyaTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: SOFYA_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL (default: SOFYA_BASE_URL or https://sofya.co). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 180s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableSearch(v bool)` | Toggles SearchWeb (default true). |
+| `WithEnableExtract(v bool)` | Toggles ExtractURLContent (default false). |
+| `WithEnableResearch(v bool)` | Toggles Research (default false). |
+| `WithAll()` | Enables every tool. |
+| `WithMaxResults(n int)` | Sets the default number of search results, 1-20 (default 5). |
+| `WithSearchDepth(d string)` | Sets the search depth: "snippets" or "basic" (default). |
+| `WithIncludeAnswer(v bool)` | Toggles the AI-generated answer in search results (default true). |
+| `WithFormat(f string)` | Sets the output format of search and research: "markdown" (default) or "json". |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchWeb` | Search the web with Sofya and get extracted page content, not just snippets. |
+| `ExtractURLContent` | Fetch one or more URLs (comma-separated, max 10) as clean markdown using Sofya. Also handles PDF, DOCX, and more. Off by default. |
+| `Research` | Run multi-source deep research with Sofya and get back a cited report. Use this for open-ended questions that need several sources, not for a single lookup (use search_web for that). Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `sofya_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/sofya)

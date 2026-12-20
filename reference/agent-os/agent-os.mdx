@@ -1,0 +1,106 @@
+---
+title: AgentOS
+sidebarTitle: AgentOS
+description: "agnoos.AgentOSOptions, AgentOSSettings, AgentOSConfig and methods of *agnoos.AgentOS."
+mode: wide
+---
+
+```go
+import agnoos "github.com/devalexandre/agno-golang/agno/os"
+
+name := "My AgentOS"
+server, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "my-os",
+	Name:   &name,
+	Agents: []*agent.Agent{assistant},
+	Settings: &agnoos.AgentOSSettings{
+		Host:        "0.0.0.0",
+		Port:        7777,
+		EnableCORS:  true,
+		SecurityKey: os.Getenv("OS_SECURITY_KEY"),
+	},
+})
+if err != nil {
+	log.Fatal(err)
+}
+if err := server.Serve(); err != nil {
+	log.Fatal(err)
+}
+```
+
+`agnoos.NewAgentOS(options AgentOSOptions) (*AgentOS, error)` returns an error when `OSID` is empty.
+
+## AgentOSOptions
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `OSID` | `string` | ID of the AgentOS. Required. |
+| `Name` | `*string` | Display name. |
+| `Description` | `*string` | Description. |
+| `Version` | `*string` | Version string returned by `/config`. |
+| `Agents` | `[]*agent.Agent` | Agents served under `/agents`. |
+| `Teams` | `[]*team.Team` | Teams served under `/teams`. |
+| `Workflows` | `[]*v2.Workflow` | Workflows served under `/workflows`. |
+| `Knowledge` | `[]knowledge.Knowledge` | Knowledge bases served under `/knowledge`. |
+| `DB` | `agnoos.Database` | Database for the session, memory, eval and metrics routes. Default: `agnoos.NewInMemoryDB(...)`. |
+| `Databases` | `[]agnoos.Database` | More databases, selected per request with `?db_id=`. |
+| `Config` | `*agnoos.AgentOSConfig` | Configuration returned by `/config`. |
+| `Settings` | `*agnoos.AgentOSSettings` | Server settings. |
+| `JWT` | `*agnoos.JWTConfig` | JWT authentication and RBAC, in place of the security key. See [JWT middleware](/reference/agent-os/jwt-middleware). |
+| `Protocols` | `agnoos.ProtocolOptions` | Mount the MCP server (`MCP`), A2A (`A2A`) and AG-UI (`AGUI`) interfaces. `Extra` adds more components, such as remote agents. |
+| `Interfaces` | `[]agnoos.AgentOSInterface` | Custom interfaces with `Initialize` and `Shutdown`. |
+| `EnableMCP` | `bool` | Copied into the default settings. |
+| `Telemetry` | `bool` | Copied into the default settings. |
+
+## AgentOSSettings
+
+When `Settings` is nil, the defaults below apply.
+
+| Field | Type | Default | Description |
+|:--|:--|:--|:--|
+| `Host` | `string` | `0.0.0.0` | Listen address. |
+| `Port` | `int` | `8080` | Listen port. |
+| `Timeout` | `time.Duration` | `30s` | Server timeout. |
+| `EnableCORS` | `bool` | `true` | Enable CORS. |
+| `CORSAllowedOrigins` | `[]string` | | Origins allowed in addition to the defaults. `"*"` allows any origin. |
+| `CORSOriginPatterns` | `[]string` | | Regular expressions matched against the full origin. |
+| `SecurityKey` | `string` | | Bearer token required on every route except `/`, `/health`, `/info`, `/ping`, `/status`, `/ws`, `/workflows/ws`, `/docs`, `/openapi.json`. Ignored when `JWT` is set. |
+| `EnableTLS` | `bool` | `false` | Serve HTTPS. |
+| `CertFile`, `KeyFile` | `string` | | TLS certificate and key. |
+| `Debug` | `bool` | `false` | Debug mode. |
+| `LogLevel` | `string` | `info` | Log level. |
+| `Reload` | `bool` | `false` | Reload flag. |
+| `EnableMCP` | `bool` | `false` | MCP flag. |
+| `Telemetry` | `bool` | `false` | Telemetry flag. |
+
+## AgentOSConfig
+
+Returned by `GET /config`.
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `AvailableModels` | `[]string` | Models listed by `/models`. |
+| `Chat` | `*agnoos.ChatConfig` | `QuickPrompts` per agent, team or workflow. |
+| `Evals` | `*agnoos.EvalsConfig` | Eval domain configuration. |
+| `Knowledge` | `*agnoos.KnowledgeConfig` | Knowledge domain configuration. |
+| `Memory` | `*agnoos.MemoryConfig` | Memory domain configuration. |
+| `Metrics` | `*agnoos.MetricsConfig` | Metrics domain configuration. |
+| `Session` | `*agnoos.SessionConfig` | Session domain configuration. |
+
+## Methods
+
+| Method | Description |
+|:--|:--|
+| `Serve() error` | Start the HTTP server. Blocks until it stops. |
+| `Shutdown() error` | Stop the server. |
+| `GetApp() *gin.Engine` | The gin router, to add custom routes. |
+| `RunDiagnostics(ctx, requiredEnv...) *DiagnosticReport` | Check configuration without calling models. |
+| `Registry() *component.Registry` | Agents, teams and workflows as protocol-neutral components. |
+| `GetOSID()`, `GetName()`, `GetDescription()`, `GetVersion()` | Accessors. |
+| `GetAgents()`, `GetTeams()`, `GetWorkflows()`, `GetConfig()`, `GetSettings()` | Accessors. |
+
+## See also
+
+- [AgentOS API](/reference-api/overview)
+- [JWT middleware](/reference/agent-os/jwt-middleware)
+- [AgentOS introduction](/agent-os/introduction)

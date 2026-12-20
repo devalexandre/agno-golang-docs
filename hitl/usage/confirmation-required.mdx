@@ -1,0 +1,120 @@
+---
+title: Confirmation Required
+sidebarTitle: Confirmation Required
+description: Pause before a tool runs, ask the user in the terminal, and confirm or reject the call.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"bufio"
+    	"context"
+    	"encoding/json"
+    	"fmt"
+    	"io"
+    	"log"
+    	"net/http"
+    	"os"
+    	"strings"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    type TopStoriesParams struct {
+    	NumStories int `json:"num_stories" description:"Number of stories to return" required:"true"`
+    }
+
+    type HackerNewsTool struct{ toolkit.Toolkit }
+
+    func (h *HackerNewsTool) GetTopStories(p TopStoriesParams) (interface{}, error) {
+    	res, err := http.Get("https://hacker-news.firebaseio.com/v0/topstories.json")
+    	if err != nil {
+    		return nil, err
+    	}
+    	defer res.Body.Close()
+    	body, err := io.ReadAll(res.Body)
+    	if err != nil {
+    		return nil, err
+    	}
+    	var ids []int
+    	if err := json.Unmarshal(body, &ids); err != nil {
+    		return nil, err
+    	}
+    	if len(ids) > p.NumStories {
+    		ids = ids[:p.NumStories]
+    	}
+    	return ids, nil
+    }
+
+    func main() {
+    	tool := &HackerNewsTool{Toolkit: toolkit.NewToolkit()}
+    	tool.Name, tool.Description = "HackerNews", "HackerNews tools"
+    	tool.RegisterWithOptions("GetTopStories", "Fetch the IDs of the top HackerNews stories",
+    		tool, tool.GetTopStories, TopStoriesParams{}, toolkit.WithConfirmation())
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:  context.Background(),
+    		Model:    model,
+    		Tools:    []toolkit.Tool{tool},
+    		Markdown: true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("Fetch the top 2 HackerNews stories.")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	reader := bufio.NewReader(os.Stdin)
+    	for resp.IsPaused() {
+    		for _, req := range resp.ActiveRequirements() {
+    			if !req.NeedsConfirmation() {
+    				continue
+    			}
+    			te := req.ToolExecution
+    			fmt.Printf("Run %s(%v)? [y/n] ", te.ToolName, te.ToolArgs)
+    			answer, _ := reader.ReadString('\n')
+    			if strings.TrimSpace(strings.ToLower(answer)) == "y" {
+    				_ = req.Confirm()
+    			} else {
+    				_ = req.Reject("The user does not want to fetch stories now.")
+    			}
+    		}
+    		if resp, err = ag.ContinueRun(context.Background(), &resp); err != nil {
+    			log.Fatal(err)
+    		}
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+Answering `n` rejects the call: the model receives the note as the call error and answers without the data. See [User Confirmation](/hitl/user-confirmation).

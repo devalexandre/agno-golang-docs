@@ -1,0 +1,81 @@
+---
+title: Linkup
+description: Real-time web search with the Linkup API.
+---
+
+Real-time web search with the Linkup API. The toolkit is `linkup.LinkupTools`, in package `github.com/devalexandre/agno-golang/agno/tools/linkup`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export LINKUP_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/linkup"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{linkup.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What happened in the AI industry this week?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `linkup.New(opts ...Option)` | `*LinkupTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: LINKUP_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithDepth(depth string)` | Sets the default search depth: "standard" (default) or "deep". |
+| `WithOutputType(t string)` | Sets the default output type: "searchResults" (default) or "sourcedAnswer". |
+| `WithEnableWebSearchWithLinkup(b bool)` | Toggles WebSearchWithLinkup (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `WebSearchWithLinkup` | Use this function to search the web for a given query. This function uses the Linkup API to provide realtime online information about the query. |
+
+The model sees each function as `linkup_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/linkup)

@@ -1,0 +1,64 @@
+---
+title: Agentic Chunking
+description: "Ask a model to place chunk boundaries with chunking.NewAgenticChunking."
+---
+
+Agentic chunking sends the document to a model with instructions to return the text unchanged, with the marker `<<<CHUNK>>>` between coherent sections. The text between markers becomes the chunks.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	chunker := chunking.NewAgenticChunking(model, 1000, 100)
+
+	doc := document.NewDocument("Our company was founded in 2010. We sell coffee equipment. " +
+		"Returns are accepted within 30 days. Refunds are issued to the original payment method.")
+	chunks, err := chunker.Chunk(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range chunks {
+		fmt.Println(c.Content)
+	}
+}
+```
+
+## Fallback
+
+The chunker falls back to [recursive chunking](/knowledge/concepts/chunking/recursive-chunking) with the same size and overlap when:
+
+- the model is `nil`
+- the model call fails or returns empty content
+- the response contains no `<<<CHUNK>>>` marker
+
+The model call uses `context.Background()`, so it cannot be cancelled from the caller.
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `model` | none | Any `models.AgnoModelInterface`. |
+| `chunkSize` | `1000` (when `<= 0`) | Target size sent to the model and used by the fallback. |
+| `overlap` | `100` | Used by the fallback only. |
+
+The whole document goes into a single model request. Split very large files with another strategy first, or confirm they fit in the model's context window.
+
+## Developer Resources
+
+- [Chunking overview](/knowledge/concepts/chunking/overview)
+- [Readers](/knowledge/concepts/readers/overview)
+- [chunking package source](https://github.com/devalexandre/agno-golang/tree/main/agno/knowledge/chunking)

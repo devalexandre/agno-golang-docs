@@ -1,0 +1,95 @@
+---
+title: Sequential Workflows
+description: "Run named steps one after another, each with access to the results before it."
+---
+
+Steps run in list order. Each step sees the workflow input and the outputs of every earlier step.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	researcher, err := agent.NewAgent(agent.AgentConfig{
+		Name: "Researcher", Model: model,
+		Instructions: "List the key facts about the topic.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	writer, err := agent.NewAgent(agent.AgentConfig{
+		Name: "Writer", Model: model,
+		Instructions: "Write a short article from the facts you are given.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	research, err := v2.NewStep(v2.WithName("research"), v2.WithAgent(researcher))
+	if err != nil {
+		log.Fatal(err)
+	}
+	write, err := v2.NewStep(v2.WithName("write"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		resp, err := writer.Run(fmt.Sprintf("Facts:\n%v", in.GetStepContent("research")))
+		if err != nil {
+			return nil, err
+		}
+		return &v2.StepOutput{Content: resp.TextContent}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+	review, err := v2.NewStep(v2.WithName("review"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: fmt.Sprintf("# %s\n\n%v", in.GetMessageAsString(), in.PreviousStepContent)}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Content Pipeline"),
+		v2.WithWorkflowSteps([]*v2.Step{research, write, review}),
+	)
+	resp, err := workflow.Run(context.Background(), "Go generics")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+## How Data Moves
+
+| Step | Receives |
+|------|----------|
+| `research` (agent) | The workflow input as its prompt |
+| `write` (function) | `GetStepContent("research")`, sent to the writer agent |
+| `review` (function) | `PreviousStepContent` from `write`, and any earlier step by name |
+
+An agent step always prompts with the workflow input. Wrap the agent in a function step when it must work on an earlier result.
+
+## Step List Types
+
+| Type | Accepts |
+|------|---------|
+| `[]*v2.Step` | Only steps |
+| `[]interface{}` | Steps, functions, and containers in any mix |
+
+## Developer Resources
+
+- [Sequence of steps example](/workflows/usage/sequence-of-steps)
+- [Access previous steps](/workflows/access-previous-steps)

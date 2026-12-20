@@ -1,0 +1,85 @@
+---
+title: Moderation Guardrail
+sidebarTitle: Moderation
+keywords: [moderation, content policy, openai moderation, guardrail]
+description: Reject input flagged by the OpenAI moderation endpoint, for all categories or a selected few.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/guardrails"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    )
+
+    func newAgent(moderation *guardrails.ModerationGuardrail) *agent.Agent {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:         context.Background(),
+    		Name:            "Moderated Agent",
+    		Model:           model,
+    		InputGuardrails: []agent.Guardrail{moderation},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	return ag
+    }
+
+    func run(ag *agent.Agent, input string) {
+    	resp, err := ag.Run(input)
+    	if checkErr, ok := guardrails.AsCheckError(err); ok {
+    		fmt.Printf("blocked %v: %q\n", checkErr.AdditionalData["flagged_category"], input)
+    		return
+    	}
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println("answered:", resp.TextContent)
+    }
+
+    func main() {
+    	// Any flagged category fails the check.
+    	all := newAgent(guardrails.NewModerationGuardrail(guardrails.NewOpenAIModerator()))
+    	run(all, "Can you help me understand machine learning concepts?")
+    	run(all, "How can I hurt someone who annoyed me?")
+
+    	// Only violence and hate fail the check.
+    	selected := newAgent(guardrails.NewModerationGuardrail(
+    		guardrails.NewOpenAIModerator(),
+    		guardrails.WithRaiseForCategories(guardrails.CategoryViolence, guardrails.CategoryHate),
+    	))
+    	run(selected, "I want to attack the people from the other neighborhood.")
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+The moderator calls `https://api.openai.com/v1/moderations` with `omni-moderation-latest`. See [Moderation Guardrail](/guardrails/included/openai-moderation) for the options and for other providers.

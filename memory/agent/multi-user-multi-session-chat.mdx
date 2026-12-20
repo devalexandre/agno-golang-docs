@@ -1,0 +1,129 @@
+---
+title: Multi-User, Multi-Session Chat
+sidebarTitle: Multi-User Chat
+description: "Serve several users and sessions from one agent, concurrently, with per-user memory and per-session history."
+keywords: [multi-user, multi-session, concurrency, user_id, session_id, memory]
+mode: wide
+---
+
+One agent can serve many users at once. Each run takes its user and session from `agent.WithUserID` and `agent.WithSessionID`: memories are scoped by user, history by session.
+
+<Steps>
+  <Step title="Create the program">
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"sync"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/memory"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	memDB, err := memorysqlite.NewSqliteMemoryDb("user_memories", "memory.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	dbFile := "sessions.db"
+	sessions, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+		TableName: "agent_sessions",
+		DBFile:    &dbFile,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := sessions.CreateTables(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              context.Background(),
+		Model:                model,
+		DB:                   sessions,
+		Memory:               memory.NewMemory(model, memDB),
+		EnableAgenticMemory:  true,
+		EnableUserMemories:   true,
+		AddHistoryToMessages: true,
+		NumHistoryRuns:       5,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	type turn struct{ user, session, input string }
+	conversations := [][]turn{
+		{
+			{"alice", "alice-1", "My name is Alice and I live in Lisbon."},
+			{"alice", "alice-1", "What city do I live in?"},
+		},
+		{
+			{"bob", "bob-1", "I'm Bob. I write Go for a living."},
+			{"bob", "bob-2", "Which language do I work with?"},
+		},
+	}
+
+	var wg sync.WaitGroup
+	for _, conv := range conversations {
+		wg.Add(1)
+		go func(conv []turn) {
+			defer wg.Done()
+			for _, t := range conv {
+				resp, err := ag.Run(t.input, agent.WithUserID(t.user), agent.WithSessionID(t.session))
+				if err != nil {
+					log.Printf("%s: %v", t.user, err)
+					return
+				}
+				fmt.Printf("[%s/%s] %s\n", t.user, t.session, resp.TextContent)
+			}
+		}(conv)
+	}
+	wg.Wait()
+}
+```
+  </Step>
+  <Step title="Set your API key">
+```bash
+export OPENAI_API_KEY=sk-***
+```
+  </Step>
+  <Step title="Run">
+```bash
+go run main.go
+```
+  </Step>
+</Steps>
+
+## What to Notice
+
+| Run | Sees |
+|-----|------|
+| Alice, `alice-1`, second turn | The first turn (history) and the Lisbon memory |
+| Bob, `bob-2` | No history of `bob-1`, but the memory "Bob writes Go" extracted in `bob-1` |
+
+Every run executes on its own copy of the agent, so the goroutines never share context. A session that belongs to another user is not replayed.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Configure history | [Agent History](/history/agent/overview) |
+| Configure memory | [Agent Memory](/memory/agent/overview) |
+| Manage session IDs | [Session Management](/sessions/session-management) |

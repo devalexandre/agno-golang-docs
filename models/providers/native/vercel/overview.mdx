@@ -1,0 +1,78 @@
+---
+title: Vercel v0
+sidebarTitle: Vercel
+description: Use Vercel v0 models with Agno-Go agents.
+---
+
+`vercel.NewV0Chat` connects an agent to the [Vercel v0 API](https://vercel.com/docs/v0/api) through its OpenAI-compatible endpoint.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/vercel"
+)
+
+func main() {
+	model, err := vercel.NewV0Chat(
+		models.WithID("v0-1.0-md"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `V0_API_KEY` or pass `models.WithAPIKey`. Get a key from [v0.dev](https://v0.dev/chat/settings/keys).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export V0_API_KEY=***
+```
+
+```bash Windows
+setx V0_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `v0-1.0-md` |
+| API key | `models.WithAPIKey` | `V0_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.v0.dev/v1/` |
+| Factory string | `factory.GetModel` | `vercel:<model-id>`, `v0:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

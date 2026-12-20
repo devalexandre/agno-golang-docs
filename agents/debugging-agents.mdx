@@ -1,0 +1,106 @@
+---
+title: Debugging Agents
+sidebarTitle: Debugging Agents
+description: "Print the system message, model responses, and tool calls with Debug and PrintResponse."
+mode: wide
+---
+
+Set `Debug: true` to print what the agent sends to the model and what comes back.
+
+```go debug_agent.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:       context.Background(),
+		Model:         model,
+		Tools:         []toolkit.Tool{tools.NewDuckDuckGoTool()},
+		Instructions:  "Search the web and answer with sources.",
+		Markdown:      true,
+		ShowToolsCall: true,
+		Debug:         true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// prompt, stream, markdown
+	ag.PrintResponse("What changed in the latest Go release?", true, true)
+}
+```
+
+## What Gets Printed
+
+| Setting | Output |
+|---------|--------|
+| `Debug: true` | The built system message, the raw model response, output parsing steps, and retry attempts |
+| `ShowToolsCall: true` | A panel for each tool call and its completion. Printed by the Anthropic and Ollama model clients. |
+| `agent.WithDebugMode(bool)` | Overrides `Debug` for a single run |
+
+```go
+resp, err := ag.Run("And the release before it?", agent.WithDebugMode(false))
+```
+
+## PrintResponse
+
+`PrintResponse(prompt string, stream bool, markdown bool)` runs the agent and renders the prompt and the answer as terminal panels. Hooks and guardrails run as in `Run`. With output guardrails, the answer is shown only after they approve it, even when `stream` is `true`.
+
+`PrintResponse` returns nothing, so errors are only printed. It also does not store the exchange: the session history, the database, and memories are not updated. Use `Run` or `RunStream` in application code and in multi-turn loops.
+
+## Interactive CLI
+
+Read lines from stdin and stream each answer. `RunStream` stores each turn, so with `AddHistoryToMessages` the agent remembers earlier turns:
+
+```go
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Context:              context.Background(),
+	Model:                model,
+	AddHistoryToMessages: true,
+	Markdown:             true,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+reader := bufio.NewReader(os.Stdin)
+for {
+	fmt.Print("> ")
+	line, err := reader.ReadString('\n')
+	if err != nil {
+		return
+	}
+	line = strings.TrimSpace(line)
+	if line == "exit" {
+		return
+	}
+	err = ag.RunStream(line, func(chunk []byte) error {
+		fmt.Print(string(chunk))
+		return nil
+	})
+	if err != nil {
+		log.Println(err)
+	}
+	fmt.Println()
+}
+```
+
+## Developer Resources
+
+- [Metadata debug example](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/metadata_debug_example)
+- [Tracing](/tracing/overview)

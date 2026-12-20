@@ -1,0 +1,90 @@
+---
+title: TwelveLabs
+description: Analyze videos and create text and video embeddings with TwelveLabs.
+---
+
+Analyze videos and create text and video embeddings with TwelveLabs. The toolkit is `twelvelabs.TwelveLabsTools`, in package `github.com/devalexandre/agno-golang/agno/tools/twelvelabs`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export TWELVELABS_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/twelvelabs"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{twelvelabs.NewTwelveLabsTools(twelvelabs.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Summarize the video at https://example.com/demo.mp4", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `twelvelabs.NewTwelveLabsTools(opts ...Option)` | `*TwelveLabsTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default TWELVELABS_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the per-request timeout. |
+| `WithAnalyzeModel(m string)` | Sets the Pegasus model (default pegasus1.5). |
+| `WithEmbedModel(m string)` | Sets the Marengo model (default marengo3.0). |
+| `WithMaxTokens(n int)` | Sets the AnalyzeVideo response limit (default 2048). |
+| `WithEmbedPollInterval(d time.Duration)` | Sets the EmbedVideo polling interval (default 5s). |
+| `WithEmbedTimeout(d time.Duration)` | Caps EmbedVideo waiting (default 300s). |
+| `WithAnalyzeVideo(on bool)` | Enables/disables AnalyzeVideo (default true). |
+| `WithEmbedText(on bool)` | Enables/disables EmbedText (default true). |
+| `WithEmbedVideo(on bool)` | Enables/disables EmbedVideo (default false: long-running). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `AnalyzeVideo` | Analyze a video and answer a question about it using the Pegasus model. |
+| `EmbedText` | Generate a multimodal embedding for the given text using the Marengo model. The vector lives in the same latent space as TwelveLabs video, audio and image embeddings, so it can be used to search a video corpus by text. |
+| `EmbedVideo` | Generate Marengo multimodal embeddings for a video (one vector per 2-10s segment). Returns a compact JSON summary: model, dimensions, segment count and per-segment offsets/scope (raw vectors are not returned). Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `twelvelabs_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/twelvelabs)

@@ -1,0 +1,123 @@
+---
+title: Reranking
+description: Reorder knowledge base search results with Cohere, Infinity, AWS Bedrock, a TEI cross-encoder, MMR, recency or a lexical reranker.
+keywords: [reranking, reranker, cohere, mmr, recency, cross-encoder, bedrock]
+---
+
+Set `Reranker` on the knowledge base. The search fetches extra candidates, the reranker reorders them against the original query, and the result is trimmed to the requested size.
+
+```go reranking.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/knowledge/reranker"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "recipes",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	kb.Reranker = reranker.NewCohereReranker("", "rerank-v3.5", 0)
+
+	results, err := kb.Search(ctx, "spicy Thai soup", 3) // 9 candidates, 3 returned
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+## Rerankers
+
+All live in `agno/knowledge/reranker`.
+
+| Reranker | Constructor | Needs | Scores by |
+|----------|-------------|-------|-----------|
+| Cohere | `NewCohereReranker(apiKey, model, topN)` | `COHERE_API_KEY`. Default model `rerank-english-v3.0` | Cohere Rerank API |
+| Infinity | `NewInfinityReranker(baseURL, model, topN)` | Infinity server (`INFINITY_BASE_URL`, default `http://localhost:7997`). Default model `mixedbread-ai/mxbai-rerank-large-v1` | Cross-encoder on your server |
+| Sentence Transformers | `NewSentenceTransformerReranker(baseURL, model, topN)` | TEI server (`SENTENCE_TRANSFORMERS_RERANK_URL`, `TEI_RERANK_URL`, default `http://localhost:8081`). Default model `BAAI/bge-reranker-v2-m3` | Cross-encoder via `/rerank` |
+| AWS Bedrock | `NewAwsBedrockReranker(model, region, topN)`, `NewCohereBedrockReranker(region, topN)`, `NewAmazonReranker(region, topN)` | AWS credentials. Region from `AWS_REGION`, default `us-west-2` | Bedrock Rerank API (Cohere Rerank 3.5, Amazon Rerank 1.0) |
+| MMR | `NewMMRReranker(emb, lambda, topN)` | Stored embeddings on the results. `emb` may be nil inside a knowledge base | Relevance minus similarity to already picked results |
+| Recency | `NewRecencyReranker()` | A timestamp in `Metadata["updated_at"]` | `(1-Weight)*score + Weight*0.5^(age/HalfLifeDays)` |
+| Lexical | `NewLexicalReranker(topN)` | Nothing | Query term overlap |
+
+`topN <= 0` means no cap of its own. The knowledge base already trims to the requested number.
+
+## Candidate Widening
+
+| Reranker | Candidates fetched |
+|----------|--------------------|
+| Default (`BaseReranker`) | `n x 3`, capped at 100 |
+| MMR | `n x 5`, capped at 100 |
+| Custom | Set `CandidateMultiplier` and `MaxCandidates` on the embedded `BaseReranker` |
+
+## Errors
+
+| Error | Behavior |
+|-------|----------|
+| Wraps `reranker.ErrInvalidInput` (bad config, e.g. Recency `Weight` outside 0..1) | The search returns the error |
+| Any other error (network, API) | The search logs it and keeps the vector database order |
+
+## MMR and Recency
+
+```go mmr_recency.go
+package main
+
+import (
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/knowledge/reranker"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+)
+
+func configure(kb *knowledge.BaseKnowledge, db vectordb.VectorDB) {
+	// Diverse results: 0.5 balances relevance and diversity.
+	kb.Reranker = reranker.NewMMRReranker(nil, 0.5, 0)
+
+	// Fresh results: half the recency weight after 7 days.
+	recency := reranker.NewRecencyReranker()
+	recency.HalfLifeDays = 7
+	recency.Weight = 0.4
+	kb.Reranker = recency
+}
+
+func main() {}
+```
+
+MMR needs `Document.Embeddings` on the search results. PgVector returns them.
+
+## Custom Reranker
+
+Implement `reranker.Reranker`:
+
+```go
+type Reranker interface {
+	Rerank(ctx context.Context, query string, results []*vectordb.SearchResult, limit int) ([]*vectordb.SearchResult, error)
+	GetID() string
+}
+```
+
+Embed `reranker.BaseReranker` to get `GetID` and candidate widening.
+
+## Developer Resources
+
+- [Reranker cookbooks](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reranker)
+- [RAG reranking cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/rag_reranking)
+- [Agentic RAG with reranking](/knowledge/agents/agentic-rag-with-reranking)

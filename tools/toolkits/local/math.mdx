@@ -1,0 +1,69 @@
+---
+title: Math
+description: Basic arithmetic, statistics, trigonometry and random numbers.
+---
+
+Basic arithmetic, statistics, trigonometry and random numbers. The toolkit is `tools.MathTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewMathTool()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What are the mean and standard deviation of 4, 8, 15, 16, 23, 42?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewMathTool()` | `*MathTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `BasicMath` | Perform basic mathematical operations. |
+| `Statistics` | Perform statistical analysis on numbers. |
+| `Trigonometry` | Perform trigonometric calculations. |
+| `Random` | Generate random numbers. |
+| `Calculate` | Evaluate simple mathematical expressions. |
+
+The model sees each function as `MathTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/math_tool.go)

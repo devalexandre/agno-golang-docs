@@ -1,0 +1,82 @@
+---
+title: Perplexity Search
+description: Ranked web search results from the Perplexity Search API.
+---
+
+Ranked web search results from the Perplexity Search API. The toolkit is `perplexity.PerplexitySearch`, in package `github.com/devalexandre/agno-golang/agno/tools/perplexity`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export PERPLEXITY_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/perplexity"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{perplexity.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What are the latest developments in fusion energy?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `perplexity.New(opts ...Option)` | `*PerplexitySearch` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: PERPLEXITY_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithMaxResults(n int)` | Sets the default number of results (default 5). |
+| `WithMaxTokensPerPage(n int)` | Sets the max tokens of content per result page (default 2048). |
+| `WithSearchRecencyFilter(f string)` | Filters by recency ("day", "week", "month", "year"). |
+| `WithSearchDomainFilter(d ...string)` | Restricts/excludes domains. |
+| `WithSearchLanguageFilter(l ...string)` | Filters by ISO language codes. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Search` | Use this function to search the web using the Perplexity Search API. Returns ranked web search results with titles, URLs, snippets, and dates. |
+
+The model sees each function as `perplexity_search_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/perplexity)

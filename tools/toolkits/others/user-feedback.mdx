@@ -1,0 +1,74 @@
+---
+title: User Feedback
+description: Let the agent ask the user structured questions with predefined options.
+---
+
+Let the agent ask the user structured questions with predefined options. The toolkit is `userfeedback.UserFeedbackTools`, in package `github.com/devalexandre/agno-golang/agno/tools/userfeedback`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/userfeedback"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{userfeedback.NewUserFeedbackTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Help me plan a weekend trip", true, true)
+}
+```
+
+`AskUser` pauses the run with questions and options for the user. Answer them and continue the run as described in [Human-in-the-loop](/hitl/overview).
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `userfeedback.NewUserFeedbackTools(opts ...Option)` | `*UserFeedbackTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithInstructions(s string)` | Replaces the default instructions. |
+| `WithAddInstructions(b bool)` | Controls whether instructions are added to the prompt (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `AskUser` | Present structured questions with predefined options to the user. |
+
+The model sees each function as `user_feedback_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/userfeedback)

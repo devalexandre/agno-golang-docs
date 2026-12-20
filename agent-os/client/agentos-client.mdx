@@ -1,0 +1,133 @@
+---
+title: "AgentOS Client"
+description: "agentos.Client: list, run, stream, cancel, and continue components and read sessions on a remote AgentOS."
+---
+
+`agentos.New` connects to an AgentOS over its REST API. A non-empty second argument is sent as `Authorization: Bearer <key>`.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/client/agentos"
+	"github.com/devalexandre/agno-golang/agno/os/component"
+)
+
+func main() {
+	ctx := context.Background()
+	client := agentos.New("http://localhost:7777", os.Getenv("AGENTOS_SECURITY_KEY"))
+
+	agents, err := client.List(ctx, component.KindAgent)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, a := range agents {
+		fmt.Printf("%s (%s): %s\n", a.ID, a.Name, a.Description)
+	}
+	if len(agents) == 0 {
+		return
+	}
+	id := agents[0].ID
+
+	out, err := client.Run(ctx, component.KindAgent, id, agentos.RunParams{
+		Message: "Say hello in one sentence.",
+		UserID:  "alice",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(out.RunID, out.Text())
+
+	_, err = client.RunStream(ctx, component.KindAgent, id, agentos.RunParams{
+		Message:   "Count to five.",
+		SessionID: out.SessionID,
+	}, func(ev agentos.RunEvent) error {
+		if ev.NormalizedEvent() == "RunContent" {
+			fmt.Print(ev.Text())
+		}
+		return nil
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	sessions, err := client.GetSessions(ctx, agentos.SessionsQuery{Type: "agent", ComponentID: id, UserID: "alice"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(sessions["meta"])
+
+	runs, err := client.GetSessionRuns(ctx, out.SessionID, "agent", "alice")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(runs)
+
+	if err := client.CancelRun(ctx, component.KindAgent, id, out.RunID); err != nil {
+		log.Println(err)
+	}
+}
+```
+
+## Methods
+
+| Method | Route | Returns |
+|--------|-------|---------|
+| `GetConfig(ctx)` | `GET /config` | `map[string]any` |
+| `List(ctx, kind)` | `GET /agents`, `/teams`, `/workflows` | `[]ComponentSummary` (`ID`, `Name`, `Description`) |
+| `Get(ctx, kind, id)` | `GET /{type}/{id}` | `map[string]any` |
+| `Run(ctx, kind, id, RunParams)` | `POST /{type}/{id}/runs` with `stream=false` | `*RunOutput` |
+| `RunStream(ctx, kind, id, RunParams, fn)` | `POST /{type}/{id}/runs` with `stream=true` | Calls `fn` per event, returns the assembled `*RunOutput` |
+| `CancelRun(ctx, kind, id, runID)` | `POST /{type}/{id}/runs/{run_id}/cancel` | `error` |
+| `ContinueRun(ctx, kind, id, runID, ContinueParams)` | `POST /{type}/{id}/runs/{run_id}/continue` | `*RunOutput` |
+| `GetSessions(ctx, SessionsQuery)` | `GET /sessions` | `map[string]any` with `data` and `meta` |
+| `GetSessionRuns(ctx, sessionID, sessionType, userID)` | `GET /sessions/{id}/runs` | `any` |
+
+`kind` is `component.KindAgent`, `component.KindTeam`, or `component.KindWorkflow` from `agno/os/component`.
+
+## RunParams
+
+| Field | Form field |
+|-------|------------|
+| `Message` | `message` |
+| `SessionID` | `session_id` |
+| `UserID` | `user_id` |
+| `Extra` | Any other form field, as a string |
+
+## RunOutput and RunEvent
+
+| Type | Fields |
+|------|--------|
+| `RunOutput` | `RunID`, `SessionID`, `AgentID`, `TeamID`, `WorkflowID`, `Content`, `Status`, `Requirements`, `Tools`, `Metrics`, `Raw`, and `Text()` |
+| `RunEvent` | `Event`, `RunID`, `Content`, `Data`, `Text()`, and `NormalizedEvent()` |
+
+`NormalizedEvent()` removes the `Team` prefix and maps workflow events, so `TeamRunContent` becomes `RunContent` and `WorkflowCompleted` becomes `RunCompleted`.
+
+## Errors
+
+Non-2xx answers return `*agentos.APIError` with `StatusCode` and `Body`:
+
+```go
+var apiErr *agentos.APIError
+if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
+	log.Println("no such agent")
+}
+```
+
+## Use a Remote Component Locally
+
+`agentos.NewRemote(client, kind, id)` wraps a remote component as a `component.Component`. Serve it through the local interfaces with `Protocols.Extra`. See [Remote execution](/agent-os/remote-execution/overview).
+
+## Not Yet in the Go Port
+
+The Go client has no methods for memories, knowledge upload and search, eval runs, or metrics. Call those routes with `net/http` (see [API routes](/agent-os/api/routes)).
+
+## Developer Resources
+
+- [Remote AgentOS client cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/client/remote_agentos)
+- [Using the API](/agent-os/using-the-api)

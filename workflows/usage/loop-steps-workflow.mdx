@@ -1,0 +1,103 @@
+---
+title: Loop Steps Workflow
+sidebarTitle: Loop
+description: "Repeat a research step and accumulate notes until they reach a target length."
+---
+
+Each iteration passes its notes to the next through `PreviousStepContent`. The loop stops at 2000 characters or after three iterations.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"strings"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	researcher, err := agent.NewAgent(agent.AgentConfig{
+    		Name: "Researcher", Model: model,
+    		Instructions: "Research the topic on Wikipedia. Add findings that are not in the notes you are given.",
+    		Tools:        []toolkit.Tool{tools.NewWikipediaTool()},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	// Each iteration extends the notes from the previous one.
+    	research, err := v2.NewStep(v2.WithName("research"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		notes, _ := in.PreviousStepContent.(string)
+    		resp, err := researcher.Run(fmt.Sprintf("Topic: %s\n\nNotes so far:\n%s", in.GetMessageAsString(), notes))
+    		if err != nil {
+    			return nil, err
+    		}
+    		return &v2.StepOutput{Content: strings.TrimSpace(notes + "\n\n" + resp.TextContent)}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	// Continue until the notes reach 2000 characters.
+    	needsMore := func(iteration int, last *v2.StepOutput) bool {
+    		if last == nil {
+    			return true
+    		}
+    		notes, _ := last.Content.(string)
+    		fmt.Printf("iteration %d: %d characters\n", iteration, len(notes))
+    		return len(notes) < 2000
+    	}
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Research Loop"),
+    		v2.WithWorkflowSteps([]interface{}{
+    			v2.NewLoop(
+    				v2.WithLoopName("research_loop"),
+    				v2.WithLoopSteps(research),
+    				v2.WithLoopCondition(needsMore),
+    				v2.WithMaxIterations(3),
+    			),
+    		}),
+    	)
+
+    	resp, err := workflow.Run(context.Background(), "Latest developments in Go tooling")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.Content)
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+See [Iterative workflows](/workflows/workflow-patterns/iterative-workflow) for loop options and ready-made conditions such as `v2.ForN` and `v2.UntilContent`.

@@ -1,0 +1,85 @@
+---
+title: Keenable
+description: Web search and page fetching with the Keenable API.
+---
+
+Web search and page fetching with the Keenable API. The toolkit is `tools.KeenableTools`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export KEENABLE_API_KEY=***
+export KEENABLE_API_URL=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewKeenableTools(tools.WithKeenableAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Search for the latest Kubernetes release and read its announcement", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewKeenableTools(opts ...KeenableOption)` | `*KeenableTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithKeenableAPIKey(key string)` | Sets the API key (default: KEENABLE_API_KEY, else keyless). |
+| `WithKeenableBaseURL(u string)` | Overrides the API base URL (default: KEENABLE_API_URL, else https://api.keenable.ai). Must be https, or http on a loopback host. |
+| `WithKeenableSearch(enabled bool)` | Enables or disables the WebSearch method (default enabled). |
+| `WithKeenableFetch(enabled bool)` | Enables or disables the FetchURLContent method (default disabled). |
+| `WithKeenableAll()` | Enables every method. |
+| `WithKeenableMaxResults(n int)` | Sets the default number of search results (default 5). |
+| `WithKeenableMaxSnippetChars(n int)` | Caps each result's content (default 500, 0 = no cap). |
+| `WithKeenableFormat(format string)` | Sets the search output format: "markdown" (default) or "json". |
+| `WithKeenableTimeout(d time.Duration)` | Sets the request timeout (default toolkit.DefaultHTTPTimeout). |
+| `WithKeenableHTTPClient(c *http.Client)` | Replaces the HTTP client (e.g. for tests or proxies). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `WebSearch` | Search the live web for a query and return ranked results (title, url, content). |
+| `FetchURLContent` | Read a web page and return its main content as clean markdown, prefixed with its title. |
+
+The model sees each function as `KeenableTools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/keenable.go)

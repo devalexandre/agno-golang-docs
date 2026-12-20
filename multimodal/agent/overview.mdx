@@ -1,0 +1,52 @@
+---
+title: Agent Media Input
+sidebarTitle: Overview
+description: Pass images, audio, video, and files to Agent.Run as run options, by URL or as raw bytes.
+keywords: [multimodal agent, image input, audio input, video input, file input, WithImages, WithAudio, WithVideos, WithFiles]
+---
+
+```go
+resp, err := vision.Run("Describe this photo.",
+	agent.WithImages(agent.Image{Data: data, MimeType: "image/png"}),
+)
+```
+
+The media is attached to the last user message of the run. It applies to that run only.
+
+## By URL or by Bytes
+
+| Source | Set | What the client sends |
+|--------|-----|-----------------------|
+| Public URL | `URL` | The URL as-is for images (OpenAI, Anthropic, Gemini). Audio and files are downloaded first by the OpenAI Chat client. |
+| Local file | `Data` (from `os.ReadFile`), `MimeType` | Base64 inline data |
+| Data URL | `URL: "data:image/png;base64,..."` | Decoded and sent inline |
+
+## One Option per Type
+
+Each option replaces earlier values of the same type in the same call. Pass several items to one option:
+
+```go
+resp, err := vision.Run("Compare these two photos.",
+	agent.WithImages(
+		agent.Image{URL: "https://example.com/before.jpg"},
+		agent.Image{URL: "https://example.com/after.jpg"},
+	),
+)
+```
+
+Different types combine: `agent.WithImages(...)` and `agent.WithFiles(...)` in the same call send both.
+
+## Examples
+
+| Media | Example | Provider used |
+|-------|---------|---------------|
+| Image | [Image input](/multimodal/agent/usage/image-input) | OpenAI `gpt-4o` |
+| Audio | [Audio input](/multimodal/agent/usage/audio_input) | OpenAI `gpt-4o-audio-preview` |
+| Video | [Video input](/multimodal/agent/usage/video_input) | Gemini |
+| PDF | [File input](/multimodal/agent/usage/file_input) | OpenAI `gpt-4o` |
+
+Provider support per media type is in [Multimodal overview](/multimodal/overview#provider-support).
+
+## Developer Resources
+
+- [cookbook/multimodal](https://github.com/devalexandre/agno-golang/tree/main/cookbook/multimodal)

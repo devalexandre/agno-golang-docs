@@ -1,0 +1,79 @@
+---
+title: Team Tools
+description: Give each team member its own tools; the team leader routes work to the member that has them.
+---
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/team"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	logCall := func(ctx context.Context, toolName string, args map[string]interface{}) error {
+		fmt.Printf("tool call: %s %v\n", toolName, args)
+		return nil
+	}
+
+	researcher, err := agent.NewAgent(agent.AgentConfig{
+		Name:            "Researcher",
+		Role:            "Look up facts on Wikipedia",
+		Model:           model,
+		Tools:           []toolkit.Tool{tools.NewWikipediaTool()},
+		ToolBeforeHooks: []func(context.Context, string, map[string]interface{}) error{logCall},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	analyst, err := agent.NewAgent(agent.AgentConfig{
+		Name:  "Analyst",
+		Role:  "Get stock prices",
+		Model: model,
+		Tools: []toolkit.Tool{tools.NewYFinanceTool()},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	t := team.NewTeam(team.TeamConfig{
+		Name:    "Research Team",
+		Model:   model,
+		Members: []*agent.Agent{researcher, analyst},
+		Mode:    team.CoordinateMode,
+	})
+
+	resp, err := t.Run("Who founded NVIDIA, and what is its stock price today?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+Each member runs its own tools, with its own hooks, guardrails and confirmation settings. The leader delegates to the member whose role fits the task.
+
+<Warning>
+`TeamConfig` has a `Tools` field, but the team leader does not use it yet: tools set there are never offered to the model. Put tools on the members.
+</Warning>
+
+## Developer Resources
+
+- [Agent Tools](/tools/agent)
+- [Tool Hooks](/tools/hooks)
+- [Teams](/teams/overview)

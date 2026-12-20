@@ -1,0 +1,92 @@
+---
+title: Debugging Teams
+sidebarTitle: Debugging Teams
+description: "Inspect routing decisions and member answers with Debug and ShowMembersResponses, and fix common failure patterns."
+---
+
+Teams add a leader between you and the members. When an answer is wrong, find out which member ran and what it returned.
+
+## Debug Mode
+
+```go
+researchTeam := team.NewTeam(team.TeamConfig{
+	Context:              ctx,
+	Name:                 "Research Team",
+	Mode:                 team.RouteMode,
+	Model:                model,
+	Members:              []*agent.Agent{newsAgent, weatherAgent},
+	Debug:                true,
+	ShowMembersResponses: true,
+})
+
+resp, err := researchTeam.Run("What is the weather in Tokyo?")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(resp.Model, resp.Event, resp.Status)
+```
+
+| Setting | Effect |
+|---------|--------|
+| `Debug: true` | Prints `Team <name> routed the request to <member>` in route mode, passes member errors to the leader as text, prints storage, memory and follow-up failures |
+| `ShowMembersResponses: true` | Labels each member answer as `**<Name> Response:**` before the leader synthesizes, so the final answer can attribute content |
+| `Debug: true` on a member | The member agent prints its own model calls and tool calls |
+
+Set `Debug: true` on the member agents to see their model calls and tool calls.
+
+## What to Look For
+
+| Issue | What to inspect |
+|-------|-----------------|
+| Wrong member selected (route) | The routing log line, member `Name`, `Role` and `Description` |
+| `team.ErrNoMemberSelected` | The leader replied without a member name twice. Make names distinct and short |
+| Member missing from the answer | Run with `Debug: true` to see the member error in the leader input |
+| Slow runs | Mode: coordinate and sequential collaborate run members one by one |
+| Unexpected output | `resp.Event` tells which mode produced it |
+
+## Common Failure Modes
+
+### Leader Routes to the Wrong Member
+
+The leader picks members from their name, role and description. Make them specific and distinct:
+
+```go
+// Vague: the leader cannot tell them apart
+vague := []agent.AgentConfig{
+	{Name: "Agent 1", Role: "Research things"},
+	{Name: "Agent 2", Role: "Look stuff up"},
+}
+
+// Specific
+specific := []agent.AgentConfig{
+	{Name: "News Agent", Role: "Search the web for recent tech news"},
+	{Name: "Finance Agent", Role: "Get stock prices from Yahoo Finance"},
+}
+```
+
+Add routing rules to `Instructions`. They are part of the routing prompt.
+
+### Member Fails Silently
+
+In coordinate and collaborate mode, a member error is skipped and the leader synthesizes the others. Set `Debug: true` to include the error in the leader input, or run the member agent directly to reproduce:
+
+```go
+resp, err := financeAgent.Run("How is NVDA doing?")
+```
+
+### High Token Usage
+
+Coordinate and collaborate mode run every member and add two leader calls. To reduce cost:
+
+- Use `team.RouteMode` when one member can answer.
+- Use fewer members.
+- Keep member answers short through their `Instructions`.
+
+## Tracing with AgentOS
+
+Register the team in [AgentOS](/agent-os/introduction) to run it over HTTP and inspect its sessions.
+
+## Developer Resources
+
+- [Team source](https://github.com/devalexandre/agno-golang/tree/main/agno/team)
+- [Team cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/teams)

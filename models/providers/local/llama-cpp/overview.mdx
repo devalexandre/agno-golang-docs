@@ -1,0 +1,70 @@
+---
+title: llama.cpp
+sidebarTitle: llama.cpp
+description: Run local models with llama.cpp in Agno-Go agents.
+---
+
+`llamacpp.NewLlamaCppChat` connects an agent to a local [llama.cpp](https://github.com/ggerganov/llama.cpp) server (`llama-server`) through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	llamacpp "github.com/devalexandre/agno-golang/agno/models/llama_cpp"
+)
+
+func main() {
+	model, err := llamacpp.NewLlamaCppChat(
+		models.WithID("ggml-org/gpt-oss-20b-GGUF"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Start the server first. It needs no API key unless started with `--api-key`:
+
+```bash
+llama-server -hf ggml-org/gpt-oss-20b-GGUF --port 8080
+```
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `ggml-org/gpt-oss-20b-GGUF` |
+| API key | `models.WithAPIKey` | none |
+| Base URL | `models.WithBaseURL` | `http://127.0.0.1:8080/v1` |
+| Factory string | `factory.GetModel` | `llama-cpp:<model-id>`, `llama_cpp:<model-id>`, `llamacpp:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

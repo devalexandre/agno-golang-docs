@@ -1,0 +1,67 @@
+---
+title: Newspaper
+description: Extract the title, authors and text of a news article from its URL.
+---
+
+Extract the title, authors and text of a news article from its URL. The toolkit is `tools.NewspaperTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewNewspaperTool()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Summarize the article at https://go.dev/blog/go1.22", true, true)
+}
+```
+
+The toolkit parses the HTML itself. No API key is needed.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewNewspaperTool()` | `*NewspaperTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetArticle` | Extract an article's content from a URL. |
+
+The model sees each function as `NewspaperTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/newspaper.go)

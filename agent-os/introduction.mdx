@@ -1,0 +1,100 @@
+---
+title: "What is AgentOS?"
+sidebarTitle: "Introduction"
+description: "An HTTP runtime that serves your agents, teams, and workflows as a REST API with streaming, sessions, and auth."
+---
+
+**AgentOS turns your agents, teams, and workflows into one HTTP service you deploy as a single Go binary.**
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	assistant, err := agent.NewAgent(agent.AgentConfig{
+		Context:  context.Background(),
+		Name:     "assistant",
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:     "my-agent-os",
+		Agents:   []*agent.Agent{assistant},
+		Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(app.Serve())
+}
+```
+
+`Serve()` starts a [Gin](https://gin-gonic.com) server. `POST /agents/assistant/runs` now runs the agent and streams the answer as Server-Sent Events.
+
+## What You Get
+
+| Feature | Go API |
+|---------|--------|
+| Run endpoints with SSE streaming, background runs, resume, and cancel | [Using the API](/agent-os/using-the-api) |
+| Sessions, memories, metrics, and eval runs | [API routes](/agent-os/api/routes) |
+| Security key, JWT, and RBAC scopes | [Security](/agent-os/security/overview) |
+| Knowledge upload and search | [Manage knowledge](/agent-os/knowledge/manage-knowledge) |
+| A2A, AG-UI, and MCP interfaces | [Interfaces](/agent-os/interfaces/overview) |
+| Custom Gin routes and middleware | [Custom routes](/agent-os/custom-fastapi/overview) |
+| Scheduled runs and a durable job queue | [Scheduler](/agent-os/scheduler/overview), [Job queue](/agent-os/background-tasks/job-queue) |
+| Go clients for remote AgentOS and A2A servers | [Clients](/agent-os/client/overview) |
+
+## Architecture
+
+AgentOS has two parts:
+
+1. **Runtime**: your Go binary. It runs the agents built with the Agno SDK and exposes the REST API.
+2. **Control plane**: the AgentOS UI at [os.agno.com](https://os.agno.com). It connects from your browser straight to the runtime.
+
+<img
+  className="block dark:hidden"
+  src="/images/agent-os/agentos-architecture-light.png"
+  alt="AgentOS Architecture"
+/>
+
+<img
+  className="hidden dark:block"
+  src="/images/agent-os/agentos-architecture-dark.png"
+  alt="AgentOS Architecture"
+/>
+
+The runtime runs in your infrastructure. The UI calls it from the browser, so conversations, sessions, and knowledge stay on your servers.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Run Your First AgentOS" icon="plus" href="/agent-os/run-your-os">
+    Serve an agent with history on port 7777.
+  </Card>
+  <Card title="Connect AgentOS to UI" icon="link" href="/agent-os/connect-your-os">
+    Point the control plane at your runtime.
+  </Card>
+  <Card title="AgentOS Reference" icon="book" href="/agent-os/overview">
+    Options, settings, and methods of `AgentOS`.
+  </Card>
+  <Card title="Using the API" icon="code" href="/agent-os/using-the-api">
+    Call the run endpoints with curl or Go.
+  </Card>
+</CardGroup>

@@ -1,0 +1,90 @@
+---
+title: Anakin
+description: Scrape, crawl, map and search websites through the Anakin API.
+---
+
+Scrape, crawl, map and search websites through the Anakin API. The toolkit is `anakin.AnakinTools`, in package `github.com/devalexandre/agno-golang/agno/tools/anakin`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export ANAKIN_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/anakin"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{anakin.New(anakin.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Map the pages of https://go.dev", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `anakin.New(opts ...Option)` | `*AnakinTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: ANAKIN_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithCountry(c string)` | Sets the default two-letter proxy egress country (default "us"). |
+| `WithPollInterval(d time.Duration)` | Sets the delay between job status checks (default 2s). |
+| `WithMaxWaitTime(d time.Duration)` | Sets the maximum time to wait for a job (default 120s). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout per request (default 60s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableScrape(v bool)` | Toggles ScrapeUrl (default true). |
+| `WithEnableCrawl(v bool)` | Toggles CrawlWebsite (default false). |
+| `WithEnableMap(v bool)` | Toggles MapWebsite (default false). |
+| `WithEnableSearch(v bool)` | Toggles SearchWeb (default false). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ScrapeUrl` | Scrape a single URL using Anakin and return the markdown (and structured data if requested) as JSON. |
+| `CrawlWebsite` | Crawl a website using Anakin, fetching markdown for every page reached. Off by default. |
+| `MapWebsite` | Discover URLs reachable from a starting URL using Anakin. Off by default. |
+| `SearchWeb` | Search the web using Anakin, returning result URLs, titles and snippets. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `anakin_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/anakin)

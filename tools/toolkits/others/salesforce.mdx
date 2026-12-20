@@ -1,0 +1,110 @@
+---
+title: Salesforce
+description: Query, search and edit Salesforce records.
+---
+
+Query, search and edit Salesforce records. The toolkit is `salesforce.SalesforceTools`, in package `github.com/devalexandre/agno-golang/agno/tools/salesforce`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SALESFORCE_DOMAIN=***
+export SALESFORCE_PASSWORD=***
+export SALESFORCE_SECURITY_TOKEN=***
+export SALESFORCE_USERNAME=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/salesforce"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{salesforce.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the five most recent opportunities", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `salesforce.New(opts ...Option)` | `*SalesforceTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithUsername(v string)` | Sets the username (default: SALESFORCE_USERNAME). |
+| `WithPassword(v string)` | Sets the password (default: SALESFORCE_PASSWORD). |
+| `WithSecurityToken(v string)` | Sets the security token (default: SALESFORCE_SECURITY_TOKEN). |
+| `WithDomain(v string)` | Sets the login domain, "login" or "test" (default: SALESFORCE_DOMAIN or "login"). |
+| `WithInstanceURL(v string)` | Sets the org instance URL (used with WithSessionID). |
+| `WithSessionID(v string)` | Sets a session id / OAuth access token (used with WithInstanceURL). |
+| `WithBaseURL(v string)` | Overrides the login base URL (default https://{domain}.salesforce.com). |
+| `WithAPIVersion(v string)` | Sets the REST API version (default 59.0). |
+| `WithMaxRecords(n int)` | Caps returned records (default 200). |
+| `WithMaxFields(n int)` | Caps fields returned by DescribeObject (default 100). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithInstructions(v string)` | Overrides the toolkit instructions. |
+| `WithAddInstructions(v bool)` | Toggles appending instructions to the description (default true). |
+| `WithEnableListObjects(v bool)` | Toggles ListObjects (default true). |
+| `WithEnableDescribeObject(v bool)` | Toggles DescribeObject (default true). |
+| `WithEnableGetRecord(v bool)` | Toggles GetRecord (default true). |
+| `WithEnableQuery(v bool)` | Toggles Query (default true). |
+| `WithEnableSearch(v bool)` | Toggles Search (default true). |
+| `WithEnableCreateRecord(v bool)` | Toggles CreateRecord (default false). |
+| `WithEnableUpdateRecord(v bool)` | Toggles UpdateRecord (default false). |
+| `WithEnableDeleteRecord(v bool)` | Toggles DeleteRecord (default false). |
+| `WithEnableGetReport(v bool)` | Toggles GetReport (default false). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListObjects` | List all available Salesforce objects in the org. |
+| `DescribeObject` | Get the schema for a Salesforce object including field names, types, and picklist values. Use this before creating or updating records to discover required fields. |
+| `GetRecord` | Get a single Salesforce record by its ID. |
+| `Query` | Execute a SOQL query against Salesforce. |
+| `Search` | Execute a SOSL full-text search across Salesforce objects. |
+| `CreateRecord` | Create a new Salesforce record. Off by default. |
+| `UpdateRecord` | Update an existing Salesforce record. Off by default. |
+| `DeleteRecord` | Delete a Salesforce record. Off by default. |
+| `GetReport` | Run a Salesforce report and return the results. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `salesforce_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/salesforce)

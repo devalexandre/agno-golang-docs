@@ -1,0 +1,90 @@
+---
+title: Fallback Models
+sidebarTitle: Fallback Models
+description: Wrap a model with models.NewFallbackModel to retry on other models after errors, rate limits or context overflow.
+keywords: [fallback, model fallback, rate limit, context overflow, resilience]
+---
+
+`models.NewFallbackModel` wraps a primary model. When the primary fails, it tries the fallback models picked for that kind of error. The wrapper is a model itself, so the agent uses it like any other:
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/anthropic"
+	"github.com/devalexandre/agno-golang/agno/models/groq"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	primary, err := anthropic.NewAnthropic(models.WithID("claude-sonnet-4-5"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	gpt, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	fast, err := groq.NewGroqChat(models.WithID(groq.ModelLlama31_8BInstant))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fb := models.NewFallbackModel(primary, models.FallbackConfig{
+		OnError:     []models.AgnoModelInterface{gpt},
+		OnRateLimit: []models.AgnoModelInterface{fast},
+		Callback: func(primaryID, fallbackID string, err error) {
+			fmt.Printf("%s failed (%v), trying %s\n", primaryID, err, fallbackID)
+		},
+	})
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Model: fb})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Give me one tip for writing resilient distributed systems.", true, true)
+
+	m := fb.Metrics()
+	fmt.Printf("requests=%d successes=%d failures=%d fallbacks=%d\n",
+		m.Requests, m.Successes, m.Failures, m.FallbackActivations)
+}
+```
+
+## Which list runs
+
+Errors are classified from their message, since Go provider SDKs share no error types:
+
+| Error | Matched by | Models tried |
+| ----- | ---------- | ------------ |
+| Rate limit | `429`, `529`, `rate limit`, `too many requests` | `OnRateLimit`, or `OnError` when empty |
+| Context overflow | `context window`, `context length`, `maximum context`, `context_length_exceeded`, `too long` | `OnContextOverflow`, or `OnError` when empty |
+| Auth and permission | `401`, `403`, `unauthorized`, `permission denied`, `invalid api key` | none. The error is returned so the configuration bug stays visible |
+| Anything else | | `OnError` |
+
+Fallbacks run in list order. The first success wins; if all fail, the last error is returned.
+
+## FallbackConfig
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `OnError` | `[]models.AgnoModelInterface` | Models for generic errors, and the default for the other classes |
+| `OnRateLimit` | `[]models.AgnoModelInterface` | Models for rate-limit errors |
+| `OnContextOverflow` | `[]models.AgnoModelInterface` | Models for context-window errors. Use models with a larger window |
+| `Callback` | `func(primaryID, fallbackID string, err error)` | Called each time a fallback model is tried |
+
+`Metrics()` returns a `models.ModelMetrics` snapshot: `Requests`, `Successes`, `Failures` and `FallbackActivations`. `models.IsContextOverflowError(err)` applies the same context-overflow check to any error.
+
+<Note>
+A stream that fails after it has sent chunks is restarted on the fallback model, so a streaming caller can receive partial output twice.
+</Note>
+
+## Next steps
+
+- [Model as string](/models/model-as-string)
+- [Model providers](/models/providers/model-index)

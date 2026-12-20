@@ -1,0 +1,136 @@
+---
+title: Durable Workflows
+sidebarTitle: Durable Workflows
+description: "Checkpoint each finished step with WithDurable and resume a failed run from the next step."
+---
+
+With `WithDurable(true)`, a `Storage` and a session ID, the workflow saves a checkpoint after every top-level step. A later run with the same session ID skips the steps that already finished.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"sync"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+// MemoryStorage keeps checkpoints in process memory. Use a database in production.
+type MemoryStorage struct {
+	mu          sync.Mutex
+	checkpoints map[string]*v2.WorkflowCheckpoint
+}
+
+func (m *MemoryStorage) SaveSession(ctx context.Context, s *v2.WorkflowSession) error { return nil }
+func (m *MemoryStorage) LoadSession(ctx context.Context, id string) (*v2.WorkflowSession, error) {
+	return nil, nil
+}
+func (m *MemoryStorage) DeleteSession(ctx context.Context, id string) error { return nil }
+
+func (m *MemoryStorage) SaveCheckpoint(ctx context.Context, sessionID string, cp *v2.WorkflowCheckpoint) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.checkpoints[sessionID] = cp
+	return nil
+}
+
+func (m *MemoryStorage) LoadCheckpoint(ctx context.Context, sessionID string) (*v2.WorkflowCheckpoint, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.checkpoints[sessionID], nil
+}
+
+func main() {
+	ctx := context.Background()
+	storage := &MemoryStorage{checkpoints: map[string]*v2.WorkflowCheckpoint{}}
+
+	payments := 0
+	pay, err := v2.NewStep(v2.WithName("process-payment"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		payments++
+		return &v2.StepOutput{Content: "payment processed"}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	emailUp := false
+	email, err := v2.NewStep(v2.WithName("send-email"), v2.WithMaxRetries(0), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		if !emailUp {
+			return nil, errors.New("mail server unavailable")
+		}
+		return &v2.StepOutput{Content: "email sent"}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	newWorkflow := func() *v2.Workflow {
+		return v2.NewWorkflow(
+			v2.WithWorkflowName("Order Workflow"),
+			v2.WithWorkflowSteps([]*v2.Step{pay, email}),
+			v2.WithStorage(storage),
+			v2.WithSessionID("order-1042"),
+			v2.WithDurable(true),
+		)
+	}
+
+	if _, err := newWorkflow().Run(ctx, "order 1042"); err != nil {
+		fmt.Println("first run failed:", err)
+	}
+
+	emailUp = true
+	resp, err := newWorkflow().Run(ctx, "order 1042")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content, "| payments charged:", payments)
+}
+```
+
+The second run resumes at `send-email`. `process-payment` runs once.
+
+## How It Works
+
+1. After each top-level step, the workflow calls `Storage.SaveCheckpoint` with the index of the next step and every step output so far.
+2. At the start of `Run`, it calls `Storage.LoadCheckpoint(sessionID)`. When a checkpoint exists, it restores the run ID and step outputs, emits a `WorkflowResumed` event, and starts at `NextStepIdx`.
+3. When storage and a session ID are set, the session state is saved with `SaveSession` at the end of every run.
+
+## Requirements
+
+| Requirement | Detail |
+|-------------|--------|
+| `WithDurable(true)` | Turns checkpointing on |
+| `WithStorage(s)` | Any type that implements `v2.Storage` |
+| `WithSessionID(id)` | Identifies the run to resume. Use one ID per logical run |
+
+## Limits
+
+| Limit | Detail |
+|-------|--------|
+| Granularity | Top-level steps only. A `Parallel`, `Loop`, `Condition`, or `Router` is one unit and reruns as a whole |
+| Completed runs | The checkpoint is kept after success. A new run with the same session ID starts after the last step and does nothing. Use a new session ID, or delete the checkpoint in your storage |
+| Storage backends | The package defines the `Storage` interface. You provide the implementation |
+| Step changes | The checkpoint stores an index. Reordering steps between runs resumes at the wrong step |
+
+## Storage Interface
+
+```go
+type Storage interface {
+	SaveSession(ctx context.Context, session *WorkflowSession) error
+	LoadSession(ctx context.Context, sessionID string) (*WorkflowSession, error)
+	DeleteSession(ctx context.Context, sessionID string) error
+	SaveCheckpoint(ctx context.Context, sessionID string, checkpoint *WorkflowCheckpoint) error
+	LoadCheckpoint(ctx context.Context, sessionID string) (*WorkflowCheckpoint, error)
+}
+```
+
+Return `nil, nil` from `LoadCheckpoint` when no checkpoint exists.
+
+## Developer Resources
+
+- [Retries and errors](/workflows/error-handling)
+- Cookbook: `cookbook/durable_workflow`

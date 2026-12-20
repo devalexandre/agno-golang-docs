@@ -1,0 +1,73 @@
+---
+title: Google Sheets
+description: Read, write, append and create Google Sheets.
+---
+
+Read, write, append and create Google Sheets. The toolkit is `tools.GoogleSheetsTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export GOOGLE_ACCESS_TOKEN=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewGoogleSheetsTool("")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Read range A1:D10 of spreadsheet 1AbC... and summarize it", true, true)
+}
+```
+
+`NewGoogleSheetsTool(accessToken)` takes an OAuth access token and reads `GOOGLE_ACCESS_TOKEN` when it is empty. The toolkit does not run the OAuth flow.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewGoogleSheetsTool(accessToken string)` | `*GoogleSheetsTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ReadSheet` | Read data from a Google Sheet range. |
+| `WriteSheet` | Write data to a Google Sheet range. |
+| `AppendSheet` | Append data to a Google Sheet. |
+| `CreateSpreadsheet` | Create a new Google Spreadsheet. |
+
+The model sees each function as `GoogleSheetsTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/google_sheets.go)

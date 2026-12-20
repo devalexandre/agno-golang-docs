@@ -1,0 +1,83 @@
+---
+title: LangDB
+sidebarTitle: LangDB
+description: Use the LangDB AI gateway with Agno-Go agents.
+---
+
+`langdb.NewLangDBChat` connects an agent to a [LangDB](https://langdb.ai) project. The gateway exposes an OpenAI-compatible API per project.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/langdb"
+)
+
+func main() {
+	model, err := langdb.NewLangDBChat(
+		models.WithID("gpt-4o"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `LANGDB_API_KEY` and `LANGDB_PROJECT_ID`. Get them from [app.langdb.ai](https://app.langdb.ai/settings/api_keys).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export LANGDB_API_KEY=***
+export LANGDB_PROJECT_ID=***
+```
+
+```bash Windows
+setx LANGDB_API_KEY ***
+setx LANGDB_PROJECT_ID ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `gpt-4o` |
+| API key | `models.WithAPIKey` | `LANGDB_API_KEY` environment variable |
+| Project ID | `ClientParams["project_id"]` | `LANGDB_PROJECT_ID` environment variable (required) |
+| API host | `LANGDB_API_BASE_URL` environment variable | `https://api.us-east-1.langdb.ai` |
+| Base URL | `models.WithBaseURL` | `<host>/<project_id>/v1` |
+| Label | `ClientParams["label"]`, sent as the `x-label` header | none |
+| Factory string | `factory.GetModel` | `langdb:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

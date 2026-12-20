@@ -1,0 +1,75 @@
+---
+title: Streamable HTTP Transport
+sidebarTitle: Streamable HTTP
+---
+
+The [Streamable HTTP transport](https://modelcontextprotocol.io/specification/draft/basic/transports#streamable-http) connects to an MCP server over HTTP. It replaces the HTTP+SSE transport and is the transport of the [AgentOS MCP server](/agent-os/mcp/mcp).
+
+```go
+docs, err := mcp.NewMCPToolWithTransport("docs", &sdk.StreamableClientTransport{
+	Endpoint: "https://docs.agno.com/mcp",
+})
+if err != nil {
+	log.Fatal(err)
+}
+if err := docs.Connect(ctx); err != nil {
+	log.Fatal(err)
+}
+defer docs.Close()
+```
+
+`sdk` is `github.com/modelcontextprotocol/go-sdk/mcp`.
+
+| `StreamableClientTransport` field | Description |
+|-----------------------------------|-------------|
+| `Endpoint` | URL of the MCP endpoint |
+| `HTTPClient` | Client for the requests. Set a custom `http.RoundTripper` to add headers such as `Authorization`, or a timeout |
+| `MaxRetries` | Reconnect attempts before giving up. Default 5; negative disables retries |
+
+## Complete Example
+
+Connect an agent to a local AgentOS that serves MCP. See [Enable AgentOS MCP](/agent-os/usage/mcp/enable-mcp-example) for the server.
+
+```go client.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/mcp"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func main() {
+	ctx := context.Background()
+	agentos, err := mcp.NewMCPToolWithTransport("agentos", &sdk.StreamableClientTransport{
+		Endpoint: "http://localhost:7777/mcp",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := agentos.Connect(ctx); err != nil {
+		log.Fatal(err)
+	}
+	defer agentos.Close()
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	client, err := agent.NewAgent(agent.AgentConfig{
+		Context: ctx,
+		Model:   model,
+		Tools:   []toolkit.Tool{agentos},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	client.PrintResponse("Which agents do I have in my AgentOS?", true, true)
+}
+```

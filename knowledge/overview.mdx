@@ -1,0 +1,138 @@
+---
+title: Overview
+description: Give agents access to documents, databases, and domain expertise with a knowledge base backed by a vector database.
+keywords: [knowledge, rag, agentic rag, agentic search, vector database, embeddings]
+---
+
+**Knowledge** gives agents access to information beyond their training data. Load documents into a vector database and the agent retrieves the relevant pieces when it answers.
+
+```go knowledge_agent.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "agno_docs",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("agno_docs", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "agno-1", Content: "Agno Go is a framework for building agents, teams and workflows in Go."},
+		{ID: "agno-2", Content: "Agno Go agents can use knowledge bases backed by 18 vector databases."},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:   ctx,
+		Model:     model,
+		Knowledge: kb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("What is Agno Go?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+Before each run the agent searches the knowledge base with the user message and adds the top matches to its system message.
+
+## How It Works
+
+| Step | Component | Go package |
+|------|-----------|------------|
+| Read | Readers turn files, URLs and queries into `document.Document` values | `agno/knowledge/reader` |
+| Chunk | Chunking strategies split long documents into smaller ones | `agno/knowledge/chunking` |
+| Embed | Embedders turn text into vectors | `agno/embedder` |
+| Store and search | Vector databases store the vectors and answer similarity, keyword or hybrid queries | `agno/vectordb/...` |
+| Retrieve | The knowledge base runs the search, with optional query transformation, reranking and metadata filters | `agno/knowledge` |
+
+Readers and chunkers are separate steps: you call them, then pass the resulting documents to the knowledge base.
+
+## Traditional and Agentic RAG
+
+| Mode | How to enable | Behavior |
+|------|---------------|----------|
+| Traditional RAG | `AgentConfig.Knowledge` | Every run searches with the user message and injects the results into the system message |
+| Agentic RAG | `AgentConfig.Knowledge` plus `EnableUpdateKnowledgeTool: true`, or the `knowledgetools` toolkit | The agent also gets search tools and decides when to call them |
+
+See [Agentic RAG](/knowledge/concepts/search-and-retrieval/agentic-rag).
+
+## Examples
+
+<CardGroup cols={3}>
+  <Card title="Quickstart" icon="rocket" href="/knowledge/quickstart">
+    Build an agent with a PgVector knowledge base
+  </Card>
+  <Card title="Knowledge for Agents" icon="robot" href="/knowledge/agents/overview">
+    Traditional RAG, agentic RAG, reranking
+  </Card>
+  <Card title="Knowledge for Teams" icon="users" href="/knowledge/teams/overview">
+    Give team members their own knowledge bases
+  </Card>
+</CardGroup>
+
+## Concepts
+
+<CardGroup cols={3}>
+  <Card title="Knowledge Bases" icon="book" href="/knowledge/knowledge-bases">
+    Base, text, JSON, document and PDF knowledge bases
+  </Card>
+  <Card title="Vector DB" icon="database" href="/knowledge/concepts/vector-db">
+    The VectorDB interface and search types
+  </Card>
+  <Card title="Contents DB" icon="table" href="/knowledge/concepts/contents-db">
+    Track the content you load
+  </Card>
+  <Card title="Search & Retrieval" icon="magnifying-glass" href="/knowledge/concepts/search-and-retrieval/overview">
+    Vector, keyword and hybrid search
+  </Card>
+  <Card title="Readers" icon="file-lines" href="/knowledge/concepts/readers/overview">
+    PDF, CSV, Excel, web pages, YouTube and more
+  </Card>
+  <Card title="Chunking" icon="scissors" href="/knowledge/concepts/chunking/overview">
+    Split documents before embedding
+  </Card>
+  <Card title="Embedders" icon="code" href="/knowledge/concepts/embedder/overview">
+    OpenAI, Ollama, Cohere, Gemini and more
+  </Card>
+  <Card title="Filtering" icon="filter" href="/knowledge/concepts/filters/overview">
+    Restrict results by metadata
+  </Card>
+</CardGroup>
+
+## Vector Stores
+
+<Card title="All Vector Stores" icon="layer-group" href="/knowledge/vector-stores">
+  PgVector, Qdrant, Chroma, Elasticsearch, OpenSearch and 13 more
+</Card>

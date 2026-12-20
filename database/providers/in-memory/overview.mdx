@@ -1,0 +1,70 @@
+---
+title: In-Memory
+sidebarTitle: Overview
+description: "Keep agent sessions and runs in process memory with inmemory.New, for tests and prototypes."
+---
+
+`inmemory.New` stores sessions, runs, approvals and metrics in maps guarded by a mutex. Data is lost when the process exits.
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	inmemory "github.com/devalexandre/agno-golang/agno/storage/in_memory"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db := inmemory.New()
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+The package name is `inmemory` and the import path ends in `in_memory`. `CreateTables` is a no-op. `DropTables` clears every record.
+
+## Capabilities
+
+`InMemoryDB` implements `storage.DB`, `storage.SessionSearcher`, `storage.MetricsStore` and `approval.Store`. Use it to test [session search](/database/session-search) and [metrics](/database/metrics) without a server.
+
+It does not implement `storage.Storage`, so it cannot be used as `TeamConfig.Storage`. For an in-process team store, use `kvstore.New(kvstore.NewMemoryBackend(), kvstore.WithMode(storage.TeamMode))`. See [Custom Backend](/database/custom-backend).
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Cookbook: metrics](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/metrics)

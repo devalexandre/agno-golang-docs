@@ -1,0 +1,79 @@
+---
+title: RunResponse
+sidebarTitle: RunResponse
+description: "Fields of models.RunResponse, returned by Agent.Run and Team.Run."
+mode: wide
+---
+
+```go
+resp, err := ag.Run("What is a goroutine?")
+if err != nil {
+	log.Printf("run %s ended with %s: %v", resp.RunID, resp.Status, err)
+	return
+}
+fmt.Println(resp.TextContent)
+```
+
+`models.RunResponse` (package `github.com/devalexandre/agno-golang/agno/models`) is returned by `Agent.Run`, `Agent.ContinueRun`, `Team.Run` and `Team.RunWithOptions`. It is filled even when the run returns an error.
+
+## Fields
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `TextContent` | `string` | Final answer as text. |
+| `Output` | `interface{}` | Structured output when the agent has an `OutputSchema`. Holds the same pointer passed in the config. |
+| `ParsedOutput` | `interface{}` | Deprecated. Use `Output`. |
+| `ContentType` | `string` | Content type of the answer. |
+| `Event` | `string` | Event name. |
+| `Messages` | `[]models.Message` | Messages of the run. |
+| `Model` | `string` | Model ID. |
+| `RunID` | `string` | Run ID. |
+| `AgentID` | `string` | Agent ID. |
+| `SessionID` | `string` | Session ID. |
+| `WorkflowID` | `string` | Workflow ID, when the run is part of a workflow. |
+| `Tools` | `[]map[string]interface{}` | Tool calls made during the run. |
+| `FormattedToolCalls` | `[]string` | Tool calls as display strings. |
+| `ToolExecutions` | `[]*models.ToolExecution` | Tool calls with their human-in-the-loop state. |
+| `Requirements` | `[]*models.RunRequirement` | What a human must resolve before a paused run continues. |
+| `Status` | `models.RunStatus` | Final state of the run. |
+| `CancellationStage` | `models.CancellationStage` | Where a cancelled run was when it was cancelled. |
+| `Compaction` | `*models.CompactionRecord` | History compaction done during the run. |
+| `Followups` | `[]string` | Suggested follow-up prompts, when `Followups` is configured. |
+| `Metrics` | `map[string]interface{}` | Metrics as a map. |
+| `RunMetrics` | `*metrics.RunMetrics` | Typed metrics: tokens, `TimeToFirstToken`, `Duration`, per-model details. |
+| `CreatedAt` | `int64` | Unix timestamp. |
+
+## RunStatus
+
+| Constant | Value |
+|:--|:--|
+| `models.RunStatusPending` | `PENDING` |
+| `models.RunStatusRunning` | `RUNNING` |
+| `models.RunStatusCompleted` | `COMPLETED` |
+| `models.RunStatusPaused` | `PAUSED` |
+| `models.RunStatusCancelled` | `CANCELLED` |
+| `models.RunStatusError` | `ERROR` |
+
+## CancellationStage
+
+| Constant | Value | Meaning |
+|:--|:--|:--|
+| `models.CancellationStagePending` | `PENDING` | Cancelled before it started. |
+| `models.CancellationStageExecuting` | `EXECUTING` | Stopped while running. |
+| `models.CancellationStagePaused` | `PAUSED` | Cancelled while paused for a human. |
+
+## RunRequirement
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `ID` | `string` | Requirement ID. |
+| `ToolExecution` | `*models.ToolExecution` | The paused tool call. |
+| `Confirmation` | `*bool` | Set to approve or reject a tool that needs confirmation. |
+| `ConfirmationNote` | `string` | Note sent with the confirmation. |
+| `ExternalExecutionResult` | `*string` | Result of a tool executed outside the agent. |
+| `MemberAgentID`, `MemberAgentName`, `MemberRunID` | `string` | Set when the requirement comes from a team member. |
+
+## See also
+
+- [Agent reference](/reference/agents/agent)
+- [Team reference](/reference/teams/team)

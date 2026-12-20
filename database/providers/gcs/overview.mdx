@@ -1,0 +1,103 @@
+---
+title: Google Cloud Storage
+sidebarTitle: Overview
+description: "Store agent sessions, runs and approvals as JSON blobs in a GCS bucket with gcsjson.New."
+---
+
+`gcsjson.New` keeps every record as a JSON object in a Google Cloud Storage bucket. Listing downloads every blob of a collection, so it suits small and medium deployments.
+
+## Setup
+
+Use Application Default Credentials, or run fake-gcs-server:
+
+```bash
+docker run -d -p 4443:4443 fsouza/fake-gcs-server -scheme http
+curl -X POST http://localhost:4443/storage/v1/b -d '{"name":"agno"}'
+export STORAGE_EMULATOR_HOST=localhost:4443
+```
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/gcsjson"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := gcsjson.New(ctx, gcsjson.Config{Bucket: "agno"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Config
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Bucket` | `GCS_BUCKET` | Bucket name |
+| `Prefix` | `"agno/"` | Object name prefix |
+| `HTTPClient` | Application Default Credentials | Authenticated `*http.Client` |
+| `Endpoint` | `https://storage.googleapis.com`, or the emulator | API base URL |
+
+## Storage Layout
+
+Objects are named `{prefix}{collection}/{id}.json`. Creates use `ifGenerationMatch=0`, so concurrent writers cannot overwrite each other.
+
+The store implements `storage.DB`, `storage.Storage`, `storage.SessionSearcher`, `storage.MetricsStore`, `storage.KnowledgeStorage` and `approval.Store`. See [Session Search](/database/session-search) and [Metrics](/database/metrics).
+
+## Teams
+
+Create a second store in team mode and pass it as `TeamConfig.Storage`:
+
+```go
+teamDB, err := gcsjson.New(ctx, gcsjson.Config{Bucket: "agno"}, kvstore.WithMode(storage.TeamMode))
+```
+
+Import `github.com/devalexandre/agno-golang/agno/storage` and `github.com/devalexandre/agno-golang/agno/storage/kvstore`. See [Session Storage](/database/session-storage#teams).
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/gcs_json)

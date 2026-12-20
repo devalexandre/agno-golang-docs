@@ -1,0 +1,34 @@
+---
+title: Table and Collection Names
+sidebarTitle: Table Names
+description: "Set the table, collection or key names each storage backend writes to."
+---
+
+Each backend takes one name setting. Use different names to keep agents, teams or environments apart in one database.
+
+```go
+prod, err := postgres.New(os.Getenv("DATABASE_URL"), "prod")       // prod_sessions, prod_runs, ...
+staging, err := postgres.New(os.Getenv("DATABASE_URL"), "staging") // staging_sessions, staging_runs, ...
+```
+
+## Naming per Backend
+
+| Backend | Setting | Default | Resulting names |
+|---------|---------|---------|-----------------|
+| SQLite (`SqliteStorage`) | `TableName` | none, required | Sessions in `TableName`. Runs always in `agent_runs`, approvals in `agno_approvals` |
+| PostgreSQL, MySQL, SingleStore | `tablePrefix` argument | `"agno"` | `{prefix}_sessions`, `{prefix}_runs`, `{prefix}_approvals`, `{prefix}_component_metrics`, `{prefix}_metrics_state`, `{prefix}_knowledge` |
+| Redis, Valkey | `Config.Prefix` | `"agno"` | Keys `{prefix}:{collection}:{id}` |
+| MongoDB, DynamoDB, Firestore, SurrealDB | `Config.Prefix` | `"agno"` | `{prefix}_{collection}` |
+| Google Cloud Storage | `Config.Prefix` | `"agno/"` | Objects `{prefix}{collection}/{id}.json` |
+| ClickHouse | `Config.Prefix` | `"agno"` | One table `{prefix}_documents` |
+| JSON | `path` argument | none, required | One file |
+
+Document backends use the collections `sessions`, `runs`, `team_sessions`, `workflow_sessions`, `workflow_v2_sessions`, `knowledge`, `component_metrics`, `metrics_state` and `approvals`.
+
+<Note>
+Two `SqliteStorage` instances on the same file share the `agent_runs` table even with different `TableName` values. Use separate files to isolate their runs.
+</Note>
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)

@@ -1,0 +1,487 @@
+---
+title: Examples
+sidebarTitle: Introduction
+description: "Runnable Go examples from the agno-golang cookbook, one page per example."
+keywords: [examples, cookbook, go]
+mode: "wide"
+---
+
+Every page shows one `main.go` from the [cookbook folder](https://github.com/devalexandre/agno-golang/tree/main/cookbook) of the repository, unchanged, and the command that runs it.
+
+```bash
+git clone https://github.com/devalexandre/agno-golang.git
+cd agno-golang
+go run ./cookbook/getting_started/01_basic_agent
+```
+
+Most examples run against a local [Ollama](https://ollama.com) server or read a provider API key from the environment. The **Run** section of each page lists what it needs.
+
+| Section | Examples |
+|:--|:--|
+| [Getting Started](#getting-started) | 16 |
+| [Agents](#agents) | 77 |
+| [Teams](#teams) | 4 |
+| [Workflows](#workflows) | 7 |
+| [Models](#models) | 40 |
+| [Tools](#tools) | 114 |
+| [Knowledge](#knowledge) | 24 |
+| [Vector Databases](#vector-databases) | 11 |
+| [Embedders](#embedders) | 3 |
+| [Storage](#storage) | 13 |
+| [AgentOS](#agentos) | 17 |
+| [A2A](#a2a) | 2 |
+| [Clients](#clients) | 1 |
+| [Evals](#evals) | 3 |
+| [Scheduler](#scheduler) | 2 |
+| [Job Queue](#job-queue) | 2 |
+| [Sandbox](#sandbox) | 2 |
+| [Other](#other) | 21 |
+
+## Getting Started
+
+| Example | Description |
+|:--|:--|
+| [Basic Agent](/examples/getting-started/01-basic-agent) | A basic agent with a personality set by instructions. |
+| [Agent With Tools](/examples/getting-started/02-agent-with-tools) | Give an agent a custom search tool. |
+| [Input Validation](/examples/getting-started/02-input-validation) | Validate agent input against a struct with InputSchema. |
+| [Agent With Knowledge](/examples/getting-started/03-agent-with-knowledge) | Answer questions from an in-memory knowledge base. |
+| [Dependencies Manager](/examples/getting-started/03-dependencies-manager) | Pass dependencies to tools and hooks with the dependency manager. |
+| [Simple Tools](/examples/getting-started/04-simple-tools) | Turn plain Go functions into tools. |
+| [Write Your Own Tool](/examples/getting-started/04-write-your-own-tool) | Write a toolkit that fetches top stories from Hacker News. |
+| [Advanced Struct Tools](/examples/getting-started/05-advanced-struct-tools) | Tools whose parameters are nested structs. |
+| [Structured Output](/examples/getting-started/05-structured-output) | Get a movie recommendation back as a Go struct. |
+| [Agent With Storage](/examples/getting-started/06-agent-with-storage) | Store conversation history in SQLite. |
+| [Tool Validators](/examples/getting-started/06-tool-validators) | Validate and transform tool arguments before the tool runs. |
+| [Agent State](/examples/getting-started/07-agent-state) | Keep game state in the session state of an agent. |
+| [Agent Context](/examples/getting-started/08-agent-context) | Give an agent context data that goes into its system message. |
+| [Agent Session](/examples/getting-started/09-agent-session) | Continue a conversation across runs with a session ID. |
+| [User Memories And Summaries](/examples/getting-started/10-user-memories-and-summaries) | Store user memories and session summaries in SQLite. |
+| [Panel Demo](/examples/getting-started/panel-demo) | The terminal panels used to print thinking, tool calls and responses. |
+
+## Agents
+
+| Example | Description |
+|:--|:--|
+| [Advanced Tool Calling](/examples/agents/advanced-tool-calling) | Run tool calls in parallel or in sequence with retries, argument validation and error handling. |
+| [Agentic Search](/examples/agents/agentic-search) | A research agent that searches the web with DuckDuckGo to answer questions. |
+| [Agentic State](/examples/agents/agentic-state) | Let the agent read and change its session state through tools with EnableAgenticState. |
+| [ChainTool](/examples/agents/chaintool) | ChainTool mode: the agent calls one tool and its result propagates through the other tools. |
+| [ChainTool Caching](/examples/agents/chaintool-caching) | ChainTool mode with a result cache, so repeated tool chains skip work already done. |
+| [ChainTool Complete](/examples/agents/chaintool-complete) | ChainTool mode combining error handling, result caching and parallel execution. |
+| [ChainTool Conditional](/examples/agents/chaintool-conditional) | ChainTool mode with conditions that decide which tool in the chain runs next. |
+| [ChainTool Dynamic](/examples/agents/chaintool-dynamic) | ChainTool mode with tools added and removed at runtime. |
+| [ChainTool Email Validation](/examples/agents/chaintool-email-validation) | ChainTool mode that validates and routes emails with result conditions. |
+| [ChainTool Error Handling](/examples/agents/chaintool-error-handling) | ChainTool mode with error handlers and rollback strategies. |
+| [ChainTool Parallel](/examples/agents/chaintool-parallel) | ChainTool mode with parallel and pipelined execution strategies. |
+| [Compaction](/examples/agents/compaction) | Conversation compaction: older runs of a long session are folded into a generated summary so the request sent to the model stays bounded. |
+| [Context Building](/examples/agents/context-building) | Add the agent name, date, location and timezone to the system message. |
+| [Context Control Example](/examples/agents/context-control-example) | Pass dependencies to a run and control which history and state go into the context. |
+| [Culture Manager](/examples/agents/culture-manager) | Store cultural knowledge with the Culture Manager and add it to the agent context. |
+| [Custom System Message](/examples/agents/custom-system-message) | Replace the generated system message with your own to set a persona. |
+| [DashScope Example](/examples/agents/dashscope-example) | Use Qwen models through the DashScope provider. |
+| [DashScope: Local](/examples/agents/dashscope-example/local) | Use the DashScope (Qwen) provider against a local OpenAI-compatible server such as LM Studio. |
+| [DashScope: Parallel Tools](/examples/agents/dashscope-example/parallel-tools) | Ask a Qwen model to call two tools in the same turn (parallel tool calls). |
+| [DashScope: Reasoning Content](/examples/agents/dashscope-example/reasoning-content) | Read the reasoning content returned by Qwen thinking models. |
+| [Flow](/examples/agents/flow) | Build a workflow of agents with the fluent flow builder. |
+| [Followups](/examples/agents/followups) | Follow-up suggestions: after each run the agent asks a model for short prompts the user could send next and returns them in RunResponse.Followups. |
+| [Guardrails](/examples/agents/guardrails) | Guardrails that block prompt injection and unsafe input or output. |
+| [Guardrails: Complete Example](/examples/agents/guardrails/complete-example) | An agent with input, output and tool guardrails together. |
+| [Guardrails: Guardrails Complete](/examples/agents/guardrails/guardrails-complete) | Prompt injection, PII, content, rate limit and loop guardrails on one agent. |
+| [Guardrails: Input Validation](/examples/agents/guardrails/input-validation) | Validate user input with input guardrails before the model sees it. |
+| [Guardrails: Loop Detection](/examples/agents/guardrails/loop-detection) | Stop runs that repeat the same tool calls with a loop detection guardrail. |
+| [Guardrails: Output Validation](/examples/agents/guardrails/output-validation) | Validate model output with output guardrails before it is returned. |
+| [Guardrails: PII Masking](/examples/agents/guardrails/pii-masking) | Masks personal data before it reaches the model and before the answer reaches the caller. |
+| [Guardrails: Rate Limiting](/examples/agents/guardrails/rate-limiting) | Limit how many requests an agent accepts per time window. |
+| [HITL Approval](/examples/agents/hitl-approval) | Human-in-the-loop: approval records (required vs audit). |
+| [HITL Confirmation](/examples/agents/hitl-confirmation) | Human-in-the-loop: tool confirmation. |
+| [HITL External Execution](/examples/agents/hitl-external-execution) | Human-in-the-loop: external execution. |
+| [HITL Run Stream](/examples/agents/hitl-run-stream) | Human-in-the-loop with streaming: RunStream pauses too. |
+| [HITL User Input](/examples/agents/hitl-user-input) | Human-in-the-loop: user input. |
+| [Hooks](/examples/agents/hooks) | Run pre-hooks on the input and post-hooks on the output of an agent. |
+| [Human In The Loop: Confirmation Required](/examples/agents/human-in-the-loop/confirmation-required) | Ask a human to confirm sensitive tool calls with tool hooks. |
+| [Input And Output: Both](/examples/agents/input-and-output/both) | An agent with both an input schema and an output schema. |
+| [Input And Output: Input](/examples/agents/input-and-output/input) | Validate structured input with InputSchema. |
+| [Input And Output: Output](/examples/agents/input-and-output/output) | Fill a Go struct from the model answer with OutputSchema. |
+| [Input And Output: Output Model](/examples/agents/input-and-output/output-model) | Use a second, cheaper model to format the structured output. |
+| [Input And Output: Output Slice](/examples/agents/input-and-output/output-slice) | Return a slice of structs as structured output. |
+| [Knowledge Filters Example](/examples/agents/knowledge-filters-example) | Restrict knowledge search to documents that match metadata filters. |
+| [Knowledge PDF](/examples/agents/knowledge-pdf) | Load a PDF into a Qdrant knowledge base and answer questions about it. |
+| [Learning Loop: Advance](/examples/agents/learning-loop/advance) | A learning loop that learns from implicit feedback across runs. |
+| [Learning Loop: Basic](/examples/agents/learning-loop/basic) | Continuous learning on top of the knowledge store (RAG plus post-run learning). |
+| [Memory Example](/examples/agents/memory-example) | An agent that remembers previous conversations with persistent memory in SQLite. |
+| [Metadata Debug Example](/examples/agents/metadata-debug-example) | Attach metadata to runs and turn on debug output per run. |
+| [Metadata Test](/examples/agents/metadata-test) | Check how run metadata is passed to the model. |
+| [Ollama Cloud](/examples/agents/ollama-cloud) | An agent on an Ollama Cloud model. |
+| [OpenRouter Example](/examples/agents/openrouter-example) | Call models through OpenRouter, an OpenAI-compatible gateway to many providers. |
+| [OpenRouter: Agent](/examples/agents/openrouter-example/agent) | An agent that uses a model served by OpenRouter. |
+| [Parser Model](/examples/agents/parser-model) | Use a parser model to turn free-form answers into structured data. |
+| [Read Chat History](/examples/agents/read-chat-history) | Let the agent read its own chat history with the read_chat_history tool. |
+| [Read Tool Call History](/examples/agents/read-toolcall-history) | Let the agent inspect its past tool calls with the read_tool_call_history tool. |
+| [Reasoning Persistence](/examples/agents/reasoning-persistence) | Persist the reasoning steps of a model in SQLite. |
+| [Reasoning Persistence: Basic Persistence](/examples/agents/reasoning-persistence/basic-persistence) | Save reasoning steps to a database. |
+| [Reasoning Persistence: List And Retrieve](/examples/agents/reasoning-persistence/list-and-retrieve) | List and read back stored reasoning steps. |
+| [Reasoning Persistence: Reasoning Persistence Factory](/examples/agents/reasoning-persistence/reasoning-persistence-factory) | Create reasoning persistence for different database backends through a factory. |
+| [Reasoning Persistence: Reasoning With Persistence](/examples/agents/reasoning-persistence/reasoning-with-persistence) | An agent with reasoning enabled that stores its reasoning steps. |
+| [Retries Example](/examples/agents/retries-example) | Retry failed runs automatically with WithRetries. |
+| [Retry Backoff](/examples/agents/retry-backoff) | Retry failed model calls with a delay and exponential backoff. |
+| [Run Hooks](/examples/agents/run-hooks) | Pre/post run hooks with Python semantics (PreRunHooks / PostRunHooks). |
+| [Run Status](/examples/agents/run-status) | Run status and cancellation: every RunResponse carries Status (COMPLETED, ERROR, CANCELLED, ...) and, for a cancelled run, the CancellationStage it was in (PENDING = never started, EXECUTING = stopped mid-run, PAUSED = parked for human-in-the-loop). |
+| [Session Management](/examples/agents/session-management) | Track sessions and users across runs. |
+| [Session State Example](/examples/agents/session-state-example) | Keep session state across runs with a database. |
+| [Session Summarization](/examples/agents/session-summarization) | Compress long conversations into session summaries with the memory manager. |
+| [Skills: All Skills](/examples/agents/skills/all-skills) | An agent with every built-in skill enabled. |
+| [Skills: Custom Skills](/examples/agents/skills/custom-skills) | Load custom skills from a directory next to the built-in ones. |
+| [Skills: Filtered Skills](/examples/agents/skills/filtered-skills) | Select skills with manual loaders and filters (older API, kept for reference). |
+| [Skills: Simple Usage](/examples/agents/skills/simple-usage) | The simplest way to give an agent skills. |
+| [Skills: With Sample Skills](/examples/agents/skills/with-sample-skills) | Load sample skills with manual loaders (older API, kept for reference). |
+| [Stop After Tool Call](/examples/agents/stop-after-tool-call) | Tool flags: stop_after_tool_call and show_result. |
+| [Team Collaboration](/examples/agents/team-collaboration) | Create a team of specialized agents that work on one task together. |
+| [Tool Hooks](/examples/agents/tool-hooks) | Run code before and after every tool call with ToolBeforeHooks and ToolAfterHooks. |
+| [Update Knowledge](/examples/agents/update-knowledge) | Let the agent add information to its knowledge base with the update_knowledge tool. |
+| [vLLM Example](/examples/agents/vllm-example) | Call a vLLM server through its OpenAI-compatible API. |
+
+## Teams
+
+| Example | Description |
+|:--|:--|
+| [Guardrails](/examples/teams/guardrails) | Guardrails of a team: they run before the leader and the members see the input, and before the final answer is returned or stored. |
+| [HITL](/examples/teams/hitl) | Team human-in-the-loop: a member's pause propagates to the team. |
+| [Print Response](/examples/teams/print-response) | Team.PrintResponse shows a team run in the terminal, in colored panels: the message, the answer of each member (ShowMembersResponses), the leader's thinking and its final answer, streamed while it is written. |
+| [Routing](/examples/teams/routing) | Route mode: the leader picks the member that answers each request. |
+
+## Workflows
+
+| Example | Description |
+|:--|:--|
+| [Workflow Prompt](/examples/workflow-prompt) | A three-agent workflow that writes a blog post and saves it as Markdown. |
+| [Basic](/examples/workflow-prompt/basic) | A sequential workflow of agent steps. |
+| [Builtin Functions](/examples/workflow-prompt/builtin-functions) | Built-in workflow functions, StepProgress events and file artifacts. |
+| [Files](/examples/workflow-prompt/files) | Files: documents (CSV, Markdown, PDF, ...) flowing through a workflow. |
+| [Input Validation](/examples/workflow-prompt/input-validation) | Validate workflow input against a schema. |
+| [Step Progress](/examples/workflow-prompt/step-progress) | StepProgress: a function step reports progress while it is still running. |
+| [Websocket Streaming](/examples/workflow-prompt/websocket-streaming) | Stream workflow events over WebSocket. |
+
+## Models
+
+| Example | Description |
+|:--|:--|
+| [AI/ML API](/examples/models/aimlapi) | AI/ML API model provider (aimlapi.NewAIMLAPIChat), an OpenAI-compatible gateway at aimlapi.DefaultBaseURL. |
+| [Anthropic](/examples/models/anthropic) | Using Anthropic's Claude models with agno-golang. |
+| [Azure Responses](/examples/models/azure-responses) | Using Azure OpenAI through the Responses API with agno-golang. |
+| [Cerebras](/examples/models/cerebras) | Using Cerebras with agno-golang. |
+| [Cloudflare](/examples/models/cloudflare) | Using Cloudflare AI Gateway with agno-golang. |
+| [CometAPI](/examples/models/cometapi) | Using CometAPI with agno-golang. |
+| [DeepInfra](/examples/models/deepinfra) | Using DeepInfra with agno-golang. |
+| [Fallback](/examples/models/fallback) | Model fallback with agno-golang. |
+| [Flexai](/examples/models/flexai) | FlexAI model provider (flexai.NewFlexAIChat), an OpenAI-compatible endpoint at flexai.DefaultBaseURL. |
+| [Groq](/examples/models/groq) | Using Groq (OpenAI-compatible) with agno-golang. |
+| [Heabsy](/examples/models/heabsy) | Heabsy model provider (heabsy.NewHeabsyChat), an OpenAI-compatible endpoint at heabsy.DefaultBaseURL. |
+| [IBM](/examples/models/ibm) | Using IBM watsonx.ai with agno-golang. |
+| [Inception](/examples/models/inception) | Using Inception (Mercury) with agno-golang. |
+| [InternLM](/examples/models/internlm) | Using InternLM with agno-golang. |
+| [LangDB](/examples/models/langdb) | Using LangDB with agno-golang. |
+| [Llama cpp](/examples/models/llama-cpp) | Using llama.cpp with agno-golang. |
+| [Llamafile](/examples/models/llamafile) | Using a local llamafile with agno-golang, with streaming and a tool. |
+| [LLMman](/examples/models/llmman) | Using Llmman with agno-golang. |
+| [LM Studio](/examples/models/lmstudio) | Using LM Studio with agno-golang. |
+| [MiniMax](/examples/models/minimax) | Using MiniMax with agno-golang. |
+| [Moonshot](/examples/models/moonshot) | Using Moonshot (Kimi) with agno-golang. |
+| [N1N](/examples/models/n1n) | Using N1N with agno-golang. |
+| [Nebius](/examples/models/nebius) | Using Nebius Token Factory with agno-golang. |
+| [Neosantara](/examples/models/neosantara) | Using Neosantara with agno-golang. |
+| [New Features](/examples/models/new-features) | The same agent on OpenAI, Anthropic, DeepSeek, Groq, Azure OpenAI and AWS Bedrock. |
+| [Nexus](/examples/models/nexus) | Using Nexus with agno-golang. |
+| [OpenAI Compatible v3.2](/examples/models/openai-compatible-v32) | The OpenAI-compatible providers added for Agno v3.2 parity: Y-API, FlexAI, Heabsy and AI/ML API. |
+| [OpenAI Responses](/examples/models/openai-responses) | Using the OpenAI Responses API with agno-golang. |
+| [Portkey](/examples/models/portkey) | Using Portkey with agno-golang. |
+| [Ramp](/examples/models/ramp) | Using Ramp Router with agno-golang. |
+| [Requesty](/examples/models/requesty) | Using Requesty with agno-golang. |
+| [SambaNova](/examples/models/sambanova) | Using SambaNova with agno-golang. |
+| [SiliconFlow](/examples/models/siliconflow) | Using SiliconFlow with agno-golang. |
+| [SynthorAI](/examples/models/synthorai) | Using Synthorai with agno-golang. |
+| [TokenLab](/examples/models/tokenlab) | Using TokenLab with agno-golang. |
+| [TrustedRouter](/examples/models/trustedrouter) | Using TrustedRouter with agno-golang. |
+| [Tuning Engines](/examples/models/tuning-engines) | Using Tuning Engines with agno-golang. |
+| [Vercel](/examples/models/vercel) | Using Vercel v0 with agno-golang. |
+| [Xiaomi](/examples/models/xiaomi) | Using Xiaomi MiMo with agno-golang. |
+| [YAPI](/examples/models/yapi) | Y-API model provider (yapi.NewYAPIChat), an OpenAI-compatible gateway at yapi.DefaultBaseURL. |
+
+## Tools
+
+| Example | Description |
+|:--|:--|
+| [AgentQL](/examples/tools/agentql) | AgentQL Scraper agent using the agentql toolkit. |
+| [AI/ML API](/examples/tools/aimlapi) | AIMLAPITools media generation. |
+| [Airflow](/examples/tools/airflow) | Airflow DAG Writer with the airflow toolkit. |
+| [Anakin](/examples/tools/anakin) | Scrape and search the web with the Anakin toolkit. |
+| [API Client](/examples/tools/api-client) | An agent that calls HTTP APIs with the API client tool. |
+| [Apify](/examples/tools/apify) | Apify Agent agent using the apify toolkit. |
+| [Arxiv](/examples/tools/arxiv) | A research agent that searches arXiv papers. |
+| [AWS Lambda](/examples/tools/awslambda) | Listing and invoking AWS Lambda functions with the AWS Lambda toolkit. |
+| [AWS SES](/examples/tools/awsses) | Sending email through Amazon SES with the AWS SES toolkit. |
+| [Baidu Search](/examples/tools/baidusearch) | Web search with the Baidu search toolkit. |
+| [Bitbucket](/examples/tools/bitbucket) | Inspect a Bitbucket Cloud repository. |
+| [Brandfetch](/examples/tools/brandfetch) | BrandfetchTools brand lookup. |
+| [Brave Search](/examples/tools/bravesearch) | Web search with the Brave Search toolkit. |
+| [Bright Data](/examples/tools/brightdata) | Bright Data Agent agent using the brightdata toolkit. |
+| [Browserbase](/examples/tools/browserbase) | Manage Browserbase cloud browser sessions. |
+| [Cache](/examples/tools/cache) | An agent that manages a Redis cache with the cache tool. |
+| [Cal.com](/examples/tools/calcom) | Scheduling Assistant with the calcom toolkit. |
+| [Cartesia](/examples/tools/cartesia) | Cartesia toolkit with an agent. |
+| [Chart](/examples/tools/chart) | Inline Agno OS chart blocks with ChartTools. |
+| [ClickUp](/examples/tools/clickup) | Manage ClickUp tasks. |
+| [CSV Excel](/examples/tools/csv-excel) | An agent that works with CSV and Excel files through the shell tool. |
+| [CSV Tools](/examples/tools/csvtools) | Analyse a CSV file with CsvTools. |
+| [Database Example](/examples/tools/database-example) | An agent that queries PostgreSQL with the database tool. |
+| [Database Simple](/examples/tools/database-simple) | Query a PostgreSQL container with the database tool. |
+| [Daytona](/examples/tools/daytona) | Run code in a Daytona sandbox with DaytonaTools. |
+| [DesiVocal](/examples/tools/desivocal) | DesiVocalTools text-to-speech. |
+| [Docker](/examples/tools/docker) | An agent that manages Docker containers. |
+| [Docker Tools](/examples/tools/dockertools) | Manage Docker through the Engine API with DockerTools. |
+| [E2B](/examples/tools/e2b) | Run Python in an E2B sandbox with E2BTools. |
+| [Echo Test](/examples/tools/echo-test) | Call the echo tool and inspect its methods directly. |
+| [ElevenLabs](/examples/tools/elevenlabs) | Elevenlabs toolkit with an agent. |
+| [EVM](/examples/tools/evm) | Query an EVM chain and send ETH with EvmTools. |
+| [Exa Test](/examples/tools/exa-test) | Create the Exa tool, list its methods and search the web with it from an agent. |
+| [Fal](/examples/tools/fal) | Fal toolkit with an agent. |
+| [File Generation](/examples/tools/filegeneration) | Generate report files with FileGenerationTools. |
+| [Financial Datasets](/examples/tools/financialdatasets) | Financial statements and prices with FinancialDatasetsTools. |
+| [Giphy](/examples/tools/giphy) | Giphy toolkit with an agent. |
+| [Git](/examples/tools/git) | An agent that runs Git operations on a repository. |
+| [GitLab](/examples/tools/gitlab) | Browse GitLab projects, merge requests and issues. |
+| [Google Search](/examples/tools/google-search) | Search the web with the Google Custom Search JSON API. |
+| [Jina](/examples/tools/jina) | Web search with the Jina Reader toolkit. |
+| [Keenable](/examples/tools/keenable) | Keyless web search with KeenableTools. |
+| [Knowledge Tools](/examples/tools/knowledgetools) | Think / search / analyze over a knowledge base with KnowledgeTools. |
+| [Kubernetes](/examples/tools/kubernetes) | An agent that runs kubectl operations on a cluster. |
+| [Linear](/examples/tools/linear) | Work with Linear issues. |
+| [Linkup](/examples/tools/linkup) | Web search with the Linkup toolkit. |
+| [llms.txt](/examples/tools/llmstxt) | Answer questions from documentation published via llms.txt. |
+| [Local FS](/examples/tools/localfs) | Read/write files confined to a directory with LocalFileSystemTools. |
+| [Luma Labs](/examples/tools/lumalabs) | Lumalabs toolkit with an agent. |
+| [Mem0](/examples/tools/mem0) | Long-term user memory with Mem0Tools. |
+| [Memory Manager](/examples/tools/memory-manager) | An agent that stores and recalls information with the memory manager tool. |
+| [Memory Tools](/examples/tools/memorytools) | Let the agent manage user memories with MemoryTools. |
+| [Message Queue](/examples/tools/message-queue) | An agent that publishes and reads messages on a Redis queue. |
+| [MiniMax](/examples/tools/minimax) | MiniMaxTools video generation. |
+| [ModelsLabs](/examples/tools/modelslabs) | ModelsLabTools image generation. |
+| [Monitoring](/examples/tools/monitoring) | An agent that inspects system resources through the shell tool. |
+| [Nano Banana](/examples/tools/nanobanana) | Nanobanana toolkit with an agent. |
+| [Neo4j](/examples/tools/neo4j) | Explore a Neo4j graph with Neo4jTools (HTTP Query API v2). |
+| [New Features](/examples/tools/new-features) | System tools and the AWS toolkit. |
+| [OpenAI Tools](/examples/tools/openaitools) | OpenAITools (transcription, image and speech generation). |
+| [OpenBB](/examples/tools/openbb) | Market data with OpenBBTools. |
+| [OpenRouteService](/examples/tools/openrouteservice) | Accurate routing distances with OpenRouteServiceTools. |
+| [OpenWeather](/examples/tools/openweather) | Weather questions with OpenWeatherTools. |
+| [Oxylabs](/examples/tools/oxylabs) | Oxylabs Agent agent using the oxylabs toolkit. |
+| [Parallel](/examples/tools/parallel) | Parallel Researcher agent using the parallel toolkit. |
+| [Perplexity](/examples/tools/perplexity) | Web search with the Perplexity Search toolkit. |
+| [Plivo](/examples/tools/plivo) | SMS, calls and number lookups with the Plivo toolkit. |
+| [Reasoning](/examples/tools/reasoning) | Step-by-step reasoning with ReasoningTools (think / analyze). |
+| [Redmine](/examples/tools/redmine) | Redmine Assistant with the redmine toolkit. |
+| [Redshift](/examples/tools/redshift) | Query Amazon Redshift with RedshiftTools. |
+| [Replicate](/examples/tools/replicate) | Replicate toolkit with an agent. |
+| [Resend](/examples/tools/resend) | Sending email with the Resend toolkit. |
+| [Salesforce](/examples/tools/salesforce) | Query Salesforce CRM data with the Salesforce toolkit. |
+| [Scavio](/examples/tools/scavio) | Scavio Shopper agent using the scavio toolkit. |
+| [ScrapeGraph](/examples/tools/scrapegraph) | ScrapeGraph Agent agent using the scrapegraph toolkit. |
+| [SearchAPI](/examples/tools/searchapi) | Web search with the SearchAPI.io toolkit. |
+| [SearXNG](/examples/tools/searxng) | Web search with the SearXNG toolkit. |
+| [Seltz](/examples/tools/seltz) | Seltz Researcher agent using the seltz toolkit. |
+| [Serply](/examples/tools/serply) | Web search with the Serply toolkit. |
+| [Shell Safe](/examples/tools/shell-safe) | Hardened ShellTool: argv execution by default, an optional command allowlist, and an explicit opt-in for running through the system shell. |
+| [Shopify](/examples/tools/shopify) | Analyze Shopify sales with the Shopify toolkit. |
+| [SixtyDB](/examples/tools/sixtydb) | SixtyDBTools workspace voices and TTS. |
+| [Slack Example](/examples/tools/slack-example) | An agent that reads and posts Slack messages. |
+| [Smallest](/examples/tools/smallest) | SmallestTools text-to-speech. |
+| [Sofya](/examples/tools/sofya) | Sofya Researcher agent using the sofya toolkit. |
+| [Spider](/examples/tools/spider) | Spider Agent agent using the spider toolkit. |
+| [Spotify](/examples/tools/spotify) | Spotify toolkit with an agent. |
+| [SQL Tools](/examples/tools/sqltools) | Query a SQL database with SQLTools (SQLite in-memory demo). |
+| [Todoist](/examples/tools/todoist) | Todoist Assistant with the todoist toolkit. |
+| [Trafilatura](/examples/tools/trafilatura) | Extract the main text and metadata of web pages. |
+| [Trello](/examples/tools/trello) | Trello Assistant with the trello toolkit. |
+| [Twelve Labs](/examples/tools/twelvelabs) | TwelveLabsTools video understanding. |
+| [Twilio](/examples/tools/twilio) | SMS and call lookups with the Twilio toolkit. |
+| [Unsplash](/examples/tools/unsplash) | Unsplash toolkit with an agent. |
+| [User Control Flow](/examples/tools/usercontrolflow) | Let the agent ask the user for missing information with UserControlFlowTools. |
+| [User Feedback](/examples/tools/userfeedback) | Structured questions to the user with UserFeedbackTools. |
+| [Valyu](/examples/tools/valyu) | Web search with the Valyu toolkit. |
+| [Visualization](/examples/tools/visualization) | Save SVG charts with VisualizationTools. |
+| [Wavespeed](/examples/tools/wavespeed) | WaveSpeedTools image/video generation. |
+| [Weather Test](/examples/tools/weather-test) | Create the weather tool, list its methods and use it from an agent. |
+| [Web Browser](/examples/tools/webbrowser) | Let an agent open pages in your local web browser. |
+| [Webex](/examples/tools/webex) | Messaging Webex rooms with the Webex toolkit. |
+| [Website](/examples/tools/website) | Read a website with WebsiteTools. |
+| [Web Tools](/examples/tools/webtools) | Expand shortened URLs with WebTools. |
+| [Wikipedia](/examples/tools/wikipedia) | An agent that searches and reads Wikipedia. |
+| [Workflow Tools](/examples/tools/workflowtools) | Let an agent run a workflow with WorkflowTools. |
+| [Workspace](/examples/tools/workspace) | The Workspace toolkit gives an agent read, write, search and shell access to one directory tree. |
+| [X Tools](/examples/tools/xtools) | Searching and posting on X with the X toolkit. |
+| [YFinance](/examples/tools/yfinance) | A financial analyst agent that reads stock data from Yahoo Finance. |
+| [You.com](/examples/tools/youcom) | Web search with the You.com toolkit. |
+| [YouTube](/examples/tools/youtube) | An agent that searches YouTube videos. |
+| [Zendesk](/examples/tools/zendesk) | Support Agent with the zendesk toolkit. |
+| [Zep](/examples/tools/zep) | Session memory and user graph search with ZepTools. |
+| [Zoom](/examples/tools/zoom) | Zoom Assistant with the zoom toolkit. |
+
+## Knowledge
+
+| Example | Description |
+|:--|:--|
+| [Chunking: Page](/examples/knowledge/chunking/page) | PageMarkdownChunking: heading-aware chunks for documentation pages. |
+| [Chunking: Strategy](/examples/knowledge/chunking/strategy) | Chunking strategy factory: build any chunker by name (Python's ChunkingStrategyType values such as "FixedSizeChunker", or aliases like "fixed", "markdown", "page") with chunking.ParseStrategyType + NewStrategy. |
+| [Querytransformer: HyDE](/examples/knowledge/querytransformer/hyde) | HyDE (Hypothetical Document Embeddings) query transformer on its own. |
+| [Reader: Docling](/examples/knowledge/reader/docling) | DoclingReader: convert PDFs, Office files, images, HTML... |
+| [Reader: Excel](/examples/knowledge/reader/excel) | ExcelReader: read an .xlsx workbook, one document per non-empty sheet. |
+| [Reader: Factory](/examples/knowledge/reader/factory) | Reader factory: pick a reader by extension/MIME type (ReaderForExtension), by URL (ReaderForURL: YouTube, sitemap, s3://, website), or by key (CreateReader), and register custom readers (RegisterReader). |
+| [Reader: Field Labeled CSV](/examples/knowledge/reader/field-labeled-csv) | FieldLabeledCSVReader: every CSV row becomes a document of "Label: value" lines (headers like movie_title render as "Movie Title"), optionally prefixed with a rotating title. |
+| [Reader: Firecrawl](/examples/knowledge/reader/firecrawl) | FirecrawlReader: scrape a page (or crawl a site) as markdown via the Firecrawl API. |
+| [Reader: JSON](/examples/knowledge/reader/json) | JSONReader: a top-level JSON array becomes one document per element (metadata "page" = 1-based position); any other value becomes one document. |
+| [Reader: LLMs TXT](/examples/knowledge/reader/llms-txt) | LLMsTxtReader: read an llms.txt (https://llmstxt.org) and the docs it links. |
+| [Reader: Page Fetcher](/examples/knowledge/reader/page-fetcher) | HTTPPageFetcher: turn a list of URLs into whole-page text with provenance (extractor, attempts, per-page error)  -  the seam used by SitemapReader. |
+| [Reader: PDF](/examples/knowledge/reader/pdf) | PDFReader: one document per page. |
+| [Reader: PPTX](/examples/knowledge/reader/pptx) | PPTXReader: extract slide text from a .pptx presentation. |
+| [Reader: Public Fetch](/examples/knowledge/reader/public-fetch) | SSRF-safe web fetching with WebsiteReader.PublicOnly / NewPublicHTTPClient. |
+| [Reader: S3](/examples/knowledge/reader/s3) | S3Reader: read one object ("s3://bucket/key") or a whole prefix ("s3://bucket/prefix/") from S3 or any S3-compatible store; each object is parsed by the reader matching its extension (pdf, xlsx, json, md, ...). |
+| [Reader: Sitemap](/examples/knowledge/reader/sitemap) | SitemapReader: discover a site's sitemap (robots.txt, /sitemap.xml, indexes, .xml.gz) and load one whole-page document per page, with its canonical URL. |
+| [Reader: Tavily](/examples/knowledge/reader/tavily) | TavilyReader: extract a page's content (markdown or text) with Tavily's Extract API. |
+| [Reader: Web Search](/examples/knowledge/reader/web-search) | WebSearchReader: search DuckDuckGo (keyless HTML endpoint) for a topic and read the result pages into documents. |
+| [Reader: YouTube](/examples/knowledge/reader/youtube) | YouTubeReader: fetch a video's transcript (no API key; uses YouTube's public watch page + innertube player endpoint, like youtube_transcript_api). |
+| [Rerank HyDE](/examples/knowledge/rerank-hyde) | Knowledge retrieval pipeline: HyDE query transformer + reranker. |
+| [Reranker: AWS Bedrock](/examples/knowledge/reranker/aws-bedrock) | Reranking search results with the AWS Bedrock Rerank API (Cohere Rerank 3.5 or Amazon Rerank 1.0). |
+| [Reranker: MMR](/examples/knowledge/reranker/mmr) | MMR (Maximal Marginal Relevance) reranker applied directly to search results. |
+| [Reranker: Recency](/examples/knowledge/reranker/recency) | Recency reranker applied directly to search results. |
+| [Reranker: Sentence Transformer](/examples/knowledge/reranker/sentence-transformer) | Reranking with a sentence-transformers cross-encoder served by Hugging Face Text Embeddings Inference (TEI) - the Go counterpart of Agno's SentenceTransformerReranker. |
+
+## Vector Databases
+
+| Example | Description |
+|:--|:--|
+| [Cassandra](/examples/vectordb/cassandra) | Apache Cassandra 5 native vector search (SAI) as an agno vector DB. |
+| [Chroma](/examples/vectordb/chroma) | Use ChromaDB as a vector database, started with testcontainers. |
+| [Couchbase](/examples/vectordb/couchbase) | Couchbase (Query + Search services over REST) as an agno vector DB. |
+| [Elasticsearch](/examples/vectordb/elasticsearch) | Elasticsearch as an agno vector DB (vector, keyword and hybrid search). |
+| [LightRAG](/examples/vectordb/lightrag) | A LightRAG server as an agno vector DB. |
+| [OpenSearch](/examples/vectordb/opensearch) | OpenSearch k-NN as an agno vector DB (hybrid vector + keyword search). |
+| [PgVector Example](/examples/vectordb/pgvector-example) | Use PgVector as a vector database, started with testcontainers. |
+| [Pinecone](/examples/vectordb/pinecone) | Use Pinecone as a vector database. |
+| [Qdrant Advanced](/examples/vectordb/qdrant-advanced) | Batch inserts, filters and search options with Qdrant. |
+| [Upstash](/examples/vectordb/upstash) | Upstash Vector (serverless, REST) as an agno vector DB. |
+| [Valkey](/examples/vectordb/valkey) | Valkey with the valkey-search module as an agno vector DB (vector, keyword and hybrid search with TAG filters). |
+
+## Embedders
+
+| Example | Description |
+|:--|:--|
+| [AWS Bedrock](/examples/embedder/aws-bedrock) | AWS Bedrock embeddings (Cohere Embed v3/v4 and Amazon Titan). |
+| [LangDB](/examples/embedder/langdb) | Embeddings through the LangDB AI gateway (OpenAI-compatible). |
+| [Sentence Transformer](/examples/embedder/sentence-transformer) | Sentence-transformers embeddings served by Hugging Face Text Embeddings Inference (TEI) - the Go counterpart of Agno's SentenceTransformerEmbedder, which runs the model in-process in Python. |
+
+## Storage
+
+| Example | Description |
+|:--|:--|
+| [Approvals](/examples/storage/approvals) | Storage: persistent approval records. |
+| [ClickHouse](/examples/storage/clickhouse) | ClickHouse storage backend (versioned ReplacingMergeTree documents). |
+| [DynamoDB](/examples/storage/dynamo) | Amazon DynamoDB storage backend (one table per collection, created on demand). |
+| [Firestore](/examples/storage/firestore) | Google Cloud Firestore storage backend over the Firestore REST API. |
+| [GCS JSON](/examples/storage/gcs-json) | Google Cloud Storage backend that keeps every record as a JSON blob. |
+| [KV Store](/examples/storage/kvstore) | Kvstore: plug any key-value/document database into every storage contract. |
+| [Metrics](/examples/storage/metrics) | Metrics: calculate and read daily usage metrics from stored sessions and runs (port of Python BaseDb.calculate_metrics / get_metrics / get_metrics_by_date / get_component_metrics / get_metrics_totals). |
+| [MongoDB](/examples/storage/mongo) | MongoDB storage backend: records are stored natively under the "data" field. |
+| [Redis](/examples/storage/redis) | Redis storage backend: sessions, runs, session search and metrics in Redis. |
+| [Session Filters](/examples/storage/session-filters) | Session filters: search sessions with an AND/OR/NOT filter tree (port of Python agno/db/session_filters.py). |
+| [SingleStore](/examples/storage/singlestore) | SingleStore storage backend (MySQL protocol, shared SQL core). |
+| [SurrealDB](/examples/storage/surrealdb) | SurrealDB storage backend over the HTTP /sql endpoint (SurrealDB 2.x+). |
+| [Valkey](/examples/storage/valkey) | Valkey storage backend (Redis-protocol compatible). |
+
+## AgentOS
+
+| Example | Description |
+|:--|:--|
+| [AG-UI](/examples/os/agui) | AG-UI interface: serve an agent to AG-UI frontends (CopilotKit, Dojo, ...). |
+| [AG-UI HITL](/examples/os/agui-hitl) | AG-UI human-in-the-loop: pause an agent on a confirmation-gated tool and resume it from the frontend. |
+| [Background Runs](/examples/os/background-runs) | Background runs with resumable SSE and cancellation. |
+| [Continue Run](/examples/os/continue-run) | AgentOS: continue a paused (human-in-the-loop) run over REST. |
+| [CORS Policy](/examples/os/cors-policy) | Unified CORS / origin policy. |
+| [Diagnostics](/examples/os/diagnostics) | Model-free diagnostics. |
+| [Eval Runs](/examples/os/eval-runs) | Evaluation runs (/eval-runs). |
+| [JWT Auth](/examples/os/jwt-auth) | JWT authentication and RBAC scopes for AgentOS. |
+| [MCP Elicitation](/examples/os/mcp-elicitation) | MCP elicitation on the server: when an agent pauses for a human, our MCP server asks the user of the connected client and continues the same call. |
+| [MCP Server](/examples/os/mcp-server) | MCP server exposure: serve an AgentOS as an MCP server (streamable HTTP). |
+| [MCP Skills](/examples/os/mcp-skills) | MCP skills: publish skills through our MCP server and use them in an agent connected to that server (extension io.modelcontextprotocol/skills). |
+| [MCP Tasks](/examples/os/mcp-tasks) | MCP tasks (io.modelcontextprotocol/tasks): the agent runs in the background and the client follows it, instead of holding one call open until it ends. |
+| [Memory Routes](/examples/os/memory-routes) | Memory routes (/memories, /memory_topics, /user_memory_stats). |
+| [Metrics](/examples/os/metrics) | Metrics routes (/metrics, /metrics/refresh, /metrics/refresh/status). |
+| [Run Endpoint](/examples/os/run-endpoint) | AgentOS run endpoint: POST /agents/:id/runs actually runs the agent, either streaming Server-Sent Events (the default, as in the Python AgentOS) or returning one JSON response when stream=false. |
+| [Session Search](/examples/os/session-search) | Session routes: pagination, advanced search and cursor-paginated runs. |
+| [Workflow Runs](/examples/os/workflow-runs) | Team and workflow runs that actually execute. |
+
+## A2A
+
+| Example | Description |
+|:--|:--|
+| [Client](/examples/a2a/client) | A2A client: call a remote A2A agent, stream its answer, and hand it to a local agent as a tool. |
+| [Server](/examples/a2a/server) | A2A server: expose AgentOS agents over the Agent2Agent protocol (v1.0 with v0.3 compatibility). |
+
+## Clients
+
+| Example | Description |
+|:--|:--|
+| [Remote AgentOS](/examples/client/remote-agentos) | Remote AgentOS client: drive an AgentOS over its REST API and re-serve a remote agent over MCP without a local AgentOS. |
+
+## Evals
+
+| Example | Description |
+|:--|:--|
+| [Accuracy](/examples/eval/accuracy) | AccuracyEval runs an agent several times and asks a judge model to score the output against the expected output. |
+| [Performance](/examples/eval/performance) | PerformanceEval measures the latency and memory allocated by a function. |
+| [Reliability](/examples/eval/reliability) | ReliabilityEval checks that an agent called the expected tools. |
+
+## Scheduler
+
+| Example | Description |
+|:--|:--|
+| [Cron Agent](/examples/scheduler/cron-agent) | Cron agent: schedule an agent run with the in-process scheduler. |
+| [HTTP Routes](/examples/scheduler/http-routes) | Scheduler HTTP routes: the Python /schedules API on a gin router, backed by a durable SQLite store and a running poller. |
+
+## Job Queue
+
+| Example | Description |
+|:--|:--|
+| [Per Session](/examples/jobqueue/per-session) | Per-session ordering: at most one live run per session, in submission order. |
+| [Worker](/examples/jobqueue/worker) | Durable job queue worker: background runs survive restarts. |
+
+## Sandbox
+
+| Example | Description |
+|:--|:--|
+| [Docker](/examples/sandbox/docker) | Docker sandbox: one hardened container per session, driven through the docker CLI (no SDK). |
+| [Local](/examples/sandbox/local) | Local sandbox: a per-session workspace with exec, files, checkpoints and the agent toolkit. |
+
+## Other
+
+| Example | Description |
+|:--|:--|
+| [AgentOS Ollama Cloud](/examples/agentos-ollama-cloud) | AgentOS serving several Ollama Cloud agents with tools, file uploads, WebSocket and continue-run support. |
+| [Tool Result Compression](/examples/compression/tool-result-compression) | Tool-result compression (agno/compression). |
+| [Durable Workflow](/examples/durable-workflow) | A durable workflow that resumes from the failed step after an interruption. |
+| [Error Classification](/examples/exceptions/error-classification) | Typed errors and provider error classification (agno/exceptions). |
+| [Knowledge Filters](/examples/filters/knowledge-filters) | Knowledge filter expressions (agno/filters). |
+| [Flow](/examples/flow) | A conditional workflow built with the fluent flow API. |
+| [Agent Filesystem](/examples/fs/agent-filesystem) | Agent filesystem (agno/fs). |
+| [Guardrails](/examples/guardrails) | The agno/guardrails package: prompt injection, PII, keyword, NSFW and moderation checks composed into a chain for an agent. |
+| [Redact Input](/examples/guardrails/redact-input) | Shows the input of a team and of a workflow as AgentOS stores it: without the data that the guardrails of their agents would hide. |
+| [Max Tool Calls Example](/examples/max-tool-calls-example) | Limit how many past tool calls are added to the context with MaxToolCallsFromHistory. |
+| [MCP](/examples/mcp) | An agent that uses the tools of an MCP filesystem server. |
+| [Elicitation](/examples/mcp/elicitation) | MCP elicitation: a server asks the user a question while its tool runs. |
+| [Run Metrics](/examples/metrics/run-metrics) | Typed run metrics (agno/metrics). |
+| [Multimodal](/examples/multimodal) | Multimodal input  -  sending an image to a vision-capable model. |
+| [Observability](/examples/observability) | Export agent traces with OpenTelemetry. |
+| [Tool Result Offloading](/examples/offload/tool-result-offloading) | Tool-result offloading (agno/offload). |
+| [Ollama Cloud Memory](/examples/ollama-cloud-memory) | An agent with persistent memory on an Ollama Cloud model. |
+| [OS Example](/examples/os-example) | AgentOS with agents, a knowledge base and its content routes. |
+| [RAG Reranking](/examples/rag-reranking) | Rerank retrieved documents with a custom reranker. |
+| [Component Registry](/examples/registry/component-registry) | Component registry with reserved names (agno/registry). |
+| [Tracing](/examples/tracing) | Instrumenting an agent run with the agno tracing package. |

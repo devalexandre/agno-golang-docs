@@ -1,0 +1,106 @@
+---
+title: Vector Databases
+sidebarTitle: Vector DB
+description: The vectordb.VectorDB interface, search types and distance metrics shared by every Agno Go vector store.
+keywords: [vector database, embeddings, similarity search, vectordb]
+---
+
+Every vector store in Agno Go implements `vectordb.VectorDB`. The store embeds documents with its embedder on insert and embeds the query on search.
+
+```go vector_db.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "articles",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+		SearchType:       vectordb.SearchTypeHybrid,
+		Distance:         vectordb.DistanceCosine,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	if err := db.Create(ctx); err != nil {
+		log.Fatal(err)
+	}
+	err = db.Upsert(ctx, []*document.Document{
+		{ID: "a1", Name: "go", Content: "Go is a statically typed, compiled language.", Metadata: map[string]interface{}{"topic": "go"}},
+		{ID: "a2", Name: "pg", Content: "PostgreSQL is an object-relational database.", Metadata: map[string]interface{}{"topic": "db"}},
+	}, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := db.Search(ctx, "compiled programming language", 2, map[string]interface{}{"topic": "go"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+Pass the store to a knowledge base with `knowledge.NewBaseKnowledge(name, db)`. You rarely call the store directly.
+
+## The Interface
+
+| Group | Methods |
+|-------|---------|
+| Collection | `Create`, `Exists`, `Drop`, `Optimize` |
+| Documents | `Insert`, `Upsert` |
+| Search | `Search` (dispatches on the configured search type), `VectorSearch`, `KeywordSearch`, `HybridSearch` |
+| Utility | `GetCount`, `GetEmbedder`, `DocExists`, `NameExists`, `IDExists` |
+
+Every search method takes `(ctx, query, limit, filters)`, where `filters` is a `map[string]interface{}` of metadata equality conditions.
+
+## Search Types
+
+| Constant | Value | Description |
+|----------|-------|-------------|
+| `vectordb.SearchTypeVector` | `vector` | Similarity between the query embedding and the stored embeddings |
+| `vectordb.SearchTypeKeyword` | `keyword` | Full-text match on the content |
+| `vectordb.SearchTypeHybrid` | `hybrid` | Vector and keyword results combined |
+
+Stores that accept a `SearchType` in their config: PgVector, Qdrant, Elasticsearch, OpenSearch, Couchbase and Valkey. The others always run vector search from `Search`. See the support table in [Vector stores](/knowledge/vector-stores).
+
+## Distance Metrics
+
+| Constant | Value |
+|----------|-------|
+| `vectordb.DistanceCosine` | `cosine` |
+| `vectordb.DistanceL2` | `l2` |
+| `vectordb.DistanceEuclidean` | `euclidean` |
+| `vectordb.DistanceMaxInnerProduct` | `max_inner_product` |
+| `vectordb.DistanceDot` | `dot` |
+| `vectordb.DistanceIP` | `ip` |
+
+Each store maps the metric to its own option. Stores without a `Distance` field use cosine.
+
+## Implementing a Store
+
+Embed `*vectordb.BaseVectorDB` to get `GetEmbedder`, `EmbedDocuments` and `EmbedQuery`, then implement the remaining methods. `vectordb.CalculateCosineSimilarity`, `CalculateEuclideanDistance` and `CalculateDotProduct` help with in-memory scoring.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Pick a store | [Vector stores](/knowledge/vector-stores) |
+| Pick an embedder | [Embedders](/knowledge/concepts/embedder/overview) |
+| Tune retrieval | [Search & retrieval](/knowledge/concepts/search-and-retrieval/overview) |

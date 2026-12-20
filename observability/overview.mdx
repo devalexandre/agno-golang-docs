@@ -1,0 +1,47 @@
+---
+title: OpenTelemetry
+sidebarTitle: Overview
+description: Export agno-go spans to Jaeger, Langfuse, Arize Phoenix, or any backend that accepts OTLP/HTTP.
+keywords: [observability, opentelemetry, otlp, jaeger, langfuse, phoenix, monitoring]
+---
+
+`tracing.NewOTelTracer` exports spans over OTLP/HTTP. Any backend that accepts OTLP traces can receive them; only `Endpoint`, `URLPath`, and `Headers` change between backends.
+
+```go
+tracer, err := tracing.NewOTelTracer(ctx, tracing.OTelConfig{
+	ServiceName: "my-agent-service",
+	Endpoint:    "localhost:4318",
+	Insecure:    true,
+	Batch:       true,
+})
+if err != nil {
+	log.Fatal(err)
+}
+tracing.SetGlobalTracer(tracer)
+defer tracing.Shutdown(context.Background())
+```
+
+Spans are produced by the `tracing` helpers you call around your runs. See [Tracing](/tracing/overview) for the span model and [Trace an agent run](/tracing/usage/basic-agent-tracing) for a complete example.
+
+## Backends
+
+| Backend | `Endpoint` | `URLPath` | Auth |
+|---------|-----------|-----------|------|
+| Jaeger, Tempo, OpenTelemetry Collector | `localhost:4318` | default (`/v1/traces`) | None. Set `Insecure: true` for local HTTP. |
+| [Langfuse](/observability/langfuse) | `cloud.langfuse.com` | `/api/public/otel/v1/traces` | `Authorization: Basic base64(public_key:secret_key)` |
+| [Arize Phoenix](/observability/arize) (local) | `localhost:6006` | `/v1/traces` | None |
+
+Leave `Endpoint` empty to read `OTEL_EXPORTER_OTLP_ENDPOINT` from the environment.
+
+## Attribute Conventions
+
+agno-go spans use their own attribute names (`agno.span.kind`, `tokens.input`, `cost`, `input.value`, `output.value`). See [Attributes](/tracing/overview#attributes). Backends that build LLM views from the OpenInference or GenAI semantic conventions show these spans as generic spans with their attributes.
+
+## AgentOS Requests
+
+`AgentOSOptions.Telemetry` traces the HTTP requests served by AgentOS. See [Telemetry](/telemetry).
+
+## Developer Resources
+
+- [Tracing basic setup](/tracing/basic-setup)
+- [cookbook/tracing](https://github.com/devalexandre/agno-golang/tree/main/cookbook/tracing)

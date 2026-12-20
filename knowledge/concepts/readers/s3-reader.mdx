@@ -1,0 +1,55 @@
+---
+title: S3 Reader
+description: Read objects from Amazon S3 or S3-compatible storage with reader.S3Reader.
+keywords: [s3, aws, minio, r2, reader]
+---
+
+`S3Reader` reads one object or every object under a prefix, picking a reader by file extension.
+
+```go s3_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewS3Reader()
+	r.Region = "us-east-1"
+	r.MaxObjects = 200
+
+	docs, err := r.Read(ctx, "s3://my-bucket/manuals/")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Source, len(d.Content))
+	}
+}
+```
+
+Use `s3://bucket/key` for one object and `s3://bucket/prefix/` (trailing slash) for a prefix. PDFs go through `PDFReader`, other files through the reader for their extension, falling back to `TextReader`. Credentials come from the default AWS chain.
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Client` | built from the AWS config | Any `reader.S3API` (`*s3.Client`) |
+| `Region` | AWS config | Region |
+| `Endpoint` | AWS | Custom endpoint for MinIO, R2 and others |
+| `UsePathStyle` | `false` | Path-style addressing, needed by most S3-compatible stores |
+| `MaxObjects` | `100` | Maximum objects read under a prefix |
+| `MaxObjectBytes` | 64 MiB | Maximum object size |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [S3 reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/s3)
+- [Readers overview](/knowledge/concepts/readers/overview)

@@ -1,0 +1,94 @@
+---
+title: OpenSearch
+sidebarTitle: Overview
+description: Store knowledge in an OpenSearch k-NN index with vector, keyword and hybrid search.
+keywords: [opensearch, knn, vector database, hybrid search]
+---
+
+```go opensearch_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+	"github.com/devalexandre/agno-golang/agno/vectordb/opensearch"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := opensearch.New(opensearch.Config{
+		URL:        "http://localhost:9200",
+		IndexName:  "recipes",
+		Embedder:   embedder.NewOpenAIEmbedder(),
+		Engine:     opensearch.EngineLucene,
+		SearchType: vectordb.SearchTypeHybrid,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "pad-thai", Name: "Pad Thai", Content: "Stir-fried rice noodles with tamarind, peanuts and lime.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "tom-yum", Name: "Tom Yum", Content: "Hot and sour Thai soup with lemongrass and shrimp.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "carbonara", Name: "Carbonara", Content: "Roman pasta with eggs, pecorino and guanciale.", Metadata: map[string]interface{}{"category": "italian"}},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.SearchWithFilters(ctx, "spicy soup", 2, map[string]interface{}{"category": "thai"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Name)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -p 9200:9200 -e discovery.type=single-node \
+  -e DISABLE_SECURITY_PLUGIN=true opensearchproject/opensearch:2.17.0
+```
+
+`Create` creates an index with `index.knn: true` and a `knn_vector` `embedding` field (HNSW). For AWS OpenSearch Service with SigV4, pass an `HTTPClient` whose transport signs requests.
+
+## Search
+
+| `SearchType` | Implementation |
+|--------------|----------------|
+| `vector` (default) | `knn` query |
+| `keyword` | `multi_match` query |
+| `hybrid` | `bool`/`should` of `knn` (boost 0.7) and `multi_match` (boost 0.3) |
+
+Metadata filters are applied to all three search types.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `URL` | `string` | `http://localhost:9200` | Cluster URL |
+| `IndexName` | `string` | `agno_documents` | Index name |
+| `Username` / `Password` | `string` | | HTTP basic auth |
+| `Embedder` | `embedder.Embedder` | | Embedder for documents and queries |
+| `Dimensions` | `int` | embedder dimensions | Vector size |
+| `Distance` | `vectordb.Distance` | `cosine` | `cosine` (cosinesimil), `l2`, `max_inner_product` (innerproduct) |
+| `Engine` | `opensearch.Engine` | `EngineLucene` | `EngineLucene`, `EngineFaiss`, `EngineNmslib` |
+| `SearchType` | `vectordb.SearchType` | `vector` | Search used by `Search` |
+| `Parameters` | `map[string]interface{}` | `{"m":16,"ef_construction":512}` | HNSW parameters. `ef_search` (default 512) is applied as an index setting |
+| `HTTPClient` / `Timeout` | | 30s | HTTP client |
+
+## Developer Resources
+
+- [OpenSearch cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/opensearch)
+- [Vector stores](/knowledge/vector-stores)

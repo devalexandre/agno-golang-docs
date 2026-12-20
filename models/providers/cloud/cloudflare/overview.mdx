@@ -1,0 +1,87 @@
+---
+title: Cloudflare AI Gateway
+sidebarTitle: Cloudflare
+description: Use Cloudflare AI Gateway and Workers AI models with Agno-Go agents.
+---
+
+`cloudflare.NewCloudflareChat` connects an agent to the OpenAI-compatible endpoint of a Cloudflare AI Gateway. Workers AI models run by default; other vendors are reachable with `provider/model` IDs through the gateway.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/cloudflare"
+)
+
+func main() {
+	model, err := cloudflare.NewCloudflareChat(
+		models.WithID("@cf/meta/llama-3.3-70b-instruct-fp8-fast"),
+		models.WithClientParams(map[string]interface{}{
+			cloudflare.ParamGatewayID: "default",
+		}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `CLOUDFLARE_API_TOKEN` (a token with AI Gateway access) and `CLOUDFLARE_ACCOUNT_ID`. `CLOUDFLARE_AI_GATEWAY_ID` is optional.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export CLOUDFLARE_API_TOKEN=***
+export CLOUDFLARE_ACCOUNT_ID=***
+```
+
+```bash Windows
+setx CLOUDFLARE_API_TOKEN ***
+setx CLOUDFLARE_ACCOUNT_ID ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
+| API key | `models.WithAPIKey` | `CLOUDFLARE_API_TOKEN` environment variable |
+| Account ID | `ClientParams[cloudflare.ParamAccountID]` | `CLOUDFLARE_ACCOUNT_ID` environment variable (required) |
+| Gateway ID | `ClientParams[cloudflare.ParamGatewayID]` | `CLOUDFLARE_AI_GATEWAY_ID`, then `default` |
+| Base URL | `models.WithBaseURL` | `https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/compat` |
+| Factory string | `factory.GetModel` | `cloudflare:<model-id>`, `workers-ai:<model-id>` |
+
+Workers AI IDs that start with `@cf/` are rewritten to `workers-ai/@cf/...` (`cloudflare.NormalizeModelID`).
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

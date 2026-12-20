@@ -1,0 +1,56 @@
+---
+title: Middleware
+sidebarTitle: Overview
+description: "The built-in AgentOS middleware chain and how to add your own Gin middleware."
+---
+
+AgentOS runs on Gin. Add middleware with `AgentOSOptions.Middleware`:
+
+```go
+func requestTimer() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		log.Printf("%s %s -> %d (%s)", c.Request.Method, c.Request.URL.Path, c.Writer.Status(), time.Since(start))
+	}
+}
+
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:       "custom-routes-os",
+	Agents:     []*agent.Agent{assistant},
+	Middleware: []interface{}{gin.HandlerFunc(requestTimer())},
+	Settings:   &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+})
+```
+
+Only `gin.HandlerFunc` values are applied. Other types in the slice are ignored.
+
+## Execution Order
+
+| Order | Middleware | Enabled by |
+|-------|------------|------------|
+| 1 | OpenTelemetry span per request | `Telemetry: true` |
+| 2 | Request logger | `Settings.Debug: true` |
+| 3 | Panic recovery | Always |
+| 4 | CORS and AgentOS headers | `Settings.EnableCORS: true` |
+| 5 | Authentication (security key, or JWT and RBAC) | `Settings.SecurityKey` or `JWT` |
+| 6 | Your middleware | `Middleware` |
+| 7 | Protocol mounts and routes | Always |
+
+Your middleware runs after authentication, so it can read the caller with `agnoos.RunAuthorizationFromContext(c.Request.Context())`.
+
+## Built-in Middleware
+
+| Middleware | Guide |
+|------------|-------|
+| JWT authentication and RBAC | [JWT middleware](/agent-os/middleware/jwt) |
+| CORS origin policy | [AgentOS reference](/agent-os/overview#agentossettings) |
+
+<CardGroup cols={2}>
+  <Card title="JWT Middleware" icon="key" href="/agent-os/middleware/jwt">
+    Token sources, claims, and the request identity.
+  </Card>
+  <Card title="Custom Middleware" icon="code" href="/agent-os/middleware/custom">
+    Rate limiting, request logging, and headers with Gin.
+  </Card>
+</CardGroup>

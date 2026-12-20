@@ -1,0 +1,194 @@
+---
+title: Running Workflows
+sidebarTitle: Running Workflows
+description: "Run a workflow with Workflow.Run, read the response, follow events, stream agent output, and cancel runs."
+---
+
+`Workflow.Run(ctx, input)` runs every step and returns a `*v2.WorkflowRunResponse`:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	upper, err := v2.NewStep(v2.WithName("upper"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: strings.ToUpper(in.GetMessageAsString())}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Shout"),
+		v2.WithWorkflowSteps([]*v2.Step{upper}),
+	)
+
+	resp, err := workflow.Run(context.Background(), "hello workflows")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Status, resp.Content)
+	fmt.Printf("%d steps in %d ms\n", resp.Metrics.StepsExecuted, resp.Metrics.DurationMs)
+}
+```
+
+`Run` returns the response and the error together. On failure `resp.Status` is `v2.RunStatusFailed` and `resp.Metrics.Error` holds the message.
+
+## Run Input
+
+| Input | Becomes |
+|-------|---------|
+| `string` | `StepInput.Message` |
+| `map[string]interface{}` with a `"message"` key | `Message`, plus `"additional_data"` (`map[string]interface{}`) and `"files"` (`[]models.File`) |
+| `*v2.WorkflowExecutionInput` | Used as is: `Message`, `AdditionalData`, `Images`, `Videos`, `Audio`, `Files` |
+| Any other value (struct, other map) | `Message`, unchanged. Function steps can type-assert it |
+
+## Run Response
+
+| Field | Description |
+|-------|-------------|
+| `RunID`, `WorkflowID` | Identifiers. `RunID` is new on each run |
+| `Status` | `v2.RunStatusCompleted` or `v2.RunStatusFailed` |
+| `Content` | `Content` of the last step |
+| `Files` | Input files followed by every file the steps produced |
+| `Metrics` | `*v2.WorkflowMetrics`: duration, steps executed, succeeded, failed, per-step metrics |
+
+Read any step's output after the run with `workflow.GetStepOutput(name)`.
+
+## Events
+
+Register handlers with `OnEvent` before `Run`:
+
+```go
+workflow.OnEvent(v2.StepStartedEvent, func(e *v2.WorkflowRunResponseEvent) {
+	fmt.Println("started:", e.Metadata["step_name"])
+})
+workflow.OnEvent(v2.StepCompletedEvent, func(e *v2.WorkflowRunResponseEvent) {
+	out := e.Data.(*v2.StepOutput)
+	fmt.Printf("completed: %v -> %v\n", e.Metadata["step_name"], out.Content)
+})
+```
+
+The events a run emits:
+
+| Event | When | `Data` |
+|-------|------|--------|
+| `WorkflowStartedEvent` | Before the first step | none. `Metadata["input"]` holds the input |
+| `StepsExecutionStartedEvent` | Before a `[]interface{}` step list runs | none |
+| `StepStartedEvent` | Before each top-level step. In a `Run` over `[]interface{}`, it is emitted after the step finishes, just before `StepCompleted` | none |
+| `StepOutputEvent` | Each chunk of a streaming agent step | `*v2.StepOutput` with the chunk |
+| `StepProgressEvent` | A step calls `ReportProgress` | `*v2.StepProgress` |
+| `StepCompletedEvent` | After each top-level step | `*v2.StepOutput` |
+| `WorkflowCompletedEvent` | After the run, also on failure | none. `Metadata["status"]` and `Metadata["metrics"]` |
+
+Events fire for top-level steps. Steps inside a `Parallel`, `Condition`, `Loop`, or `Router` report through the container's `StepCompleted` event. The `Loop*`, `Parallel*`, `Condition*`, and `Router*` event constants exist but are not emitted.
+
+`WithEventStorage(true, v2.StepStartedEvent)` drops the listed events before any handler sees them.
+
+## Step Progress
+
+A function step reports progress while it runs. Progress never replaces the step output:
+
+```go
+ingest, err := v2.NewStep(v2.WithName("ingest"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+	for i, batch := range []string{"users", "orders"} {
+		in.ReportProgress(fmt.Sprintf("batch %d: %s", i+1, batch), map[string]interface{}{"done": i + 1})
+	}
+	return &v2.StepOutput{Content: "ingested"}, nil
+}))
+
+workflow.OnEvent(v2.StepProgressEvent, func(e *v2.WorkflowRunResponseEvent) {
+	p := e.Data.(*v2.StepProgress)
+	fmt.Println(e.Metadata["step_name"], e.Metadata["attempt"], p.Content, p.Data)
+})
+```
+
+`Metadata` carries `step_name`, `step_index`, and the 1-based retry `attempt`. Progress from a step nested in a container is reported under the container's name. Outside a running workflow, `ReportProgress` does nothing.
+
+## Streaming Agent Output
+
+`RunWithStream(ctx, input, true)` runs agent steps with `RunStream` and emits each chunk as a `StepOutputEvent`:
+
+```go
+workflow.OnEvent(v2.StepOutputEvent, func(e *v2.WorkflowRunResponseEvent) {
+	fmt.Print(e.Data.(*v2.StepOutput).Content)
+})
+resp, err := workflow.RunWithStream(context.Background(), "Write about AI trends", true)
+```
+
+Chunks are emitted for agent steps in the top-level list, in both `[]*v2.Step` and `[]interface{}` form. Function steps and steps inside containers emit only `StepCompleted`. Streamed agent steps skip the step's retries and timeout.
+
+`workflow.PrintResponse(input, markdown)` runs the workflow and renders it in the terminal. With `WithStreaming(true, ...)` it shows the chunks as they arrive. The input must be a string.
+
+## WebSocket Delivery
+
+A `WebSocketHandler` receives events when streaming is on:
+
+```go
+ws := v2.NewDefaultWebSocketHandler(func(e *v2.WorkflowRunResponseEvent) error {
+	fmt.Println(e.Event, e.Metadata["step_name"])
+	return nil
+})
+workflow := v2.NewWorkflow(
+	v2.WithWorkflowSteps([]*v2.Step{upper}),
+	v2.WithWebSocketHandler(ws),
+	v2.WithStreaming(true, true),
+)
+```
+
+| `WithStreaming(stream, intermediateSteps)` | Handler receives |
+|--------------------------------------------|------------------|
+| `false, _` | Nothing |
+| `true, false` | `WorkflowCompleted` only |
+| `true, true` | Every event |
+
+`v2.NewJSONWebSocketHandler(func(string) error)` sends each event as a JSON string, for example to a websocket connection's write function.
+
+## Cancellation and Timeouts
+
+Pass a cancellable context:
+
+```go
+ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+defer cancel()
+resp, err := workflow.Run(ctx, "Long task")
+```
+
+| Where the context is checked | Effect |
+|------------------------------|--------|
+| Before each step | The run stops with `context.Canceled` or `context.DeadlineExceeded` |
+| Before a function executor starts | The step fails without running |
+| During agent streaming (`WithStepStreaming`, `RunWithStream`) | Collection stops |
+| Retry backoff | Retries stop |
+
+`ExecutorFunc` receives no context, and a non-streaming agent step calls `agent.Run` without one. A step that is already running finishes its current call. `WithTimeout(seconds)` on a step has the same limit. See [Workflow cancellation](/workflows/usage/workflow-cancellation).
+
+## Background Runs
+
+The library has no background mode. Start the run in a goroutine and collect the result:
+
+```go
+done := make(chan *v2.WorkflowRunResponse, 1)
+go func() {
+	resp, _ := workflow.Run(context.Background(), "Long task")
+	done <- resp
+}()
+```
+
+A `Workflow` holds per-run state (run ID, step outputs, metrics). Do not run the same instance concurrently. Create one instance per concurrent run.
+
+AgentOS serves workflows at `POST /workflows/{id}/runs` with `background=true`, cancel, and resume endpoints. See [Serve a workflow with AgentOS](/workflows/usage/step-with-function-streaming-agentos).
+
+## Developer Resources
+
+- [Workflow events example](/workflows/usage/async-events-streaming)
+- [Retries and errors](/workflows/error-handling)
+- Cookbook: `cookbook/workflow_prompt/step_progress`, `cookbook/workflow_prompt/websocket_streaming`

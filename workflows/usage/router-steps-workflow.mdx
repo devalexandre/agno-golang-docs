@@ -1,0 +1,95 @@
+---
+title: Router Steps Workflow
+sidebarTitle: Router
+description: "Route background questions to a Wikipedia agent and everything else to a web news agent."
+---
+
+The route function returns a route name from keywords in the input. Unmatched names fall to the default route.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"strings"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	newStep := func(name, instructions string, tk toolkit.Tool) *v2.Step {
+    		a, err := agent.NewAgent(agent.AgentConfig{Name: name, Model: model, Instructions: instructions, Tools: []toolkit.Tool{tk}})
+    		if err != nil {
+    			log.Fatal(err)
+    		}
+    		s, err := v2.NewStep(v2.WithName(name), v2.WithAgent(a))
+    		if err != nil {
+    			log.Fatal(err)
+    		}
+    		return s
+    	}
+    	encyclopedia := newStep("encyclopedia_research", "Research the topic on Wikipedia.", tools.NewWikipediaTool())
+    	web := newStep("news_research", "Find the latest news about the topic on the web.", tools.NewDuckDuckGoTool())
+
+    	selectSource := func(in *v2.StepInput) string {
+    		topic := strings.ToLower(in.GetMessageAsString())
+    		for _, kw := range []string{"history", "what is", "who was", "definition", "origin"} {
+    			if strings.Contains(topic, kw) {
+    				return "reference"
+    			}
+    		}
+    		return "news"
+    	}
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Intelligent Research"),
+    		v2.WithWorkflowSteps([]interface{}{
+    			v2.NewRouter(
+    				v2.WithRouterName("research_router"),
+    				v2.WithRouteFunc(selectSource),
+    				v2.WithRoute("reference", encyclopedia),
+    				v2.WithDefaultRoute(web),
+    			),
+    		}),
+    	)
+
+    	resp, err := workflow.Run(context.Background(), "History of the Go programming language")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.Content)
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+See [Branching workflows](/workflows/workflow-patterns/branching-workflow) for case-insensitive and partial matching.

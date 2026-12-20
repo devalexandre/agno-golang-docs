@@ -1,0 +1,84 @@
+---
+title: AWS SES
+description: Send email through Amazon SES.
+---
+
+Send email through Amazon SES. The toolkit is `awsses.AWSSESTool`, in package `github.com/devalexandre/agno-golang/agno/tools/awsses`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export AWS_ACCESS_KEY_ID=***
+export AWS_SECRET_ACCESS_KEY=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/awsses"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{awsses.New(awsses.WithSenderEmail("noreply@example.com"), awsses.WithRegion("us-east-1"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Email jane@example.com a short summary of today's deploy", true, true)
+}
+```
+
+The sender address must be verified in SES. Without explicit credentials the default AWS credential chain is used.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `awsses.New(opts ...Option)` | `*AWSSESTool` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithSenderEmail(s string)` | Sets the sender address. |
+| `WithSenderName(s string)` | Sets the sender display name. |
+| `WithRegion(r string)` | Sets the AWS region (default us-east-1). |
+| `WithStaticCredentials(accessKeyID, secretAccessKey, sessionToken string)` | Uses fixed credentials instead of the default AWS chain. |
+| `WithCredentialsProvider(p aws.CredentialsProvider)` | Sets a custom AWS credentials provider. |
+| `WithBaseURL(u string)` | Overrides the endpoint (default https://email.<region>.amazonaws.com). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableSendEmail(v bool)` | Toggles SendEmail (default true). |
+| `WithAll()` | Registers every tool regardless of the enable flags. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SendEmail` | Use this tool to send an email using AWS SES. |
+
+The model sees each function as `aws_ses_tool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/awsses)

@@ -1,0 +1,75 @@
+---
+title: Background Hooks
+sidebarTitle: Background Hooks
+description: "Wrap agent hooks with agent.BackgroundHook so they run in a goroutine and never delay the response."
+keywords: [background tasks, hooks, post-hooks, async, non-blocking, AgentOS]
+---
+
+Wrap a hook with `agent.BackgroundHook`. The run returns without waiting for it:
+
+```go
+auditLog := agent.HookFunc(func(ctx context.Context, args *agent.HookArgs) error {
+	log.Printf("run %s session %s user %s: %q", args.RunID, args.SessionID, args.UserID, args.Output.TextContent)
+	return nil
+})
+
+assistant, err := agent.NewAgent(agent.AgentConfig{
+	Context:      context.Background(),
+	Name:         "assistant",
+	Model:        model,
+	PostRunHooks: []agent.Hook{agent.BackgroundHook(auditLog)},
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:     "hooks-os",
+	Agents:   []*agent.Agent{assistant},
+	Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+})
+```
+
+The API response for `POST /agents/assistant/runs` is sent while `auditLog` still runs.
+
+<img
+  className="block dark:hidden"
+  src="/images/background-tasks-enabled-light.png"
+  alt="Background tasks enabled"
+/>
+
+<img
+  className="hidden dark:block"
+  src="/images/background-tasks-enabled-dark.png"
+  alt="Background tasks enabled"
+/>
+
+## How It Works
+
+| Behavior | Detail |
+|----------|--------|
+| Execution | A new goroutine per hook call |
+| Arguments | A copy of `HookArgs`, `Input`, and `Output`. Changes do not reach the run. |
+| Context | `context.WithoutCancel(ctx)`: the hook keeps running after the request ends or is cancelled |
+| Errors | Logged as `background hook failed`. They never fail the run. |
+
+## When to Use It
+
+| Hook does | Run in background? |
+|-----------|-------------------|
+| Logging, analytics, audit trails | Yes |
+| Notifications, webhooks, syncing to other systems | Yes |
+| Evaluating the response with another model | Yes |
+| Guardrails, input validation, or rewriting the output | No. A background hook cannot block or change the run. |
+
+Wrap each hook you want in the background. Hooks without the wrapper still run in the request path, in order.
+
+## Durable Background Work
+
+A background hook lives in process memory and is lost if the process exits. For work that must survive restarts and be retried, enqueue it in the [job queue](/agent-os/background-tasks/job-queue).
+
+## Developer Resources
+
+- [Hooks](/hooks/overview)
+- [Job queue](/agent-os/background-tasks/job-queue)
+- [Background runs](/agent-os/using-the-api#background-runs-and-resume)

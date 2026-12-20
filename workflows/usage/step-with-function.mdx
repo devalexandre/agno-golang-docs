@@ -1,0 +1,108 @@
+---
+title: Step with a Custom Function
+sidebarTitle: Function Step
+description: "Shape an agent's research into a planning brief in Go before a second agent runs."
+---
+
+The `analyze` step builds a structured prompt from the workflow input and the research, calls the planner, and returns its answer with metadata.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	researcher, err := agent.NewAgent(agent.AgentConfig{
+    		Name: "Researcher", Model: model,
+    		Instructions: "Find background facts about the topic on Wikipedia.",
+    		Tools:        []toolkit.Tool{tools.NewWikipediaTool()},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	planner, err := agent.NewAgent(agent.AgentConfig{
+    		Name: "Content Planner", Model: model,
+    		Instructions: "Create a content plan from the analysis you are given.",
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	research, err := v2.NewStep(v2.WithName("research"), v2.WithAgent(researcher))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	// Custom logic between two agents: shape the research into a planning brief.
+    	analyze, err := v2.NewStep(v2.WithName("analyze"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		brief := fmt.Sprintf(`Topic: %s
+
+    Research findings:
+    %v
+
+    Plan requirements:
+    1. Three posts per week for four weeks
+    2. Mix tutorials, opinion, and news
+    3. One call to action per post`, in.GetMessageAsString(), in.PreviousStepContent)
+
+    		resp, err := planner.Run(brief)
+    		if err != nil {
+    			return nil, err
+    		}
+    		return &v2.StepOutput{
+    			Content:  resp.TextContent,
+    			Metadata: map[string]interface{}{"brief_length": len(brief)},
+    		}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Content Planning"),
+    		v2.WithWorkflowSteps([]*v2.Step{research, analyze}),
+    	)
+    	resp, err := workflow.Run(context.Background(), "AI agent frameworks")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.Content)
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+See [Custom functions in workflows](/workflows/workflow-patterns/custom-function-step-workflow) for struct-based executors.

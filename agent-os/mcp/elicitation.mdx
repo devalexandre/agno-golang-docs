@@ -1,0 +1,162 @@
+---
+title: "Elicitation"
+description: "The AgentOS MCP server asks the client's user to confirm a tool call or fill in input when a run pauses, then continues the run in the same call."
+keywords: [agentos, mcp, elicitation, human in the loop, confirmation]
+---
+
+When a run pauses for confirmation or user input, the MCP server asks the user of the connected client and continues the run. The client gets the final answer from the same tool call.
+
+```go server.go
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/os/component"
+	"github.com/devalexandre/agno-golang/agno/os/mcpserver"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type Orders struct{ toolkit.Toolkit }
+
+type CancelParams struct {
+	OrderID string `json:"order_id" description:"Number of the order" required:"true"`
+}
+
+func (o *Orders) Cancel(p CancelParams) (interface{}, error) {
+	return "Order " + p.OrderID + " was cancelled.", nil
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	orders := &Orders{Toolkit: toolkit.NewToolkit()}
+	orders.Name, orders.Description = "Orders", "Manage orders"
+	orders.RegisterWithOptions("Cancel", "Cancel an order", orders, orders.Cancel, CancelParams{}, toolkit.WithConfirmation())
+
+	support, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Name:         "Support",
+		Model:        model,
+		Tools:        []toolkit.Tool{orders},
+		Instructions: "Cancel orders with the tool when asked, then report the result in one sentence.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	server, err := mcpserver.New(nil, &mcpserver.Config{
+		Name:   "shop",
+		Expose: []mcpserver.Exposure{{Component: component.FromAgent(support), Name: "ask_support"}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(http.ListenAndServe("localhost:7777", server))
+}
+```
+
+Elicitation is on by default. In an AgentOS, put the same `Config` in `AgentOSOptions.Protocols.MCP`.
+
+## The Client
+
+Any MCP client that declares the elicitation capability receives the question. With the Go `MCPTool`, register `OnElicitation` before `Connect`:
+
+```go client.go
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/tools/mcp"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+var stdin = bufio.NewReader(os.Stdin)
+
+func main() {
+	ctx := context.Background()
+	shop, err := mcp.NewMCPToolWithTransport("shop", &sdk.StreamableClientTransport{Endpoint: "http://localhost:7777/mcp"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	shop.OnElicitation(confirm)
+	if err := shop.Connect(ctx); err != nil {
+		log.Fatal(err)
+	}
+	defer shop.Close()
+
+	out, err := shop.Execute("ask_support", json.RawMessage(`{"message":"Please cancel order 1042."}`))
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(out)
+}
+
+func confirm(_ context.Context, e mcp.Elicitation) (mcp.ElicitationAnswer, error) {
+	fmt.Printf("[%s asks] %s\n  yes, or the reason to refuse: ", e.Server, e.Message)
+	text, err := stdin.ReadString('\n')
+	text = strings.TrimSpace(text)
+	if err != nil && text == "" {
+		return mcp.CancelElicitation(), nil
+	}
+	if strings.EqualFold(text, "yes") {
+		return mcp.AcceptElicitation(map[string]any{"confirm": true}), nil
+	}
+	return mcp.AcceptElicitation(map[string]any{"confirm": false, "note": text}), nil
+}
+```
+
+A refusal stops the tool call. The model is told that nothing ran, with the reason from `note`.
+
+## What Is Asked
+
+| Pause | Form sent to the client |
+|-------|-------------------------|
+| Confirmation (`toolkit.WithConfirmation`) | `confirm` (boolean, required) and `note` (optional reason). The message quotes the tool name and its arguments |
+| User input | One required field per missing input value |
+| User feedback | One field per open question (`question_1`, ...) |
+| Approval record, external execution | Never asked. The run is returned as `PAUSED` for `continue_run` |
+
+The run is returned as `PAUSED` when the client cannot elicit, when the user declines or cancels, or when a requirement cannot be put in a form. Resolve it with `continue_run`. One call asks at most 5 rounds.
+
+## Protocol Versions
+
+| Client protocol | How the question travels |
+|-----------------|--------------------------|
+| Before 2026-07-28 | The server sends `elicitation/create` during the open call and waits up to 10 minutes. Needs an SSE response stream: with `JSONResponse: true` these clients get `PAUSED` |
+| 2026-07-28 | The tool result carries the question. The client answers in a new request, which continues the paused run |
+
+With 2026-07-28 the answer must reach the process that asked: pending questions live in process memory for one hour. Behind a load balancer, use sticky routing or set `DisableElicitation: true`.
+
+## Turning It Off
+
+```go
+cfg := &mcpserver.Config{
+	Expose:             []mcpserver.Exposure{{Component: component.FromAgent(support), Name: "ask_support"}},
+	LifecycleTools:     true,
+	DisableElicitation: true,
+}
+```
+
+Every paused run is then returned as `PAUSED` with its `requirements`. The client resolves them and calls `continue_run`.
+
+## Developer Resources
+
+- [AgentOS as MCP server](/agent-os/mcp/mcp)
+- [Answering elicitations in an MCP client](/tools/mcp/elicitation)
+- [Human-in-the-loop](/hitl/overview)
+- Cookbook: `cookbook/os/mcp_elicitation`

@@ -1,0 +1,126 @@
+---
+title: "Team Run Cancellation"
+sidebarTitle: Cancel Team Run
+description: Cancel a running team with Team.CancelRun or a context. The running member stops and the remaining members do not start.
+keywords: [team run cancellation, cancel team run, cancel team run example]
+---
+
+Start the team run with `team.WithRunID` and cancel it from another goroutine.
+
+```go team_cancel_run.go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/team"
+)
+
+func main() {
+	ctx := context.Background()
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	writer, err := agent.NewAgent(agent.AgentConfig{Context: ctx, Name: "Storyteller", Model: model,
+		Description: "Writes creative stories"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	editor, err := agent.NewAgent(agent.AgentConfig{Context: ctx, Name: "Editor", Model: model,
+		Description: "Reviews and improves stories"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	storytelling := team.NewTeam(team.TeamConfig{
+		Context: ctx,
+		Name:    "Storytelling Team",
+		Model:   model,
+		Members: []*agent.Agent{writer, editor},
+		Mode:    team.CoordinateMode,
+	})
+
+	go func() {
+		time.Sleep(3 * time.Second)
+		fmt.Println("cancel found the run:", storytelling.CancelRun("team-run-1"))
+	}()
+
+	resp, err := storytelling.RunWithOptions("Write and edit a 2000-word story about a dragon who learns to code.",
+		team.WithRunID("team-run-1"))
+	if errors.Is(err, context.Canceled) {
+		fmt.Println("team run cancelled")
+	}
+	fmt.Println(resp.RunID, resp.Status, resp.CancellationStage)
+}
+```
+
+## What Stops
+
+| Part of the run | On cancel |
+|-----------------|-----------|
+| Member running now | Its run is cancelled with the team run |
+| Members not started yet | Never start |
+| Team response | `Status` `CANCELLED`, `CancellationStage` `EXECUTING` (or `PENDING` if cancelled before it started); the error matches `context.Canceled` |
+
+`Team.CancelRun` returns `false` when no team run with that ID is running.
+
+## Cancel with a Context
+
+```go
+ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+defer cancel()
+resp, err := storytelling.RunWithOptions("Write a story.", team.WithContext(ctx))
+fmt.Println(resp.Status, err)
+```
+
+`team.WithContext` stops the run when `ctx` is done. The team keeps the values of its own context (`TeamConfig.Context`).
+
+## Streaming Runs
+
+`RunStreamWithOptions` takes the same options:
+
+```go
+err = storytelling.RunStreamWithOptions("Write a story.", func(chunk []byte) error {
+	fmt.Print(string(chunk))
+	return nil
+}, team.WithRunID("team-run-2"))
+```
+
+## Paused Runs
+
+A team run paused because a member needs [human-in-the-loop](/hitl/overview) input is not running: `CancelRun` returns `false`. `ContinueRun` resumes it under the same run ID, so it can be cancelled again while it runs:
+
+```go
+paused, _ := storytelling.RunWithOptions("Cancel order 1042.", team.WithRunID("team-run-3"))
+if paused.Status == models.RunStatusPaused {
+	for _, r := range paused.Requirements {
+		r.Confirm()
+	}
+	go storytelling.CancelRun("team-run-3")
+	resp, err = storytelling.ContinueRun(context.Background(), &paused)
+	fmt.Println(resp.Status, err)
+}
+```
+
+## API Endpoint
+
+Team runs served by AgentOS are cancelled with:
+
+```bash
+POST /teams/{team_id}/runs/{run_id}/cancel
+```
+
+```bash
+curl --request POST 'http://localhost:7777/teams/storytelling-team/runs/456/cancel'
+```
+
+The endpoint answers `200 {}`. Over MCP, call `cancel_run` with `run_id` and `team_id`.
+
+**Reference:** [Cancel Team Run API](/reference-api/schema/teams/cancel-team-run)

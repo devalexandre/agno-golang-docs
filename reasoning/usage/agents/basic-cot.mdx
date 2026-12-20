@@ -1,0 +1,69 @@
+---
+title: Reasoning Model Step
+sidebarTitle: Reasoning Model Step
+description: DeepSeek Reasoner thinks about a puzzle, and GPT-4o mini writes the answer from that thinking.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/deepseek"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    )
+
+    func main() {
+    	reasoner, err := deepseek.NewDeepSeekChat(models.WithID(deepseek.ModelDeepSeekReasoner))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	writer, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:           context.Background(),
+    		Model:             writer,
+    		Reasoning:         true,
+    		ReasoningModel:    reasoner,
+    		ReasoningMaxSteps: 2,
+    		Markdown:          true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag.PrintResponse("Three missionaries and three cannibals need to cross a river. "+
+    		"They have a boat that can carry up to two people at a time. "+
+    		"If, at any time, the cannibals outnumber the missionaries on either side of the river, the cannibals will eat the missionaries. "+
+    		"How can all six people get across the river safely?", false, true)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export DEEPSEEK_API_KEY=xxx
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+See [Reasoning Model Step](/reasoning/reasoning-agents) for the configuration fields.

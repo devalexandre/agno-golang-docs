@@ -1,0 +1,135 @@
+---
+title: "Using the API"
+description: "Run agents, teams, and workflows through POST /{agents,teams,workflows}/{id}/runs, with streaming, background runs, resume, and cancel."
+---
+
+Every agent, team, and workflow registered on the AgentOS gets a run endpoint. The body can be form data or JSON.
+
+```bash
+# Streaming (default): Server-Sent Events
+curl -N -X POST http://localhost:7777/agents/assistant/runs \
+  -F message="Tell me a joke" -F session_id=demo
+
+# One JSON response
+curl -X POST http://localhost:7777/agents/assistant/runs \
+  -H 'Content-Type: application/json' \
+  -d '{"message": "Tell me a joke", "stream": false, "session_id": "demo"}'
+```
+
+The ID in the path is the component name or the generated ID listed by `GET /agents`, `GET /teams`, or `GET /workflows`. A workflow also matches its `WorkflowID`.
+
+## Endpoints
+
+| Endpoint | Description |
+|----------|-------------|
+| `POST /agents/{id}/runs` | Run an agent |
+| `POST /teams/{id}/runs` | Run a team |
+| `POST /workflows/{id}/runs` | Run a workflow |
+| `POST /{agents,teams,workflows}/{id}/runs/{run_id}/cancel` | Cancel a run |
+| `POST /{agents,teams,workflows}/{id}/runs/{run_id}/resume` | Reconnect to a run's event stream |
+| `POST /agents/{id}/runs/{run_id}/continue` | Continue a paused agent run. See [Human-in-the-loop](/agent-os/usage/hitl). |
+| `GET /{agents,teams,workflows}/{id}/runs` | List stored runs (`?session_id=`, `?status=`) |
+| `GET /{agents,teams,workflows}/{id}/runs/{run_id}` | Get a stored run |
+
+## Request Fields
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `message` | required | The input |
+| `stream` | `true` | `true` streams SSE events. `false` returns one JSON object. |
+| `session_id` | new UUID | Continue a session |
+| `user_id` | none | Attribute the run to a user. With JWT, the token's user wins. |
+| `background` | `false` | Keep the run going after the client disconnects |
+| `images`, `audio`, `videos`, `files` | none | Multipart file uploads, agents only |
+
+```bash
+curl -X POST http://localhost:7777/agents/assistant/runs \
+  -F message="Describe this image" -F stream=false \
+  -F images=@photo.png
+```
+
+## Responses
+
+A streaming agent run emits `RunStarted`, a series of `RunContent` events, `RunContentCompleted`, and `RunCompleted`. Teams use the `TeamRun*` prefix. Workflows emit `WorkflowStarted`, step events, and `WorkflowCompleted`. Every event has an `event_index` and a `run_id`.
+
+```text
+data: {"event":"RunStarted","run_id":"...","session_id":"demo","event_index":0,...}
+
+data: {"event":"RunContent","content":"Why do programmers ","event_index":1,...}
+
+data: {"event":"RunCompleted","content":"Why do programmers prefer dark mode?...","metrics":{...},"event_index":5,...}
+```
+
+With `stream=false`, the response is one object:
+
+| Field | Description |
+|-------|-------------|
+| `run_id`, `session_id` | Run and session IDs |
+| `status` | `COMPLETED`, `ERROR`, or `CANCELLED` |
+| `content`, `content_type` | The output |
+| `metrics` | Duration and token counts reported by the model |
+| `agent_id`, `agent_name` (or `team_*`, `workflow_*`) | The component that ran |
+| `error` | Present when `status` is `ERROR` (HTTP 500) |
+
+## Background Runs and Resume
+
+With `background=true` the run keeps executing when the client disconnects. With `stream=false` the request returns `202 Accepted` and the run ID right away.
+
+```bash
+curl -F message="Write a long story" -F stream=false -F background=true \
+  http://localhost:7777/agents/writer/runs
+# {"run_id":"...","session_id":"...","status":"PENDING","created_at":...}
+```
+
+Reconnect to a run's events with `resume`. Pass `last_event_index` (the last index you received) or `?from=N` (the first index you want). Missed events are replayed, then the live tail follows.
+
+```bash
+curl -N -F last_event_index=3 -F session_id=s1 \
+  http://localhost:7777/agents/writer/runs/<run_id>/resume
+
+curl -N -X POST "http://localhost:7777/agents/writer/runs/<run_id>/resume?from=0"
+```
+
+Events stay in memory for 30 minutes after a run ends. After that, `resume` with `session_id` replays them from the AgentOS database. Poll a background run with `GET /agents/{id}/runs/{run_id}`.
+
+## Cancelling a Run
+
+```bash
+curl -X POST http://localhost:7777/agents/writer/runs/<run_id>/cancel
+```
+
+The stored run gets status `CANCELLED` and a `cancellation_stage` of `PENDING` (cancelled before it started) or `EXECUTING`. A client that disconnects from a streaming run without `background=true` also cancels it.
+
+## Authentication
+
+When the AgentOS has a `SecurityKey` or `JWT` configured, send the token as a bearer header:
+
+```bash
+curl -X POST http://localhost:7777/agents/assistant/runs \
+  -H "Authorization: Bearer $OS_SECURITY_KEY" \
+  -F message="Hello"
+```
+
+See [Security](/agent-os/security/overview).
+
+## Calling from Go
+
+`agno/client/agentos` wraps these endpoints:
+
+```go
+client := agentos.New("http://localhost:7777", os.Getenv("AGENTOS_SECURITY_KEY"))
+out, err := client.Run(ctx, component.KindAgent, "assistant", agentos.RunParams{Message: "Hello"})
+```
+
+See [AgentOS client](/agent-os/client/agentos-client).
+
+## Not Yet in the Go Port
+
+The Python run endpoint also accepts `session_state`, `dependencies`, `metadata`, `output_schema`, and `knowledge_filters`. The Go run handlers read only the fields in the table above.
+
+## Developer Resources
+
+- [API routes](/agent-os/api/routes)
+- [Run endpoint cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/run_endpoint)
+- [Background runs cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/background_runs)
+- [Team and workflow runs cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/workflow_runs)

@@ -1,0 +1,88 @@
+---
+title: SearXNG
+description: Search the web through a self-hosted SearXNG instance.
+---
+
+Search the web through a self-hosted SearXNG instance. The toolkit is `searxng.SearxngTools`, in package `github.com/devalexandre/agno-golang/agno/tools/searxng`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SEARXNG_HOST=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/searxng"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{searxng.New(searxng.WithHost("http://localhost:53153"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Search for news about open source LLMs", true, true)
+}
+```
+
+The SearXNG instance must have the JSON output format enabled.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `searxng.New(opts ...Option)` | `*SearxngTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithHost(host string)` | Sets the SearXNG instance URL. |
+| `WithBaseURL(u string)` | Is an alias of WithHost. |
+| `WithEngines(engines ...string)` | Restricts the search to the given SearXNG engines. |
+| `WithFixedMaxResults(n int)` | Forces the number of results regardless of the call argument. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchWeb` | Use this function to search the web. |
+| `ImageSearch` | Use this function to search for images. |
+| `ItSearch` | Use this function to search for IT related information. |
+| `MapSearch` | Use this function to search maps. |
+| `MusicSearch` | Use this function to search for information related to music. |
+| `NewsSearch` | Use this function to search for news. |
+| `ScienceSearch` | Use this function to search for information related to science. |
+| `VideoSearch` | Use this function to search for videos. |
+
+The model sees each function as `searxng_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/searxng)

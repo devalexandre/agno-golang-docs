@@ -1,0 +1,119 @@
+---
+title: What is Memory?
+description: "Facts about a user that an agent extracts from conversations, stores in a database and adds to later prompts."
+sidebarTitle: Overview
+keywords: [memory, agent memory, user memories, persistent memory, user preferences]
+---
+
+**Memory stores facts about a user ("Sarah prefers email") and gives them back to the agent in later conversations.**
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/memory"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	db, err := memorysqlite.NewSqliteMemoryDb("user_memories", "memory.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:             ctx,
+		Model:               model,
+		Memory:              memory.NewMemory(model, db),
+		EnableAgenticMemory: true, // extract a memory after each run
+		EnableUserMemories:  true, // add stored memories to the system message
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	userID := "sarah@example.com"
+
+	if _, err := ag.Run("My name is Sarah and I prefer email over phone calls.", agent.WithUserID(userID)); err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("What's the best way to reach me?", agent.WithUserID(userID))
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+After the first run the agent asks the model to extract a fact from the exchange and stores it under `sarah@example.com`. On the second run the stored facts are added to the system message, so the agent answers "by email".
+
+<Tip>
+Memory stores facts about the user. [Chat history](/history/overview) stores the messages of a session. Use both when the agent needs the user's profile and the current conversation.
+</Tip>
+
+## Key Concepts
+
+| Concept | Description |
+|---------|-------------|
+| `memory.MemoryManager` | Interface the agent uses: create, read, update and delete memories, and session summaries. `memory.NewMemory(model, db)` returns the default implementation. |
+| `memory.MemoryDatabase` | Where memories live. `memory/sqlite.NewSqliteMemoryDb` is the built-in backend. |
+| `memory.UserMemory` | One stored fact: `ID`, `UserID`, `Memory`, `Input` (the message it came from), `CreatedAt`, `UpdatedAt`. |
+| User ID | Memories are scoped by user. Set `AgentConfig.UserID` or pass `agent.WithUserID` per run. Without a user ID nothing is stored or read. |
+
+## Agent Settings
+
+| Field | Effect |
+|-------|--------|
+| `Memory` | The memory manager. Required by the two flags below. |
+| `EnableAgenticMemory` | After each successful run, calls `Memory.CreateMemory` with the user message and the answer. The model decides what to keep; an empty extraction stores nothing. |
+| `EnableUserMemories` | Adds up to 10 stored memories of the user to the system message, inside `<user_memories>`. |
+
+<Note>
+The names differ from Python Agno. In Go, `EnableAgenticMemory` turns on automatic extraction after each run (Python's `update_memory_on_run`). For memory the model manages through tool calls (Python's `enable_agentic_memory`), use [MemoryTools](/memory/agent/agentic-memory).
+</Note>
+
+## Storage
+
+Memories are stored in a `memory.MemoryDatabase`, separate from the agent's session database (`AgentConfig.DB`). The built-in backend is SQLite; any other store works by implementing the interface. See [Memory Storage](/memory/working-with-memories/sqlite-memory).
+
+## Learn More
+
+<CardGroup cols={3}>
+  <Card title="Agent Memory" icon="robot" href="/memory/agent/overview">
+    Extraction after each run, memories in the prompt, shared memory.
+  </Card>
+  <Card title="Agentic Memory" icon="screwdriver-wrench" href="/memory/agent/agentic-memory">
+    Let the model add, update and delete memories with tools.
+  </Card>
+  <Card title="Working with Memories" icon="file-lines" href="/memory/working-with-memories/overview">
+    Create, read, update and delete memories from code.
+  </Card>
+  <Card title="Memory Search" icon="magnifying-glass" href="/memory/working-with-memories/memory-search">
+    Keyword, semantic and hybrid search over a user's memories.
+  </Card>
+  <Card title="Team Memory" icon="users" href="/memory/team/overview">
+    Memory on a team and its members.
+  </Card>
+  <Card title="Best Practices" icon="shield-check" href="/memory/best-practices">
+    Cost, user IDs and pruning in production.
+  </Card>
+</CardGroup>

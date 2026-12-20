@@ -1,0 +1,95 @@
+---
+title: Valkey
+sidebarTitle: Overview
+description: Store knowledge in Valkey with the valkey-search module, with vector, keyword and hybrid search and TAG filters.
+keywords: [valkey, valkey-search, redis, vector database]
+---
+
+```go valkey_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+	"github.com/devalexandre/agno-golang/agno/vectordb/valkey"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := valkey.New(valkey.Config{
+		IndexName:  "recipes",
+		Addr:       "localhost:6379",
+		Embedder:   embedder.NewOpenAIEmbedder(),
+		SearchType: vectordb.SearchTypeHybrid,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "pad-thai", Name: "Pad Thai", Content: "Stir-fried rice noodles with tamarind, peanuts and lime.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "tom-yum", Name: "Tom Yum", Content: "Hot and sour Thai soup with lemongrass and shrimp.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "carbonara", Name: "Carbonara", Content: "Roman pasta with eggs, pecorino and guanciale.", Metadata: map[string]interface{}{"category": "italian"}},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.SearchWithFilters(ctx, "spicy soup", 2, map[string]interface{}{"category": "thai"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Name)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -d -p 6379:6379 valkey/valkey-bundle:latest
+```
+
+Documents are stored as hashes under `<IndexName>:`. `Create` runs `FT.CREATE` with a TEXT `content` field, TAG fields for filtering and a vector field.
+
+## Search
+
+| `SearchType` | Implementation |
+|--------------|----------------|
+| `vector` (default) | KNN query |
+| `keyword` | Full-text query on `content` |
+| `hybrid` | Vector and keyword results combined |
+
+Filters work on the TAG fields only: `id`, `name`, `source`, `status`, `category`, `tag`, `mode`, `linked_to`, `content_id` and `content_hash`. Put the values you filter on in those metadata keys.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `IndexName` | `string` | | FT index name and key prefix |
+| `Addr` | `string` | `localhost:6379` | `host:port` |
+| `Username` / `Password` | `string` | | Credentials |
+| `DB` | `int` | `0` | Database number |
+| `Client` | `*redis.Client` (go-redis v9) | | Existing client. Overrides the connection fields |
+| `Embedder` | `embedder.Embedder` | | Embedder for documents and queries |
+| `Dimensions` | `int` | embedder dimensions | Vector size |
+| `Distance` | `vectordb.Distance` | `cosine` | `cosine`, `l2` or `max_inner_product` |
+| `SearchType` | `vectordb.SearchType` | `vector` | Search used by `Search` |
+| `VectorAlgorithm` | `string` | `HNSW` | `HNSW` or `FLAT` |
+
+`DeleteByID(ctx, id)` deletes one document and `Close()` closes the client.
+
+## Developer Resources
+
+- [Valkey cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/valkey)
+- [Vector stores](/knowledge/vector-stores)

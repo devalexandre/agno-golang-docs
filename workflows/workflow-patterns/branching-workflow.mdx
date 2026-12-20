@@ -1,0 +1,116 @@
+---
+title: Branching Workflows
+description: "Choose one named route at run time with a Router and a function that returns the route name."
+---
+
+A `Router` calls `func(*v2.StepInput) string` and runs the steps registered under the returned name.
+
+<img
+  className="block dark:hidden"
+  src="/images/workflows-router-steps-light.png"
+  alt="Workflows router steps diagram"
+/>
+
+<img
+  className="hidden dark:block"
+  src="/images/workflows-router-steps.png"
+  alt="Workflows router steps diagram"
+/>
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func step(name string) *v2.Step {
+	s, err := v2.NewStep(v2.WithName(name), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: fmt.Sprintf("%s: %s", name, in.GetMessageAsString())}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+	return s
+}
+
+func byTopic(in *v2.StepInput) string {
+	topic := strings.ToLower(in.GetMessageAsString())
+	switch {
+	case strings.Contains(topic, "startup"), strings.Contains(topic, "funding"):
+		return "business"
+	case strings.Contains(topic, "ai"), strings.Contains(topic, "software"):
+		return "tech"
+	}
+	return "general"
+}
+
+func main() {
+	router := v2.NewRouter(
+		v2.WithRouterName("research_router"),
+		v2.WithRouteFunc(byTopic),
+		v2.WithRoute("tech", step("tech_research")),
+		v2.WithRoute("business", step("business_research")),
+		v2.WithDefaultRoute(step("general_research")),
+	)
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Topic Router"),
+		v2.WithWorkflowSteps([]interface{}{router}),
+	)
+
+	for _, topic := range []string{"AI coding tools", "Startup funding in 2026", "Coffee history"} {
+		resp, err := workflow.Run(context.Background(), topic)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(resp.Content)
+	}
+}
+```
+
+`"general"` has no route, so the default route runs.
+
+## Route Resolution
+
+1. Exact match on the returned name.
+2. With `WithCaseSensitive(false)`, a case-insensitive match.
+3. With `WithPartialMatch(true)`, a route whose name contains the returned name, or the reverse.
+4. The default route.
+5. With no default, the router outputs no content and the workflow continues.
+
+The router's output has the route's last `Content`, `NextStep` set to the executed route, and `Metadata["selected_route"]` and `Metadata["executed_route"]`.
+
+## Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `WithRouterName(name)` | `""` | Name of the router's output |
+| `WithRouteFunc(fn)` | none | Returns a route name. Required |
+| `WithRoute(name, steps...)` | none | Register a route. A route runs its steps in order |
+| `WithRoutes(map[string][]interface{})` | none | Register several routes |
+| `WithDefaultRoute(steps...)` | none | Steps when no route matches |
+| `WithCaseSensitive(bool)` | `true` | Exact case for names |
+| `WithPartialMatch(bool)` | `false` | Substring matching |
+
+`router.AddRoute(name, steps...)` adds a route after construction. `v2.SimpleRouter(fn, routes)` and `v2.SwitchRouter(fn, routes, defaultSteps...)` build unnamed routers.
+
+## Ready-made Route Functions
+
+| Function | Returns |
+|----------|---------|
+| `v2.RouteByMetadata(key)` | `AdditionalData[key]` as a string |
+| `v2.RouteByStepOutput(step, field)` | The named step's `Metadata[field]` as a string |
+| `v2.RouteByContent()` | `"error"`, `"success"`, `"warning"`, or `"default"`, from words in the previous content |
+| `v2.RouteByContentType()` | `"string"`, `"number"`, `"boolean"`, `"object"`, `"array"` for the previous content |
+| `v2.RouteByMessageType()` | `"text"`, `"structured"`, or `"list"` for the input |
+
+## Developer Resources
+
+- [Router steps example](/workflows/usage/router-steps-workflow)
+- [Router with loop steps](/workflows/usage/router-with-loop-steps)

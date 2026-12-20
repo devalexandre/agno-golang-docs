@@ -1,0 +1,73 @@
+---
+title: Kubernetes
+description: Inspect a Kubernetes cluster and apply or delete resources with kubectl.
+---
+
+Inspect a Kubernetes cluster and apply or delete resources with kubectl. The toolkit is `tools.KubernetesOperationsTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewKubernetesOperationsTool()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the pods in the default namespace", true, true)
+}
+```
+
+The toolkit runs the `kubectl` binary with the current kubeconfig context. `Apply` and `Delete` do not require confirmation.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewKubernetesOperationsTool()` | `*KubernetesOperationsTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Version` | Get the kubectl version and cluster information. |
+| `GetNamespaces` | List all namespaces. |
+| `GetNodes` | List the cluster nodes. |
+| `GetPods` | List the pods of a namespace. |
+| `GetServices` | List the services of a namespace. |
+| `GetLogs` | Get the logs of a pod. |
+| `DescribeResource` | Describe a Kubernetes resource. |
+| `Apply` | Apply a YAML manifest. |
+| `Delete` | Delete a Kubernetes resource. |
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/kubernetes_operations_tool.go)

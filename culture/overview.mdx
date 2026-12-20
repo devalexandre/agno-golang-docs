@@ -1,0 +1,116 @@
+---
+title: Culture
+description: "A per-user profile of preferences and communication style that the agent adds to its system message for personalization."
+sidebarTitle: Overview
+keywords: [culture, culture manager, user profile, personalization, communication style]
+---
+
+**The culture manager keeps a small key-value profile per user (language, tone, interests) and adds it to the agent's system message.**
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/culture"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	cm := culture.NewCultureManager(culture.CultureManagerConfig{Enabled: true})
+
+	userID := "user-123"
+	if err := cm.UpdateCulturalKnowledge(ctx, userID, map[string]interface{}{
+		"preferred_language":  "Portuguese (Brazil)",
+		"communication_style": "friendly and informal",
+		"interests":           []string{"Go", "distributed systems"},
+	}); err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:             ctx,
+		Model:               model,
+		UserID:              userID,
+		CultureManager:      cm,
+		AddCultureToContext: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Suggest a topic for my next side project.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+
+	k, _ := cm.GetCulturalKnowledge(ctx, userID)
+	fmt.Println(k.Knowledge)
+}
+```
+
+The agent's system message gets a block like:
+
+```text
+<user_profile>
+User preferences & style (lightweight profile):
+- communication_style: friendly and informal
+- interests: [Go distributed systems]
+- preferred_language: Portuguese (Brazil)
+Instructions:
+- Adapt tone/style and examples to match the profile.
+- Do not treat this as factual knowledge; use it only for personalization.
+</user_profile>
+```
+
+## API
+
+| Method | Description |
+|--------|-------------|
+| `culture.NewCultureManager(CultureManagerConfig{Enabled: true})` | Creates the manager. With `Enabled: false` every method is a no-op. |
+| `UpdateCulturalKnowledge(ctx, userID, map)` | Merges keys into the user's profile. |
+| `GetCulturalKnowledge(ctx, userID)` | Returns the profile (`Knowledge` map, `CreatedAt`, `UpdatedAt`). |
+| `AddCultureToContext(ctx, userID)` | Renders the `<user_profile>` block. |
+
+## Agent Settings
+
+| Field | Effect |
+|-------|--------|
+| `CultureManager` | The manager. |
+| `AddCultureToContext` | Adds the profile of the run's user to the system message. Without a user ID, the profile of `"default_user"` is used. |
+
+<Warning>
+The profile is kept in process memory: it is lost on restart and not shared between processes. `CultureManagerConfig.Model` and `DB` are not used yet, `ExtractCulturalInsights` does nothing, and `EnableAgenticCulture` and `UpdateCulturalKnowledge` on `AgentConfig` have no effect. Write the profile from your code with `UpdateCulturalKnowledge`.
+</Warning>
+
+## Culture vs Memory
+
+| | Culture | [Memory](/memory/overview) |
+|---|---|---|
+| Content | Style and preferences, as key-value pairs | Facts, as sentences |
+| Written by | Your code | The memory model or MemoryTools |
+| Stored | Process memory | A memory database |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Persistent user facts | [Memory](/memory/overview) |
+| Runnable example | `cookbook/agents/culture_manager` |

@@ -1,0 +1,59 @@
+---
+title: Authorization Failed - JWT Verification
+sidebarTitle: Authorization Failed - JWT Verification
+description: "Fix 401 errors when the control plane and a Go AgentOS disagree on security key or JWT authentication."
+---
+
+A Go AgentOS uses one authentication method at a time:
+
+| Server configuration | What the server checks |
+|:--|:--|
+| `AgentOSOptions.JWT` set | A JWT signed with one of `JWT.VerificationKeys`. `AgentOSSettings.SecurityKey` is ignored. |
+| Only `AgentOSSettings.SecurityKey` set | `Authorization: Bearer <SecurityKey>`. |
+| Neither | Nothing. |
+
+![Authorization Failed Error](/images/auth-failed.png)
+
+The error appears when the control plane sends one kind of credential and the server expects the other. Make both sides use the same method.
+
+## Option 1: Security key only
+
+1. Disable **Authorization** on the AgentOS control plane.
+2. Leave `JWT` nil and set the key:
+
+```go
+server, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "my-os",
+	Agents: agents,
+	Settings: &agnoos.AgentOSSettings{
+		Port:        7777,
+		EnableCORS:  true,
+		SecurityKey: os.Getenv("OS_SECURITY_KEY"),
+	},
+})
+```
+
+## Option 2: JWT authorization
+
+1. Disable the security key on the control plane and enable **Authorization**.
+2. Set `JWT` with the verification key the control plane gives you:
+
+```go
+server, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "my-os",
+	Agents: agents,
+	JWT: &agnoos.JWTConfig{
+		VerificationKeys: []string{os.Getenv("JWT_VERIFICATION_KEY")},
+		Authorization:    true,
+	},
+})
+```
+
+`Algorithm` defaults to `RS256`, which matches a PEM public key. Set `Algorithm: "HS256"` for a shared secret.
+
+## Next steps
+
+| Task | Guide |
+|:--|:--|
+| All JWT options and scopes | [JWT middleware](/reference/agent-os/jwt-middleware) |
+| AgentOS settings | [AgentOS reference](/reference/agent-os/agent-os) |

@@ -1,0 +1,116 @@
+---
+title: Elicitation
+description: Answer the questions an MCP server asks the user while one of its tools runs, with OnElicitation and OnURLElicitation.
+---
+
+An MCP server can stop a tool call to ask the user for details or to open a page. `MCPTool` passes the question to your handler and the tool call waits for the answer.
+
+```go main.go
+package main
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/tools/mcp"
+)
+
+var stdin = bufio.NewReader(os.Stdin)
+
+func main() {
+	ctx := context.Background()
+	hotel, err := mcp.NewMCPTool("hotel", "./hotel-server")
+	if err != nil {
+		log.Fatal(err)
+	}
+	hotel.OnElicitation(askForm)
+	hotel.OnURLElicitation(askURL)
+	if err := hotel.Connect(ctx); err != nil {
+		log.Fatal(err)
+	}
+	defer hotel.Close()
+}
+
+func askForm(_ context.Context, e mcp.Elicitation) (mcp.ElicitationAnswer, error) {
+	fmt.Printf("[%s asks] %s (/no to decline)\n", e.Server, e.Message)
+	values := map[string]any{}
+	for _, f := range e.Fields {
+		for {
+			fmt.Printf("  %s: ", f.Name)
+			text, err := stdin.ReadString('\n')
+			text = strings.TrimSpace(text)
+			if err != nil && text == "" {
+				return mcp.CancelElicitation(), nil
+			}
+			if text == "/no" {
+				return mcp.DeclineElicitation(), nil
+			}
+			if text == "" && (!f.Required || f.Default != nil) {
+				break
+			}
+			value, err := f.Parse(text)
+			if err != nil {
+				fmt.Println(" ", err)
+				continue
+			}
+			values[f.Name] = value
+			break
+		}
+	}
+	return mcp.AcceptElicitation(values), nil
+}
+
+func askURL(_ context.Context, e mcp.Elicitation) (mcp.ElicitationAnswer, error) {
+	fmt.Printf("[%s asks] %s\n  %s\n  Open it? (yes/no): ", e.Server, e.Message, e.URL)
+	text, _ := stdin.ReadString('\n')
+	if strings.EqualFold(strings.TrimSpace(text), "yes") {
+		return mcp.AcceptElicitation(nil), nil
+	}
+	return mcp.DeclineElicitation(), nil
+}
+```
+
+Both handlers must be set before `Connect`. The client declares only the kinds of question that have a handler.
+
+## The Question
+
+| `Elicitation` field | Description |
+|---------------------|-------------|
+| `Server` | The name given to the `MCPTool`. Show it so the user knows who is asking |
+| `Message` | The text from the server |
+| `Fields` | The form, required fields first. Empty when the server only wants a confirmation |
+| `URL` | The page to open. Set only for `OnURLElicitation` |
+
+| `ElicitationField` field | Description |
+|--------------------------|-------------|
+| `Name`, `Title`, `Description` | How to label the field |
+| `Type` | `string`, `integer`, `number`, `boolean`, or `array` (several of `Options`) |
+| `Required`, `Default` | An empty answer keeps the default when the answer is sent |
+| `Options` | Accepted values (`Value`, `Label`) |
+| `Schema` | The JSON schema of the field, with limits such as `maxLength` |
+
+`Field.Parse(text)` converts typed text to the field's type. It accepts an option's value or label, `yes`/`no` for booleans, and a comma-separated list for arrays. Limits such as `minLength` are checked when the answer is sent.
+
+## The Answer
+
+| Function | Meaning |
+|----------|---------|
+| `mcp.AcceptElicitation(values)` | Send the form. Values may be typed text; they are converted with `Parse`. For a URL, `nil` means the user agreed to open it |
+| `mcp.DeclineElicitation()` | The user said no |
+| `mcp.CancelElicitation()` | The user left without answering. The zero `ElicitationAnswer` also cancels |
+
+The handler can be called concurrently and should return when `ctx` is done. Show the whole URL and open it only after the user agrees.
+
+## With an Agent
+
+Pass the `MCPTool` in `AgentConfig.Tools`. When the model calls a tool that asks, the run waits for the handler. The Agno [AgentOS MCP server](/agent-os/mcp/elicitation) uses elicitation to ask for confirmations and user input of paused runs.
+
+## Developer Resources
+
+- [MCP overview](/tools/mcp/overview)
+- [Elicitation on the AgentOS MCP server](/agent-os/mcp/elicitation)
+- Cookbook: `cookbook/mcp/elicitation`

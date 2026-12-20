@@ -1,0 +1,94 @@
+---
+title: Google Gemini
+sidebarTitle: Gemini
+description: Use Google Gemini models with Agno-Go agents.
+---
+
+`gemini.NewGemini` connects an agent to the [Gemini API](https://ai.google.dev/gemini-api/docs) through the official `google.golang.org/genai` SDK.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/google/gemini"
+)
+
+func main() {
+	model, err := gemini.NewGemini(
+		models.WithID("gemini-2.0-flash"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `GEMINI_API_KEY` or pass `models.WithAPIKey`. Go does not read `GOOGLE_API_KEY`. Get a key from [ai.google.dev](https://ai.google.dev/gemini-api/docs/api-key).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export GEMINI_API_KEY=***
+```
+
+```bash Windows
+setx GEMINI_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `gemini-2.0-flash` |
+| API key | `models.WithAPIKey` | `GEMINI_API_KEY` environment variable |
+| Max tokens for every call | `models.WithClientMaxTokens` | provider default |
+| Factory string | `factory.GetModel` | `google:<model-id>`, `gemini:<model-id>`, `googleai:<model-id>` |
+
+Pass `models.WithID` explicitly: without it the client uses `gemini-2.0-flash`, but `GetID()` returns an empty string.
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio, video and files, sent as inline parts. |
+
+## Vertex AI
+
+To run Gemini on Google Cloud with Application Default Credentials, use [Vertex AI](/models/providers/cloud/vertexai/overview).
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- Grounding with Google Search, URL context and file search.
+- Image generation and editing, and the Imagen tool.
+- Thinking configuration (`thinking_budget`, `include_thoughts`).
+- Context caching.
+- Uploading media through the Files API or from GCS and S3 URLs.
+
+## Next steps
+
+- [Vertex AI](/models/providers/cloud/vertexai/overview)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

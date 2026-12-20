@@ -1,0 +1,59 @@
+---
+title: Supported Databases
+sidebarTitle: Overview
+description: "Storage backends available in agno/storage and the interfaces each one implements."
+---
+
+Every backend below works as `AgentConfig.DB`. Call `CreateTables(ctx)` once before the first run.
+
+```go
+db, err := postgres.New("postgres://ai:ai@localhost:5432/ai?sslmode=disable", "agno")
+if err != nil {
+	log.Fatal(err)
+}
+if err := db.CreateTables(ctx); err != nil {
+	log.Fatal(err)
+}
+
+ag, err := agent.NewAgent(agent.AgentConfig{Context: ctx, Model: model, DB: db, SessionID: "s1"})
+```
+
+## Backends
+
+| Backend | Package | Constructor |
+|---------|---------|-------------|
+| [SQLite](/database/providers/sqlite/overview) | `agno/storage/sqlite` | `sqlite.NewSqliteStorage(cfg)` |
+| [PostgreSQL](/database/providers/postgres/overview) | `agno/storage/postgres` | `postgres.New(conn, prefix)` |
+| [MySQL](/database/providers/mysql/overview) | `agno/storage/mysql` | `mysql.New(dsn, prefix)` |
+| [SingleStore](/database/providers/singlestore/overview) | `agno/storage/singlestore` | `singlestore.New(dsn, prefix)` |
+| [In-Memory](/database/providers/in-memory/overview) | `agno/storage/in_memory` | `inmemory.New()` |
+| [JSON](/database/providers/json/overview) | `agno/storage/json` | `jsonstore.New(path)` |
+| [Redis](/database/providers/redis/overview) | `agno/storage/redis` | `redis.New(cfg)` |
+| [Valkey](/database/providers/valkey/overview) | `agno/storage/valkey` | `valkey.New(cfg)` |
+| [MongoDB](/database/providers/mongo/overview) | `agno/storage/mongo` | `mongo.New(ctx, cfg)` |
+| [DynamoDB](/database/providers/dynamodb/overview) | `agno/storage/dynamo` | `dynamo.New(ctx, cfg)` |
+| [Firestore](/database/providers/firestore/overview) | `agno/storage/firestore` | `firestore.New(ctx, cfg)` |
+| [Google Cloud Storage](/database/providers/gcs/overview) | `agno/storage/gcsjson` | `gcsjson.New(ctx, cfg)` |
+| [SurrealDB](/database/providers/surrealdb/overview) | `agno/storage/surrealdb` | `surrealdb.New(cfg)` |
+| [ClickHouse](/database/providers/clickhouse/overview) | `agno/storage/clickhouse` | `clickhouse.New(cfg)` |
+
+[Supabase](/database/providers/supabase/overview) and [Neon](/database/providers/neon/overview) use `postgres.New`. To plug in another store, see [Custom Backend](/database/custom-backend).
+
+## Capabilities
+
+| Backend | Agents (`DB`) | Teams (`Storage`) | Session search | Metrics | Knowledge rows | Approvals |
+|---------|:---:|:---:|:---:|:---:|:---:|:---:|
+| SQLite (`SqliteStorage`) | Yes | Yes | No | No | Yes | Yes |
+| PostgreSQL, MySQL, SingleStore | Yes | No | Yes | Yes | Yes | Yes |
+| In-Memory | Yes | No | Yes | Yes | No | Yes |
+| JSON | Yes | No | No | No | No | No |
+| Redis, Valkey, MongoDB, DynamoDB, Firestore, GCS, SurrealDB, ClickHouse | Yes | Yes | Yes | Yes | Yes | Yes |
+
+Workflow v2 persistence uses its own `v2.Storage` interface, which none of these backends implement. See [Session Storage](/database/session-storage#workflows).
+
+## Developer Resources
+
+- [Table and collection names](/database/providers/selecting-tables)
+- [Session Search](/database/session-search)
+- [Metrics](/database/metrics)
+- [Storage cookbooks](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage)

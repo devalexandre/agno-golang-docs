@@ -1,0 +1,124 @@
+---
+title: PII Detection Guardrail
+sidebarTitle: PII Detection
+description: Block, redact or mask emails, phone numbers, card numbers, national IDs and API keys in agent input and output.
+---
+
+`guardrails.NewPIIDetectionGuardrail` finds personally identifiable information in the input or output of a run and blocks it, replaces it with a label, or masks it.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/guardrails"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context: context.Background(),
+		Name:    "Privacy-Protected Agent",
+		Model:   model,
+		InputGuardrails: []agent.Guardrail{
+			guardrails.NewPIIDetectionGuardrail(),
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// Rejected: input validation failed: PIIDetectionGuardrail: Potential PII detected in input
+	if _, err := ag.Run("My SSN is 123-45-6789, can you update my account?"); err != nil {
+		log.Println(err)
+	}
+}
+```
+
+## Modes
+
+| Mode | Option | Result for `john@example.com` |
+|---|---|---|
+| Block (default) | `guardrails.WithPIIMode(guardrails.PIIModeBlock)` | The run fails with a `*CheckError`, trigger `pii_detected` |
+| Redact | `guardrails.WithPIIMode(guardrails.PIIModeRedact)` | `[REDACTED_EMAIL]` |
+| Mask | `guardrails.WithPIIMode(guardrails.PIIModeMask)` | `****************` |
+
+In redact and mask modes the run continues. The model, the history and the memories only see the rewritten text. Used in `OutputGuardrails`, the same modes apply to the answer.
+
+## Detected types
+
+| Type | Constant | Validation |
+|---|---|---|
+| Email | `guardrails.PIITypeEmail` | Pattern |
+| Phone (North American and Brazilian formats) | `guardrails.PIITypePhone` | Pattern |
+| US Social Security Number | `guardrails.PIITypeSSN` | Pattern |
+| Credit card | `guardrails.PIITypeCreditCard` | Luhn checksum |
+| CPF | `guardrails.PIITypeCPF` | Check digits |
+| CNPJ | `guardrails.PIITypeCNPJ` | Check digits |
+| IBAN | `guardrails.PIITypeIBAN` | Checksum |
+| API keys and tokens | `guardrails.PIITypeAPIKey` | Known key prefixes and `api_key=...` assignments |
+
+Checksum validation keeps random digit sequences from being reported as cards or IDs.
+
+## Selecting types
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/devalexandre/agno-golang/agno/guardrails"
+)
+
+func main() {
+	onlyContactData := guardrails.NewPIIDetectionGuardrail(
+		guardrails.WithPIITypes(guardrails.PIITypeEmail, guardrails.PIITypePhone),
+	)
+	everythingButEmail := guardrails.NewPIIDetectionGuardrail(
+		guardrails.WithoutPIITypes(guardrails.PIITypeEmail),
+	)
+	employeeIDs := guardrails.NewPIIDetectionGuardrail(
+		guardrails.WithPIICustomPattern("employee_id", `\bEMP-\d{6}\b`),
+	)
+
+	ctx := context.Background()
+	fmt.Println(onlyContactData.Check(ctx, "call me at (555) 123-4567"))
+	fmt.Println(everythingButEmail.Check(ctx, "write to john@example.com"))
+	fmt.Println(employeeIDs.Check(ctx, "employee EMP-123456 asked for a refund"))
+}
+```
+
+| Option | Effect |
+|---|---|
+| `WithPIITypes(types...)` | Detect only these types |
+| `WithoutPIITypes(types...)` | Remove types from detection |
+| `WithPIICustomPattern(name, regex)` | Add a pattern. It extends the built-in list. An invalid regex panics at construction |
+
+`guardrails.NewPIIDetectionGuardrailWithConfig(guardrails.PIIConfig{...})` takes the same settings as a struct.
+
+## Using it outside a run
+
+| Method | Returns |
+|---|---|
+| `Detect(text)` | The PII types found, sorted |
+| `Sanitize(text)` | The text with the mode applied, and the types found |
+| `Redact(text)` | The text with PII replaced, also in block mode. Used for stored runs |
+
+When the rejection reaches your code, `checkErr.AdditionalData["detected_pii"]` lists the types found.
+
+## Developer Resources
+
+- [Agent example](/guardrails/usage/agent/pii-detection)
+- [Team example](/guardrails/usage/team/pii-detection)
+- [Guardrails overview](/guardrails/overview)

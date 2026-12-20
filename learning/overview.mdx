@@ -1,0 +1,148 @@
+---
+title: Learning Loop
+sidebarTitle: Overview
+description: "Save reusable answers (procedures, snippets, decisions) to a knowledge store after each run and retrieve them for similar questions."
+keywords: [learning, learning loop, continuous learning, knowledge, rag]
+---
+
+**The learning loop turns good answers into reusable knowledge. After a run it may save a short canonical version of the answer; before a run it retrieves the most relevant saved items into the prompt.**
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/learning"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+	"github.com/devalexandre/agno-golang/agno/vectordb/qdrant"
+)
+
+func main() {
+	ctx := context.Background()
+	apiKey := os.Getenv("OPENAI_API_KEY")
+
+	emb := embedder.NewOpenAIEmbedder(
+		embedder.WithAPIKey(apiKey),
+		embedder.WithModel("text-embedding-3-small"),
+	)
+	vectorDB, err := qdrant.NewQdrant(qdrant.QdrantConfig{
+		Host:       "localhost",
+		Port:       6334,
+		Collection: "learnings",
+		Embedder:   emb,
+		SearchType: vectordb.SearchTypeVector,
+		Distance:   vectordb.DistanceCosine,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := vectorDB.Create(ctx); err != nil {
+		log.Printf("collection: %v", err) // already exists
+	}
+	kb := knowledge.NewBaseKnowledge("learnings", vectorDB)
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"), models.WithAPIKey(apiKey))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:  ctx,
+		Model:    model,
+		UserID:   "dev-team",
+		Learning: learning.NewManager(kb, learning.DefaultManagerConfig()),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	filters := map[string]interface{}{"domain": "golang"}
+	for _, q := range []string{
+		"How do I add a new HTTP route with net/http? Short steps and a snippet.",
+		"That worked, thanks!", // promotes the saved learning to verified
+		"Remind me: how do I add a route in net/http?",
+	} {
+		resp, err := ag.Run(q, agent.WithKnowledgeFilters(filters))
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(resp.TextContent)
+	}
+}
+```
+
+The first answer is saved as a `candidate`. "That worked, thanks!" promotes it to `verified`. The third question retrieves it and the model answers from it.
+
+## How It Works
+
+| Phase | What happens |
+|-------|--------------|
+| Before the model call | `RetrieveContextWithMeta` searches the store (top 6 by default) with the user ID and knowledge filters, and adds the selected items to the system message. |
+| After the run | `ObserveAndLearn` canonicalizes the exchange (title, bullets, first code block), checks it with the write gate, looks for a near duplicate (SimHash), then saves, merges or versions it. |
+| Feedback | A confirmation ("that worked", "fixed", "perfect") promotes the previous candidate to `verified`. A rejection ("didn't work", "wrong") deprecates it. |
+| Evidence | Items retrieved repeatedly without negative feedback gain hits and confidence and are promoted automatically. |
+
+The agent runs both phases when `AgentConfig.Learning` (or `LearningManager`) is set and the run has a user ID. Items are documents in the same `knowledge.Knowledge` store, tagged with `learning_*` metadata, and scoped to the user ID.
+
+## Write Gate
+
+The gate skips exchanges that should not become knowledge:
+
+| Skipped | Example |
+|---------|---------|
+| Sensitive data | API keys, tokens, cookies, authorization headers, CPF/CNPJ numbers |
+| Unstable facts | Words such as "price", "news", "latest", "today", "now" |
+| Too specific | Long numeric IDs, UUIDs |
+| Too long | Canonical text over `WriteGate.MaxCanonicalChars` (900) |
+| Not reusable | No code block, list, numbered steps or hint words ("how to", "always", "avoid", ...) |
+
+## Configuration
+
+`learning.NewManager(store, learning.DefaultManagerConfig())`. Zero fields take the defaults.
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `TopK` | 6 | Items retrieved per run |
+| `DedupeTopK` | 5 | Candidates checked for duplicates |
+| `DedupeMaxHamming` | 5 | SimHash distance under which two items are duplicates |
+| `AutoPromoteStreak` | 3 | Successful uses in a row that promote a candidate |
+| `AutoPromoteHits` | 5 | Retrievals that promote a candidate |
+| `AutoPromoteConfidenceStreak`, `AutoPromoteConfidenceHits` | 0.75, 0.68 | Minimum confidence for each promotion rule |
+| `WriteGate`, `Canonicalize`, `ContextBuilder` | see `Default*Config()` | Limits of the gate, the canonical text and the injected context |
+
+## Filters
+
+Pass `agent.WithKnowledgeFilters(map)` on the run. The same filters scope retrieval and are stored on saved items, so learnings for `{"domain": "golang"}` do not show up for `{"domain": "python"}`.
+
+## Enable with an Option
+
+```go
+ag, err := agent.NewAgentWithOptions(
+	agent.AgentConfig{Model: model, UserID: "dev-team"},
+	agent.WithLearningLoop(learning.NewManager(kb, learning.DefaultManagerConfig())),
+)
+```
+
+## Learning Loop vs Memory vs Knowledge
+
+| Feature | Stores | Written by |
+|---------|--------|-----------|
+| [Memory](/memory/overview) | Facts about a user | Memory model after each run |
+| Learning loop | Reusable procedures, snippets and decisions | Heuristics after each run, promoted by feedback |
+| [Knowledge](/knowledge/overview) | Your documents | Your code |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Set up a knowledge store | [Knowledge](/knowledge/overview) |
+| Runnable example | `cookbook/agents/learning_loop` |

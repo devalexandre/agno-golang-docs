@@ -1,0 +1,82 @@
+---
+title: Google Cloud (Storage and Compute)
+description: Manage Cloud Storage objects and list, start and stop Compute Engine instances.
+---
+
+Manage Cloud Storage objects and list, start and stop Compute Engine instances. The toolkit is `gcp.GCPTools`, in package `github.com/devalexandre/agno-golang/agno/tools/gcp`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export GCP_PROJECT_ID=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/gcp"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk := gcp.NewGCPTools(os.Getenv("GCP_PROJECT_ID"), "")
+	if err := tk.Connect(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+	defer tk.Close()
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List my Cloud Storage buckets", true, true)
+}
+```
+
+`NewGCPTools(projectID, credsPath)` uses Application Default Credentials when `credsPath` is empty. Call `Connect(ctx)` before running the agent and `Close()` when done.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `gcp.NewGCPTools(projectID string, credsPath string)` | `*GCPTools` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListBuckets` | Lists all GCS buckets in the project. |
+| `UploadFile` | Uploads a file to a GCS bucket. |
+| `DownloadFile` | Downloads a file from a GCS bucket. |
+| `DeleteFile` | Deletes a file from a GCS bucket. |
+| `ListInstances` | Lists Compute Engine instances. |
+| `StartInstance` | Starts a Compute Engine instance. |
+| `StopInstance` | Stops a Compute Engine instance. |
+
+The model sees each function as `gcp_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/gcp)

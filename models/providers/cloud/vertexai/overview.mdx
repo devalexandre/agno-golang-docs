@@ -1,0 +1,90 @@
+---
+title: Vertex AI
+sidebarTitle: Vertex AI
+description: Use Gemini models on Google Cloud Vertex AI with Agno-Go agents.
+---
+
+`vertexai.NewVertexAI` runs Gemini models on [Vertex AI](https://cloud.google.com/vertex-ai). It reuses the Gemini client with the Vertex backend and authenticates with Application Default Credentials (ADC), not an API key.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models/vertexai"
+)
+
+func main() {
+	model, err := vertexai.NewVertexAI(vertexai.Config{
+		Project:  "my-gcp-project",
+		Location: "us-central1",
+		Model:    "gemini-2.0-flash",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Log in with `gcloud auth application-default login`, or set `GOOGLE_APPLICATION_CREDENTIALS` to a service account key file. The project and location come from the config or these variables:
+
+<CodeGroup>
+
+```bash Mac/Linux
+export GOOGLE_CLOUD_PROJECT=***
+export GOOGLE_CLOUD_LOCATION=***
+```
+
+```bash Windows
+setx GOOGLE_CLOUD_PROJECT ***
+setx GOOGLE_CLOUD_LOCATION ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Project | `vertexai.Config.Project` | `GOOGLE_CLOUD_PROJECT` environment variable (required) |
+| Location | `vertexai.Config.Location` | `GOOGLE_CLOUD_LOCATION`, then `us-central1` |
+| Model ID | `vertexai.Config.Model` | `gemini-2.0-flash` |
+| Factory string | `factory.GetModel` | `vertexai:<model-id>`, `vertex:<model-id>`; project and location from `ClientParams["project"]` and `ClientParams["location"]` |
+
+Extra `models.OptionClient` values (for example `models.WithClientMaxTokens`) can follow the config: `vertexai.NewVertexAI(cfg, opts...)`.
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio, video and files, sent as inline parts. |
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- Claude models on Vertex AI.
+- The Gemini features listed as missing on the [Gemini page](/models/providers/native/google/overview).
+
+## Next steps
+
+- [Google Gemini](/models/providers/native/google/overview)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

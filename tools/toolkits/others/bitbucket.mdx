@@ -1,0 +1,92 @@
+---
+title: Bitbucket
+description: Read repositories, commits, pull requests and issues of a Bitbucket Cloud workspace.
+---
+
+Read repositories, commits, pull requests and issues of a Bitbucket Cloud workspace. The toolkit is `bitbucket.BitbucketTools`, in package `github.com/devalexandre/agno-golang/agno/tools/bitbucket`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export BITBUCKET_PASSWORD=***
+export BITBUCKET_TOKEN=***
+export BITBUCKET_USERNAME=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/bitbucket"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{bitbucket.New(bitbucket.WithWorkspace("my-workspace"), bitbucket.WithRepoSlug("my-repo"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the open pull requests", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `bitbucket.New(opts ...Option)` | `*BitbucketTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithServerURL(s string)` | Sets the API host (default api.bitbucket.org); "https://" is prepended when no scheme is given. |
+| `WithAPIVersion(v string)` | Sets the API version (default 2.0). |
+| `WithBaseURL(u string)` | Sets the full API base URL (overrides server URL and version). |
+| `WithUsername(u string)` | Sets the username (default: BITBUCKET_USERNAME). |
+| `WithPassword(p string)` | Sets the app password (default: BITBUCKET_PASSWORD). |
+| `WithToken(t string)` | Sets the API token, preferred over the password (default: BITBUCKET_TOKEN). |
+| `WithWorkspace(w string)` | Sets the workspace (required). |
+| `WithRepoSlug(r string)` | Sets the repository slug (required). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListRepositories` | Get repositories in the workspace. Returns JSON. |
+| `GetRepositoryDetails` | Retrieve information about the configured repository. Returns JSON. |
+| `CreateRepository` | Create a new repository in the workspace. Returns JSON. |
+| `ListRepositoryCommits` | Retrieve commits of the repository. Returns JSON. |
+| `ListAllPullRequests` | Retrieve pull requests of the repository. Returns JSON. |
+| `GetPullRequestDetails` | Retrieve a pull request of the repository. Returns JSON. |
+| `GetPullRequestChanges` | Retrieve the diff of a pull request. |
+| `ListIssues` | Retrieve issues of the repository. Returns JSON. |
+
+The model sees each function as `bitbucket_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/bitbucket)

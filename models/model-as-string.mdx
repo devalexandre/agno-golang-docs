@@ -1,0 +1,119 @@
+---
+title: Model as String
+sidebarTitle: Model as String
+description: Build a model from a "provider:model-id" string with factory.GetModel.
+keywords: [model string, model factory, provider string, GetModel]
+---
+
+`factory.GetModel` resolves a `provider:model-id` string to a model, so you can choose the model from configuration instead of importing a provider package:
+
+```go main.go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models/factory"
+)
+
+func main() {
+	spec := os.Getenv("AGENT_MODEL") // for example "claude:claude-sonnet-4-5"
+	if spec == "" {
+		spec = "openai:gpt-4o"
+	}
+
+	model, err := factory.GetModel(spec)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Model: model, Markdown: true})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+The provider name is case-insensitive. Only the first colon splits the string, so model IDs that contain colons work: `ollama:llama3.1:8b`, `aws:anthropic.claude-3-5-sonnet-20241022-v2:0`.
+
+## Pass options
+
+Extra `models.OptionClient` values go to the provider constructor. They win over the model ID from the string only when they set the same field.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/factory"
+)
+
+func main() {
+	model, err := factory.GetModel("ollama:llama3.1:8b",
+		models.WithBaseURL("http://gpu-box:11434"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Println(model.GetID())
+}
+```
+
+Providers whose constructors take a config struct read these options:
+
+| Provider string | Option | Maps to |
+| --------------- | ------ | ------- |
+| `aws:` | `models.WithClientParams(map[string]interface{}{"region": "us-east-1"})` | `bedrock.Config.Region` |
+| `aws:` | `models.WithClientMaxTokens(n)` | `bedrock.Config.MaxTokens` |
+| `azure:` | `models.WithBaseURL(endpoint)`, `models.WithAPIKey(key)` | endpoint and key (model ID = deployment) |
+| `azure:` | `models.WithClientParams(map[string]interface{}{"api_version": "..."})` | `azure.Config.APIVersion` |
+| `vertexai:` | `models.WithClientParams(map[string]interface{}{"project": "...", "location": "..."})` | `vertexai.Config` |
+
+## Providers and aliases
+
+| Provider | Accepted names |
+| -------- | -------------- |
+| OpenAI Chat | `openai`, `openai-chat`, `gpt`, `oai` |
+| OpenAI Responses | `openai-responses`, `openai_responses` |
+| Open Responses endpoints | `open-responses`, `openresponses` |
+| Anthropic | `anthropic`, `claude` |
+| Google Gemini | `google`, `gemini`, `googleai` |
+| Vertex AI | `vertexai`, `vertex`, `vertex-ai`, `vertex_ai` |
+| AWS Bedrock | `aws`, `bedrock`, `aws-bedrock` |
+| Azure OpenAI | `azure`, `azure-openai`, `azure_openai` |
+| Azure OpenAI Responses | `azure-openai-responses`, `azure_openai_responses` |
+| IBM watsonx | `ibm`, `watsonx` |
+| Cloudflare | `cloudflare`, `workers-ai` |
+| Ollama | `ollama` |
+| llama.cpp | `llama-cpp`, `llama_cpp`, `llamacpp` |
+| LM Studio | `lmstudio`, `lm-studio` |
+| vLLM, llamafile, Llmman | `vllm`, `llamafile`, `llmman` |
+| xAI | `xai`, `grok` |
+| Meta | `meta`, `llama` |
+| Mistral | `mistral`, `mistralai` |
+| DashScope | `dashscope`, `qwen` |
+| Moonshot | `moonshot`, `kimi` |
+| Xiaomi MiMo | `xiaomi`, `mimo` |
+| Inception | `inception`, `inceptionlabs` |
+| Hugging Face | `huggingface`, `hf` |
+| Cerebras | `cerebras`, `cerebras-openai`, `cerebras_openai` |
+| SambaNova | `sambanova`, `samba` |
+| Ramp Router | `ramp`, `ramp-router`, `ramprouter` |
+| Tuning Engines | `tuning-engines`, `tuning_engines`, `tuningengines` |
+| Vercel v0 | `vercel`, `v0` |
+| AI/ML API | `aimlapi`, `aiml` |
+| Y-API | `yapi`, `y-api` |
+| Other providers | `cohere`, `cometapi`, `deepinfra`, `deepseek`, `fireworks`, `flexai`, `groq`, `heabsy`, `internlm`, `langdb`, `litellm`, `maritaca`, `minimax`, `n1n`, `nebius`, `neosantara`, `nexus`, `nvidia`, `openrouter`, `perplexity`, `portkey`, `requesty`, `siliconflow`, `synthorai`, `together`, `tokenlab`, `trustedrouter` |
+
+`factory.ListProviders()` and `factory.ListAliases()` return the names at runtime. `factory.ParseModelString(spec)` splits a string without building the model. An unknown provider returns an error that lists the valid names.
+
+## Next steps
+
+- [Model providers](/models/providers/model-index)
+- [Fallback models](/models/fallback)

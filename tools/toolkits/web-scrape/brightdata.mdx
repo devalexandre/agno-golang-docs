@@ -1,0 +1,89 @@
+---
+title: Bright Data
+description: Scrape pages as markdown, take screenshots and query search engines through Bright Data.
+---
+
+Scrape pages as markdown, take screenshots and query search engines through Bright Data. The toolkit is `brightdata.BrightDataTools`, in package `github.com/devalexandre/agno-golang/agno/tools/brightdata`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export BRIGHT_DATA_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/brightdata"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{brightdata.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Scrape https://example.com as markdown", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `brightdata.New(opts ...Option)` | `*BrightDataTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: BRIGHT_DATA_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the operation timeout (default 600s). It bounds each request and the total web_data_feed polling budget. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableScrapeMarkdown(v bool)` | Toggles ScrapeAsMarkdown (default true). |
+| `WithEnableScreenshot(v bool)` | Toggles GetScreenshot (default true). |
+| `WithEnableSearchEngine(v bool)` | Toggles SearchEngine (default true). |
+| `WithEnableWebDataFeed(v bool)` | Toggles WebDataFeed (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithSerpZone(z string)` | Sets the SERP zone (default BRIGHT_DATA_SERP_ZONE or "serp_api"). |
+| `WithWebUnlockerZone(z string)` | Sets the Web Unlocker zone (default BRIGHT_DATA_WEB_UNLOCKER_ZONE or "web_unlocker1"). |
+| `WithScreenshotDir(dir string)` | Sets where screenshots are saved (default: os.TempDir()). Go agents have no image-artifact channel, so screenshots are written to disk. |
+| `WithPollInterval(d time.Duration)` | Sets the web_data_feed snapshot polling interval (default 1s). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ScrapeAsMarkdown` | Scrape a webpage and return content in Markdown format. |
+| `GetScreenshot` | Capture a screenshot of a webpage. |
+| `SearchEngine` | Search using Google, Bing, or Yandex and return results in Markdown. |
+| `WebDataFeed` | Retrieve structured web data from various sources like LinkedIn, Amazon, Instagram, etc. |
+
+The model sees each function as `brightdata_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/brightdata)

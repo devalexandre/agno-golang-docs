@@ -1,0 +1,55 @@
+---
+title: Video Input
+description: Caption a local MP4 with agent.WithVideos and a Gemini model.
+keywords: [video input, video caption, WithVideos, gemini]
+---
+
+<Steps>
+  <Step title="Create the file">
+```go video_input.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/google/gemini"
+)
+
+func main() {
+	model, err := gemini.NewGemini(models.WithID("gemini-2.0-flash"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	watcher, err := agent.NewAgent(agent.AgentConfig{Context: context.Background(), Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	data, err := os.ReadFile("sample.mp4")
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp, err := watcher.Run("Write a caption for this video.",
+		agent.WithVideos(agent.Video{Data: data, MimeType: "video/mp4"}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+  </Step>
+  <Step title="Run">
+```bash
+export GEMINI_API_KEY=...
+go run video_input.go
+```
+  </Step>
+</Steps>
+
+The Gemini client, also used by Vertex AI, is the only client that sends video. Bytes are sent as inline data, which is limited by the request size. A `URL` is sent as a Gemini file URI, so use a URI Gemini can read, such as one returned by the Gemini Files API.

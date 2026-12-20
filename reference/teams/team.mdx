@@ -1,0 +1,96 @@
+---
+title: Team
+sidebarTitle: Team
+description: "team.TeamConfig fields, modes and methods of *team.Team."
+mode: wide
+---
+
+```go
+import "github.com/devalexandre/agno-golang/agno/team"
+
+t := team.NewTeam(team.TeamConfig{
+	Context:      ctx,
+	Name:         "content-team",
+	Model:        model,
+	Members:      []*agent.Agent{researcher, writer},
+	Mode:         team.CoordinateMode,
+	Instructions: []string{"Research first, then write."},
+})
+
+resp, err := t.RunWithOptions("Write two sentences about Go channels.",
+	team.WithRunID("run-1"),
+)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(resp.TextContent)
+```
+
+`team.NewTeam(config TeamConfig) *Team` builds the team. `Model` is the leader model.
+
+## TeamConfig
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `Context` | `context.Context` | Base context. |
+| `Name` | `string` | Team name. AgentOS uses it as the team ID in routes. |
+| `Role` | `string` | Role, used when the team is nested. |
+| `Description` | `string` | Description added to the leader prompt. |
+| `Instructions` | `[]string` | Instructions for the leader. |
+| `Model` | `models.AgnoModelInterface` | Leader model. |
+| `Members` | `[]*agent.Agent` | Member agents. |
+| `Mode` | `team.TeamMode` | How the leader uses the members. See [Modes](#modes). |
+| `Tools` | `[]toolkit.Tool` | Tools of the leader. |
+| `Memory` | `memory.MemoryManager` | Memory manager. |
+| `SessionID` | `string` | Default session ID. |
+| `UserID` | `string` | Default user ID. |
+| `AddHistoryToMessages` | `bool` | Add previous runs to the messages. |
+| `NumHistoryRuns` | `int` | How many previous runs to add. |
+| `EnableUserMemories` | `bool` | Create user memories after runs. |
+| `EnableAgenticMemory` | `bool` | Give the leader tools to manage memories. |
+| `EnableSessionSummaries` | `bool` | Create session summaries. |
+| `ReadChatHistory` | `bool` | Allow reading the chat history. |
+| `Storage` | `storage.Storage` | Storage for sessions. |
+| `ShowMembersResponses` | `bool` | Print the answer of each member in `PrintResponse`. |
+| `ShowToolCalls` | `bool` | Print tool calls. |
+| `Markdown` | `bool` | Render Markdown. |
+| `Debug` | `bool` | Debug logging. |
+| `Stream` | `bool` | Stream the answer. |
+| `Async` | `bool` | Run members concurrently when possible. |
+| `InputGuardrails` | `[]guardrails.Guardrail` | Validate, and optionally rewrite, the input before the leader and the members see it. |
+| `OutputGuardrails` | `[]guardrails.Guardrail` | Validate, and optionally rewrite, the final answer. Member answers are checked by the guardrails of each agent. |
+| `Followups` | `*agent.FollowupConfig` | Generate follow-up prompts into `RunResponse.Followups`. |
+
+## Modes
+
+| Constant | Value | Behavior |
+|:--|:--|:--|
+| `team.RouteMode` | `route` | The leader picks one member to answer. |
+| `team.CoordinateMode` | `coordinate` | The leader delegates tasks and combines the answers. |
+| `team.CollaborateMode` | `collaborate` | All members work on the same task, the leader combines the answers. |
+
+## Methods
+
+| Method | Description |
+|:--|:--|
+| `Run(prompt string) (models.RunResponse, error)` | Run the team. |
+| `RunWithOptions(prompt string, opts ...team.RunOption) (models.RunResponse, error)` | Run with options. |
+| `RunStream(prompt string, fn func([]byte) error) error` | Stream the answer to `fn`. |
+| `RunStreamWithOptions(prompt, fn, opts...) error` | Stream with options. |
+| `PrintResponse(prompt string, stream, markdown bool)` | Run and print in terminal panels. |
+| `CancelRun(runID string) bool` | Cancel a running team run and its member runs. |
+| `ContinueRun(ctx, run, requirements...) (models.RunResponse, error)` | Continue a run paused by a member. |
+| `GetName()`, `GetRole()` | Accessors. |
+
+## Run options
+
+| Option | Description |
+|:--|:--|
+| `team.WithRunID(id)` | Run ID, so the run can be cancelled with `CancelRun`. |
+| `team.WithContext(ctx)` | Context of the run. |
+
+## See also
+
+- [RunResponse](/reference/agents/run-response)
+- [Building teams](/teams/building-teams)
+- [Running teams](/teams/running-teams)

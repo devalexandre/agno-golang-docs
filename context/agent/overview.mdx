@@ -1,0 +1,174 @@
+---
+title: Agent Context
+sidebarTitle: Overview
+description: "How an agent builds its system message, and the AgentConfig fields that control it."
+keywords: [context, system message, instructions, prompt]
+---
+
+The agent builds the system message from its config on every run. Set `Debug: true` to print it.
+
+```go context_agent.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:        context.Background(),
+		Model:          model,
+		Name:           "Ledger",
+		Goal:           "Help small businesses understand their cash flow.",
+		Description:    "You are a bookkeeping assistant.",
+		Instructions:   "Ask for missing figures. Never guess amounts.",
+		ExpectedOutput: "A short answer followed by a table of the numbers used.",
+		ContextData: map[string]interface{}{
+			"currency":          "EUR",
+			"fiscal_year_start": "January",
+		},
+		AdditionalContext:    "The user is on the free plan.",
+		AddNameToContext:     true,
+		AddDatetimeToContext: true,
+		TimezoneIdentifier:   "Europe/Lisbon",
+		Markdown:             true,
+		Debug:                true, // prints the system message
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Was March better than February?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+
+	// Replace the built system message entirely
+	raw, err := agent.NewAgent(agent.AgentConfig{
+		Context:           context.Background(),
+		Model:             model,
+		SystemMessage:     "You are a terse assistant. Answer in one sentence.",
+		SystemMessageRole: "system",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp, err = raw.Run("What is double-entry bookkeeping?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## System Message Fields
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `Name` + `AddNameToContext` | `string`, `bool` | `false` | Adds `You are <Name>.` |
+| `AddDatetimeToContext` | `bool` | `false` | Adds the current date and time |
+| `TimezoneIdentifier` | `string` | UTC | IANA zone used for the date, such as `Europe/Lisbon` |
+| `AddLocationToContext` | `bool` | `false` | Adds `Your timezone: <TimezoneIdentifier>`. Needs `TimezoneIdentifier`. |
+| `Goal` | `string` | | Wrapped in `<goal>` tags |
+| `Description` | `string` | | Wrapped in `<description>` tags |
+| `Instructions` | `string` | | Wrapped in `<instructions>` tags |
+| `ExpectedOutput` | `string` | | Wrapped in `<expected_output>` tags |
+| `Markdown` | `bool` | `false` | Adds `Use markdown to format your answers.` |
+| `ContextData` | `map[string]interface{}` | | Printed inside `<context>` tags |
+| `AdditionalContext` | `string` | | Wrapped in `<additional_context>` tags near the end |
+| `OutputSchema` | `interface{}` | | Adds the JSON schema and formatting rules |
+| `SystemMessage` | `string` | | Replaces the built system message |
+| `SystemMessageRole` | `string` | `system` | Role of `SystemMessage` |
+| `BuildContext` | `bool` | `true` without `SystemMessage` | Build the system message from the fields above |
+
+## How the System Message Is Built
+
+Sections are added in this order, each only when configured:
+
+1. `You are <Name>.`
+2. Current date and time, then the timezone
+3. `<goal>`, `<description>`, `<instructions>`, `<expected_output>`
+4. `<user_memories>`: up to 10 memories of the user, when `EnableUserMemories`, `Memory`, and a user ID are set. See [memory](/memory/overview).
+5. Learning context, when a learning manager is set
+6. `<knowledge>`: results of searching `Knowledge` with the user message
+7. `<additional_information>`: the Markdown instruction
+8. `<context>`: `ContextData`
+9. Output schema instructions
+10. `<additional_context>`
+11. Skills and culture sections, when configured
+
+For the example above, with `Debug` off, the system message is:
+
+```
+You are Ledger.
+
+Current date and time: Monday, March 2, 2026 at 9:15 AM WET
+
+<goal>
+Help small businesses understand their cash flow.
+</goal>
+<description>
+You are a bookkeeping assistant.
+</description>
+<instructions>
+Ask for missing figures. Never guess amounts.
+</instructions>
+<expected_output>
+A short answer followed by a table of the numbers used.
+</expected_output>
+<additional_information>
+Use markdown to format your answers.
+</additional_information>
+<context>
+...
+</context>
+
+<additional_context>
+The user is on the free plan.
+</additional_context>
+```
+
+## Set the System Message Directly
+
+`SystemMessage` replaces everything above. History and the user message are still added.
+
+```go
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Model:         model,
+	SystemMessage: "You are a terse assistant. Answer in one sentence.",
+})
+```
+
+<Note>
+`SystemMessage` is used only while `BuildContext` is `false`, which is the default when `SystemMessage` is set. Setting `BuildContext: true` builds the message from the fields and ignores `SystemMessage`.
+</Note>
+
+## Extra Context per Run
+
+These run options add system messages in front of the built one:
+
+| Option | Message |
+|--------|---------|
+| `WithDependencies(m)` + `WithAddDependenciesToContext(true)` | `Dependencies: <JSON>`. See [dependencies](/dependencies/overview). |
+| `WithSessionState(m)` + `WithAddSessionStateToContext(true)` | `Session State: <JSON>`. See [state](/state/overview). |
+
+## Chat History
+
+With `DB` and `AddHistoryToMessages`, earlier runs of the session are replayed between the system message and the user message. `NumHistoryRuns` limits how many. See [chat history](/history/overview) and [tool calls in history](/context/agent/filter-tool-calls-from-history).
+
+## Developer Resources
+
+- [Custom system message example](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/custom_system_message)
+- [Context building example](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/context_building)

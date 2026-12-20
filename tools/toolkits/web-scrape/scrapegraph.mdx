@@ -1,0 +1,94 @@
+---
+title: ScrapeGraph
+description: AI extraction, markdown conversion, search and crawling with ScrapeGraphAI.
+---
+
+AI extraction, markdown conversion, search and crawling with ScrapeGraphAI. The toolkit is `scrapegraph.ScrapeGraphTools`, in package `github.com/devalexandre/agno-golang/agno/tools/scrapegraph`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SGAI_API_KEY=***
+export SGAI_API_URL=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/scrapegraph"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{scrapegraph.New(scrapegraph.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Extract the product names and prices from https://example.com/shop", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `scrapegraph.New(opts ...Option)` | `*ScrapeGraphTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: SGAI_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL (default: SGAI_API_URL or DefaultBaseURL). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableSmartscraper(v bool)` | Toggles Smartscraper (default true). |
+| `WithEnableMarkdownify(v bool)` | Toggles Markdownify (default false). |
+| `WithEnableSearchscraper(v bool)` | Toggles Searchscraper (default false). |
+| `WithEnableCrawl(v bool)` | Toggles Crawl (default false). |
+| `WithEnableScrape(v bool)` | Toggles Scrape (default false). |
+| `WithAll()` | Enables every tool. |
+| `WithRenderHeavyJS(v bool)` | Requests JavaScript rendering on every call. |
+| `WithHeaders(h map[string]string)` | Sets custom HTTP headers sent with every outbound fetch. |
+| `WithCrawlPollInterval(d time.Duration)` | Sets the delay between crawl status polls (default 3s). |
+| `WithCrawlMaxWait(d time.Duration)` | Sets the maximum time to wait for a crawl (default 180s). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Smartscraper` | Extract structured data from a webpage using an AI prompt. |
+| `Markdownify` | Convert a webpage to markdown. Off by default. |
+| `Searchscraper` | Search the web and extract information from the top results. Off by default. |
+| `Crawl` | Crawl a website and extract structured data across multiple pages. Off by default. |
+| `Scrape` | Get raw HTML content from a webpage. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `scrapegraph_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/scrapegraph)

@@ -1,0 +1,94 @@
+---
+title: Agents with Knowledge
+sidebarTitle: Overview
+description: Attach a knowledge base to an agent with AgentConfig.Knowledge, add search tools, and filter retrieval per run.
+keywords: [knowledge, agent, rag, agentic rag, knowledge filters]
+---
+
+Set `AgentConfig.Knowledge` and the agent retrieves from the knowledge base on every run.
+
+```go agent_with_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "policies",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	kb := knowledge.NewBaseKnowledge("policies", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "p1", Content: "Items can be returned within 30 days of purchase.", Metadata: map[string]interface{}{"region": "us"}},
+		{ID: "p2", Content: "Items can be returned within 14 days of delivery.", Metadata: map[string]interface{}{"region": "eu"}},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	support, err := agent.NewAgent(agent.AgentConfig{
+		Context:               ctx,
+		Model:                 model,
+		Knowledge:             kb,
+		KnowledgeMaxDocuments: 3,
+		Instructions:          "Answer from the knowledge you are given. Say so when it does not cover the question.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := support.Run("What is the return window?",
+		agent.WithKnowledgeFilters(map[string]interface{}{"region": "eu"}))
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+Before calling the model, the agent searches the knowledge base with the user input and appends a `<knowledge>` block with the matches to the system message. Each match is truncated to its first 200 characters, so keep chunks short or use a [search tool](/knowledge/concepts/search-and-retrieval/agentic-rag) when the model needs full passages.
+
+## Agent Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `AgentConfig.Knowledge` | `nil` | Any `knowledge.Knowledge` |
+| `AgentConfig.KnowledgeMaxDocuments` | `5` | Matches injected per run |
+| `AgentConfig.EnableUpdateKnowledgeTool` | `false` | Adds the `AddKnowledge` and `SearchKnowledge` tools |
+| `agent.WithKnowledgeFilters(map)` | `nil` | Equality filters for this run. Used when the knowledge base implements `SearchWithFilters` (every type built on `BaseKnowledge` does) |
+
+## Retrieval Modes
+
+| Mode | Configuration | Guide |
+|------|---------------|-------|
+| Traditional RAG | `Knowledge` set | [Traditional RAG with PgVector](/knowledge/agents/traditional-rag-pgvector) |
+| Agentic RAG | `Knowledge` plus `EnableUpdateKnowledgeTool`, or `knowledgetools` in `Tools` | [Agentic RAG with PgVector](/knowledge/agents/agentic-rag-pgvector) |
+| Reranked retrieval | `BaseKnowledge.Reranker` set | [Agentic RAG with reranking](/knowledge/agents/agentic-rag-with-reranking) |
+
+## Developer Resources
+
+- [Knowledge bases](/knowledge/knowledge-bases)
+- [Update knowledge cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/update_knowledge)
+- [Knowledge filters cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/knowledge_filters_example)

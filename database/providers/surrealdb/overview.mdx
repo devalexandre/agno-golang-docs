@@ -1,0 +1,110 @@
+---
+title: SurrealDB
+sidebarTitle: Overview
+description: "Store agent sessions, runs and approvals in SurrealDB with surrealdb.New."
+---
+
+`surrealdb.New` talks to the SurrealDB HTTP `/sql` endpoint (SurrealDB 2.x and later). No SDK is needed.
+
+## Setup
+
+```bash
+docker run -d -p 8000:8000 surrealdb/surrealdb:v2.3.7 start --user root --pass root
+```
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/surrealdb"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := surrealdb.New(surrealdb.Config{
+		URL:      "http://localhost:8000",
+		User:     "root",
+		Password: "root",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Config
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `URL` | `SURREALDB_URL`, then `http://localhost:8000` | Server base URL |
+| `Namespace` | `SURREALDB_NS`, then `"agno"` | Namespace |
+| `Database` | `SURREALDB_DB`, then `"agno"` | Database |
+| `User`, `Password` | `SURREALDB_USER`, `SURREALDB_PASS` | Basic auth |
+| `Token` | `""` | Bearer token used instead of basic auth |
+| `Prefix` | `"agno"` | Table name prefix |
+| `HTTPClient` | default client | HTTP client override |
+
+## Storage Layout
+
+Each collection maps to the table `{prefix}_{collection}`.
+
+The store implements `storage.DB`, `storage.Storage`, `storage.SessionSearcher`, `storage.MetricsStore`, `storage.KnowledgeStorage` and `approval.Store`. See [Session Search](/database/session-search) and [Metrics](/database/metrics).
+
+## Teams
+
+Create a second store in team mode and pass it as `TeamConfig.Storage`:
+
+```go
+teamDB, err := surrealdb.New(surrealdb.Config{
+		URL:      "http://localhost:8000",
+		User:     "root",
+		Password: "root",
+	}, kvstore.WithMode(storage.TeamMode))
+```
+
+Import `github.com/devalexandre/agno-golang/agno/storage` and `github.com/devalexandre/agno-golang/agno/storage/kvstore`. See [Session Storage](/database/session-storage#teams).
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/surrealdb)

@@ -1,0 +1,66 @@
+---
+title: Nexus
+sidebarTitle: Nexus
+description: Use a Nexus router with Agno-Go agents.
+---
+
+`nexus.NewNexusChat` connects an agent to a [Nexus](https://nexusrouter.com/) router, which exposes an OpenAI-compatible API. Model IDs take the form `provider/model`.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/nexus"
+)
+
+func main() {
+	model, err := nexus.NewNexusChat(
+		models.WithID("openai/gpt-4"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Nexus reads no environment variable. The router holds the provider keys; pass `models.WithAPIKey` only if your router requires one.
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `openai/gpt-4` |
+| API key | `models.WithAPIKey` | none |
+| Base URL | `models.WithBaseURL` | `http://localhost:8000/llm/v1/` |
+| Factory string | `factory.GetModel` | `nexus:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

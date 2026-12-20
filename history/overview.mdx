@@ -1,0 +1,90 @@
+---
+title: Chat History
+sidebarTitle: Overview
+description: "Replay the previous runs of a session in each request so the agent can answer follow-up questions."
+keywords: [chat history, conversation history, session history, multi-turn conversations]
+---
+
+**With history on, each run of a session sees the previous turns. "Another one, please" works because the model sees what "one" was.**
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              context.Background(),
+		Model:                model,
+		AddHistoryToMessages: true,
+		NumHistoryRuns:       3,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, q := range []string{
+		"Tell me a short fact about octopuses.",
+		"Another one, please.",
+		"What were the two facts you told me?",
+	} {
+		resp, err := ag.Run(q, agent.WithSessionID("facts"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(resp.TextContent)
+	}
+
+	// Turn history off for one run.
+	resp, err := ag.Run("What did we talk about?",
+		agent.WithSessionID("facts"),
+		agent.WithAddHistoryToContext(false),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Ways to Use History
+
+| Approach | Setting | When |
+|----------|---------|------|
+| Replay recent runs in every request | `AddHistoryToMessages`, `NumHistoryRuns` | Chat products, follow-up questions |
+| Let the model look history up | `EnableReadChatHistoryTool` | Long sessions where only some questions need the past |
+| Summarize old runs | `Compaction` | Sessions that outgrow the context window |
+| Read history from code | `storage.DB.GetRunsForSession` | Display, audit, export |
+
+History lives in memory for the life of the process. With a `DB` it is stored and reloaded after a restart.
+
+## Learn More
+
+<CardGroup cols={3}>
+  <Card title="Agent History" icon="robot" href="/history/agent/overview">
+    Settings, limits and per-run control.
+  </Card>
+  <Card title="Persistent History" icon="database" href="/history/agent/persistent-session-history">
+    Keep history across restarts with a database.
+  </Card>
+  <Card title="Chat History Tool" icon="magnifying-glass" href="/history/agent/chat-history">
+    Let the model read and search the session.
+  </Card>
+</CardGroup>

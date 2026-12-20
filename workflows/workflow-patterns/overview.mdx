@@ -1,0 +1,37 @@
+---
+title: Workflow Patterns
+sidebarTitle: Development Guide
+description: "Sequential, parallel, conditional, loop, and router patterns in workflow/v2, and how to combine them."
+---
+
+Every pattern is a value you put in the workflow's step list. Containers take other steps as children, so patterns nest.
+
+| Pattern | Type | Use when |
+|---------|------|----------|
+| [Sequential](/workflows/workflow-patterns/sequential) | `[]*v2.Step` or `[]interface{}` | Each step needs the previous result |
+| [Function workflow](/workflows/workflow-patterns/fully-go-workflow) | a single `v2.ExecutorFunc` | You want plain Go control flow |
+| [Custom function steps](/workflows/workflow-patterns/custom-function-step-workflow) | `v2.WithExecutor(fn)` | A step needs Go logic or calls agents itself |
+| [Parallel](/workflows/workflow-patterns/parallel-workflow) | `*v2.Parallel` | Steps are independent |
+| [Conditional](/workflows/workflow-patterns/conditional-workflow) | `*v2.Condition` | Steps run only when a check passes |
+| [Iterative](/workflows/workflow-patterns/iterative-workflow) | `*v2.Loop` | Steps repeat until a result is good enough |
+| [Branching](/workflows/workflow-patterns/branching-workflow) | `*v2.Router` | One of several paths runs, chosen at run time |
+| [Grouped steps](/workflows/workflow-patterns/grouped-steps-workflow) | `[]interface{}` slices | Reuse a sequence in several places |
+| [Combined](/workflows/workflow-patterns/advanced-workflow-patterns) | nesting | A pipeline needs several of the above |
+| [Flow builder](/workflows/workflow-patterns/flow-builder) | `flow.New(...)` | You prefer a chained API |
+
+## Building Blocks
+
+| Component | Constructor | Children |
+|-----------|-------------|----------|
+| Step | `v2.NewStep` | One agent, team, or function |
+| Parallel | `v2.NewParallel` | `WithParallelSteps(...)` |
+| Condition | `v2.NewCondition` | `WithThen(...)`, `WithElse(...)` |
+| Loop | `v2.NewLoop` | `WithLoopSteps(...)` |
+| Router | `v2.NewRouter` | `WithRoute(name, ...)`, `WithDefaultRoute(...)` |
+
+Children may be `*v2.Step`, `v2.ExecutorFunc`, a function literal with the `ExecutorFunc` signature, or another container.
+
+## Developer Resources
+
+- [Building workflows](/workflows/building-workflows)
+- [Running workflows](/workflows/running-workflows)

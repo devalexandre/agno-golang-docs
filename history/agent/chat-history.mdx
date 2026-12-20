@@ -1,0 +1,113 @@
+---
+title: Chat History Tool
+sidebarTitle: Chat History Tool
+description: "Give the model ReadHistory and SearchHistory tools to look up earlier turns of the session on demand."
+keywords: [chat history, read_chat_history, search history, tools]
+mode: wide
+---
+
+Instead of replaying every turn, let the model fetch the past only when a question needs it.
+
+<Steps>
+  <Step title="Create the program">
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	ctx := context.Background()
+
+	dbFile := "sessions.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{DBFile: &dbFile, TableName: "agno_sessions"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:                   ctx,
+		Model:                     model,
+		DB:                        db,
+		SessionID:                 "support-ticket-42",
+		EnableReadChatHistoryTool: true, // adds chat_history: ReadHistory, SearchHistory
+		Instructions:              "Use the chat_history tools when the user refers to something said earlier.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, q := range []string{
+		"My order number is 88213 and it arrived damaged.",
+		"I'd like a replacement, not a refund.",
+		"What was my order number again?",
+	} {
+		resp, err := ag.Run(q)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(resp.TextContent)
+	}
+}
+```
+  </Step>
+  <Step title="Set your API key">
+```bash
+export OPENAI_API_KEY=sk-***
+```
+  </Step>
+  <Step title="Run">
+```bash
+go run main.go
+```
+  </Step>
+</Steps>
+
+No turn is replayed. On the last question the model can call `SearchHistory` with "order number" and find 88213 in the stored runs.
+
+## Tools
+
+`EnableReadChatHistoryTool: true` adds the `chat_history` toolkit. It reads the stored runs of the current session, so it needs a `DB`; without one the toolkit is not added.
+
+| Tool | Parameters | Returns |
+|------|------------|---------|
+| `ReadHistory` | `limit` (default 10) | The last `limit` turns, user and agent messages |
+| `SearchHistory` | `query` | Turns whose user or agent message contains `query` (case-insensitive) |
+
+## Tool or Replay?
+
+| | `AddHistoryToMessages` | `EnableReadChatHistoryTool` |
+|---|---|---|
+| Tokens per run | Grow with the history | Only when the model calls a tool |
+| Follow-up questions ("and the other one?") | Reliable | Depends on the model calling the tool |
+| Long sessions | Needs `NumHistoryRuns` or compaction | Scales |
+
+Both can be on at once: replay the last few runs and search the rest.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Replay recent runs | [Agent History](/history/agent/overview) |
+| Read tool-call history | `EnableReadToolCallHistoryTool` adds `ReadToolHistory` and `GetToolStats` |

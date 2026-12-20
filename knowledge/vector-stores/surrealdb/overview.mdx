@@ -1,0 +1,81 @@
+---
+title: SurrealDB
+sidebarTitle: Overview
+description: Store knowledge in SurrealDB through its HTTP /sql endpoint with cosine similarity search.
+keywords: [surrealdb, vector database]
+---
+
+```go surrealdb_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/surrealdb"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db := surrealdb.New(surrealdb.Options{
+		BaseURL:   "http://localhost:8000",
+		Namespace: "agno",
+		Database:  "agno",
+		User:      "root",
+		Pass:      "root",
+		Table:     "recipes",
+		Embedder:  embedder.NewOpenAIEmbedder(),
+	})
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err := kb.LoadDocuments(ctx, []document.Document{
+		{ID: "1", Name: "tom-kha-gai", Content: "Tom Kha Gai is a Thai chicken soup with coconut milk."},
+		{ID: "2", Name: "minestrone", Content: "Minestrone is an Italian vegetable soup."},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.Search(ctx, "coconut soup", 3)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -d -p 8000:8000 surrealdb/surrealdb:latest start --user root --pass root
+```
+
+`Create` defines the namespace, database and a schemaless table.
+
+## Search
+
+`Search` and `VectorSearch` order by `vector::similarity::cosine(embedding, query)`. `KeywordSearch` and `HybridSearch` return an error. Filters are ignored, and `Document.Metadata` is not persisted.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `BaseURL` | `string` | `http://localhost:8000` | SurrealDB URL |
+| `Namespace` | `string` | `agno` | Namespace |
+| `Database` | `string` | `agno` | Database |
+| `User` / `Pass` | `string` | | Root credentials |
+| `Table` | `string` | `documents` | Table name |
+| `Dimension` | `int` | embedder dimensions | Vector size |
+| `Embedder` | `embedder.Embedder` | | Embedder for documents and queries |
+
+## Developer Resources
+
+- [Vector stores](/knowledge/vector-stores)
+- [Vector DB interface](/knowledge/concepts/vector-db)

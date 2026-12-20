@@ -1,0 +1,110 @@
+---
+title: What is Session State?
+sidebarTitle: Overview
+description: "Key-value data attached to a run or a session, which the model can read and, with agentic state, change through tools."
+keywords: [session state, state, agentic state, key-value, persistence]
+---
+
+**Session state is a `map[string]interface{}` that travels with a conversation: a shopping list, a user's plan, the step a process is at.**
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	ctx := context.Background()
+
+	dbFile := "sessions.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{DBFile: &dbFile, TableName: "agno_sessions"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:            ctx,
+		Model:              model,
+		DB:                 db,
+		SessionID:          "shopping-list",
+		UserID:             "alice",
+		EnableAgenticState: true,
+		Instructions:       "Keep the user's shopping list in session state under the key \"items\". Read it with ListState before answering.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// Give the model the state_manager tools: SetState, GetState, DeleteState, ListState.
+	if err := ag.AddTool(agent.NewAgenticStateTool(ag)); err != nil {
+		log.Fatal(err)
+	}
+
+	for _, q := range []string{
+		"Add milk, eggs and bread to my list.",
+		"I already bought the eggs.",
+		"What's left on my list?",
+	} {
+		resp, err := ag.Run(q)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(resp.TextContent)
+	}
+
+	// Read and write the same state from code.
+	fmt.Println(ag.GetSessionState())
+	if err := ag.SetSessionState("store", "Corner Market"); err != nil {
+		log.Fatal(err)
+	}
+	if v, ok := ag.GetSessionStateValue("store"); ok {
+		fmt.Println("store:", v)
+	}
+}
+```
+
+## Two Kinds of State
+
+| | Run state | Agentic state |
+|---|---|---|
+| Set with | `agent.WithSessionState(map)` on a run | `EnableAgenticState: true` on the agent |
+| Lifetime | One run | The session |
+| Model reads it | With `agent.WithAddSessionStateToContext(true)` | Through the `ListState` and `GetState` tools |
+| Model changes it | No | `SetState`, `DeleteState` tools |
+| Code reads and writes it | You own the map | `GetSessionState`, `SetSessionState`, `DeleteSessionState`, `ClearSessionState` |
+| Persisted | No | In `SessionData["session_state"]` when the agent has a `DB` |
+
+## Learn More
+
+<CardGroup cols={3}>
+  <Card title="Agent State" icon="robot" href="/state/agent/overview">
+    Both kinds of state on an agent.
+  </Card>
+  <Card title="State in Context" icon="file-import" href="/state/agent/session-state-in-context">
+    Pass per-run state to the model.
+  </Card>
+  <Card title="Agentic State" icon="screwdriver-wrench" href="/state/agent/agentic-session-state">
+    Let the model change state with tools.
+  </Card>
+</CardGroup>

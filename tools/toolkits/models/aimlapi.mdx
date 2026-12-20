@@ -1,0 +1,99 @@
+---
+title: AI/ML API
+description: Image, video, speech and transcription models behind the AI/ML API gateway.
+---
+
+Image, video, speech and transcription models behind the AI/ML API gateway. The toolkit is `aimlapi.AIMLAPITools`, in package `github.com/devalexandre/agno-golang/agno/tools/aimlapi`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export AIMLAPI_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/aimlapi"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk, err := aimlapi.NewAIMLAPITools(aimlapi.WithAll())
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Generate an image of a lighthouse at sunset", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `aimlapi.NewAIMLAPITools(opts ...Option)` | `(*AIMLAPITools, error)` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default AIMLAPI_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API root (a trailing /vN is stripped). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the per-request timeout (default 120s). |
+| `WithGenerateImage(on bool)` | Enables/disables GenerateImage (default true). |
+| `WithGenerateVideo(on bool)` | Enables/disables GenerateVideo (default true). |
+| `WithGenerateSpeech(on bool)` | Enables/disables GenerateSpeech (default true). |
+| `WithTranscribeAudio(on bool)` | Enables/disables TranscribeAudio (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithImage(model, size, quality string)` | Sets the image model, size and quality (empty values are omitted). |
+| `WithVideo(model string, duration int, resolution, aspectRatio string)` | Sets the video model, duration, resolution and aspect ratio (zero values are omitted). |
+| `WithVideoPolling(interval, timeout time.Duration)` | Sets the video poll interval (default 5s) and timeout (default 900s). |
+| `WithSpeech(model, voice, format string, speed float64)` | Sets the speech model, voice, format and speed (speed 0 = omitted). |
+| `WithTranscription(model, language string)` | Sets the transcription model and language hint. |
+| `WithTranscriptionPolling(interval, timeout time.Duration)` | Sets the transcription poll interval (default 2s) and timeout (default 300s). |
+| `WithBaseDir(d string)` | Sets the directory local audio files are read from (default cwd). |
+| `WithRestrictToBaseDir(on bool)` | Refuses local paths outside base_dir (default true). |
+| `WithTargetDirectory(d string)` | Saves downloaded media there (default: OS temp dir). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GenerateImage` | Generate an image from a text prompt. |
+| `GenerateVideo` | Generate a short video from a text prompt. Takes a minute or more. |
+| `GenerateSpeech` | Turn text into spoken audio. |
+| `TranscribeAudio` | Transcribe an audio file to text. |
+
+The model sees each function as `aimlapi_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/aimlapi)

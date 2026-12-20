@@ -1,0 +1,70 @@
+---
+title: Keyword Guardrail
+sidebarTitle: Keywords
+description: Block or mask banned terms, or require the content to mention at least one allowed term.
+---
+
+`guardrails.NewKeywordGuardrail` rejects content that contains banned terms. With allowed terms, it also keeps the agent on topic.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/guardrails"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context: context.Background(),
+		Name:    "Billing Agent",
+		Model:   model,
+		InputGuardrails: []agent.Guardrail{
+			guardrails.NewKeywordGuardrail(
+				[]string{"project falcon", "internal roadmap"},
+				guardrails.WithKeywordName("ConfidentialTopicsGuardrail"),
+			),
+			guardrails.NewKeywordGuardrail(nil,
+				guardrails.WithAllowedKeywords("invoice", "billing", "payment"),
+			),
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if _, err := ag.Run("What is the weather today?"); guardrails.IsTrigger(err, guardrails.TriggerOffTopic) {
+		log.Println("off topic:", err)
+	}
+}
+```
+
+The first guardrail rejects any mention of a confidential topic. The second rejects content that mentions none of the allowed terms, with trigger `off_topic`.
+
+## Options
+
+| Option | Default | Effect |
+|---|---|---|
+| `WithAllowedKeywords(terms...)` | None | Content must contain at least one of these terms |
+| `WithCaseSensitiveKeywords()` | Case-insensitive | Match case exactly |
+| `WithWholeWordKeywords()` | Substring | Match on word boundaries only |
+| `WithKeywordMasking()` | Reject | Replace banned terms with `*` and let the run continue |
+| `WithKeywordName(name)` | `KeywordGuardrail` | Name reported in `CheckError.Guardrail` |
+| `WithKeywordTrigger(trigger)` | `TriggerInputNotAllowed` | Trigger reported when a banned term is found |
+
+A rejection carries the matched terms in `checkErr.AdditionalData["matched_keywords"]`.
+
+## Developer Resources
+
+- [Guardrails overview](/guardrails/overview)
+- [NSFW guardrail](/guardrails/included/nsfw)

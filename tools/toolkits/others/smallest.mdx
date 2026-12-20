@@ -1,0 +1,89 @@
+---
+title: Smallest AI
+description: Text-to-speech and voice listing with Smallest AI.
+---
+
+Text-to-speech and voice listing with Smallest AI. The toolkit is `smallest.SmallestTools`, in package `github.com/devalexandre/agno-golang/agno/tools/smallest`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SMALLEST_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/smallest"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{smallest.NewSmallestTools(smallest.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Say 'Good morning, here is your briefing'", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `smallest.NewSmallestTools(opts ...Option)` | `*SmallestTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default SMALLEST_API_KEY). |
+| `WithVoiceID(v string)` | Sets the default voice (default kaitlyn). |
+| `WithModel(m string)` | Sets the model: lightning_v3.1_pro (default) or lightning_v3.1. |
+| `WithLanguage(l string)` | Sets the language (default en). |
+| `WithSampleRate(r int)` | Sets the sample rate (default 24000). |
+| `WithSpeed(s float64)` | Sets the speaking speed (default 1.0). |
+| `WithOutputFormat(f string)` | Sets wav (default), mp3, pcm, ulaw or alaw. |
+| `WithTargetDirectory(d string)` | Saves generated audio there (default: OS temp dir). |
+| `WithBaseURL(u string)` | Overrides the TTS endpoint. |
+| `WithVoicesURL(u string)` | Overrides the voice catalog endpoint. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout (default 30s). |
+| `WithGetVoices(on bool)` | Enables/disables GetVoices (default true). |
+| `WithTextToSpeech(on bool)` | Enables/disables TextToSpeech (default true). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetVoices` | Get voices from the Lightning v3.1 Pro catalog. Returns a JSON list of voices with their metadata (id, name, gender, accent, languages). |
+| `TextToSpeech` | Convert text to natural speech using Smallest AI Lightning models. |
+
+The model sees each function as `smallest_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/smallest)

@@ -1,0 +1,96 @@
+---
+title: Traditional RAG with PgVector
+description: An agent that receives the top matches from a PDF knowledge base in PgVector on every run.
+keywords: [traditional rag, pgvector, pdf, agent]
+---
+
+The agent searches the knowledge base with every input and answers from the injected matches. It has no search tool.
+
+<Steps>
+  <Step title="Create the file">
+    ```go traditional_rag_pgvector.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/embedder"
+    	"github.com/devalexandre/agno-golang/agno/knowledge"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+    )
+
+    func main() {
+    	ctx := context.Background()
+
+    	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+    		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+    		TableName:        "recipes",
+    		Embedder:         embedder.NewOpenAIEmbedder(),
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	defer db.Close()
+
+    	kb := knowledge.NewPDFKnowledgeBase("recipes", db)
+    	kb.URLs = []string{"https://agno-public.s3.amazonaws.com/recipes/ThaiRecipes.pdf"}
+    	kb.ChunkSize = 400
+    	if err := kb.Load(ctx, true); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	chef, err := agent.NewAgent(agent.AgentConfig{
+    		Context:               ctx,
+    		Model:                 model,
+    		Knowledge:             kb,
+    		KnowledgeMaxDocuments: 5,
+    		Markdown:              true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := chef.Run("How do I make chicken and galangal in coconut milk soup?")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+  <Step title="Start PgVector">
+    ```bash
+    docker run -d -e POSTGRES_DB=ai -e POSTGRES_USER=ai -e POSTGRES_PASSWORD=ai \
+      -p 5532:5432 --name pgvector agnohq/pgvector:16
+    ```
+  </Step>
+  <Step title="Install pdftotext (optional)">
+    Better PDF text extraction with poppler:
+
+    ```bash
+    sudo apt-get install poppler-utils   # or: brew install poppler
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    export OPENAI_API_KEY=your-openai-api-key
+    go run traditional_rag_pgvector.go
+    ```
+  </Step>
+</Steps>
+
+`kb.Load(ctx, true)` downloads the PDF, splits it into 400-character chunks and recreates the table. Skip it on later runs to reuse the stored vectors.
+
+## Developer Resources
+
+- [Agents with knowledge](/knowledge/agents/overview)
+- [PDF knowledge base](/knowledge/knowledge-bases#pdf-knowledge-base)

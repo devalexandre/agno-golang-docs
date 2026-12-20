@@ -1,0 +1,82 @@
+---
+title: Chroma
+sidebarTitle: Overview
+description: Store knowledge in a Chroma server through its HTTP API.
+keywords: [chroma, chromadb, vector database]
+---
+
+```go chroma_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/chroma"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db := chroma.NewChromaDB(chroma.ChromaOptions{
+		Host:       "localhost",
+		Port:       8000,
+		Collection: "recipes",
+		Embedder:   embedder.NewOpenAIEmbedder(),
+	})
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err := kb.LoadDocuments(ctx, []document.Document{
+		{ID: "1", Content: "Tom Kha Gai is a Thai chicken soup with coconut milk.", Metadata: map[string]interface{}{"cuisine": "thai"}},
+		{ID: "2", Content: "Minestrone is an Italian vegetable soup.", Metadata: map[string]interface{}{"cuisine": "italian"}},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.SearchWithFilters(ctx, "soup", 3, map[string]interface{}{
+		"cuisine": map[string]interface{}{"$in": []string{"thai", "vietnamese"}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -d -p 8000:8000 chromadb/chroma:0.6.3
+```
+
+The store calls the `/api/v1` REST endpoints. Use a Chroma server version that still serves them (0.5.x and 0.6.x). Chroma runs as a server only; there is no embedded or on-disk mode in Go.
+
+## Search and Filters
+
+`Search` and `VectorSearch` run a similarity query. `KeywordSearch` and `HybridSearch` return an error.
+
+The filter map is sent as Chroma's `where` clause unchanged, so plain equality (`{"cuisine": "thai"}`) and Chroma operators (`$in`, `$ne`, `$gt`, `$and`, `$or`) both work.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `Host` | `string` | `localhost` | Chroma host |
+| `Port` | `int` | `8000` | Chroma port |
+| `Collection` | `string` | `agno_collection` | Collection name |
+| `Tenant` | `string` | `default_tenant` | Tenant |
+| `Database` | `string` | `default_database` | Database |
+| `Embedder` | `embedder.Embedder` | `nil` | Embedder for documents and queries |
+
+The client uses plain HTTP and sends no authentication header.
+
+## Developer Resources
+
+- [Chroma cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/chroma)

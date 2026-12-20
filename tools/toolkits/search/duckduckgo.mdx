@@ -1,0 +1,71 @@
+---
+title: DuckDuckGo
+description: Query DuckDuckGo's autocomplete endpoint for search suggestions.
+---
+
+Query DuckDuckGo's autocomplete endpoint for search suggestions. The toolkit is `tools.DuckDuckGoTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewDuckDuckGoTool()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What do people search about Go generics?", true, true)
+}
+```
+
+The toolkit calls `https://duckduckgo.com/ac/`, DuckDuckGo's autocomplete endpoint, and returns query suggestions. It does not return web pages or snippets: for full web results use [Tavily](/tools/toolkits/search/tavily), [Brave Search](/tools/toolkits/search/bravesearch) or [SearXNG](/tools/toolkits/search/searxng). No API key is needed.
+
+<Warning>
+`tools.NewDuckDuckGoTools()` (plural) also exists in the package, but it does not implement `toolkit.Tool` and cannot be passed to an agent.
+</Warning>
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewDuckDuckGoTool()` | `*DuckDuckGoTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Search` | Search DuckDuckGo for the given query. Returns the suggestions as JSON. |
+
+The model sees each function as `DuckDuckGoTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/duckduckgo_tool.go)

@@ -1,0 +1,72 @@
+---
+title: Additional Data
+sidebarTitle: Additional Data
+description: "Pass metadata to every step with WorkflowExecutionInput.AdditionalData and read it from StepInput."
+---
+
+`AdditionalData` carries values that are not part of the message, such as a user ID or a priority. Every step, including steps inside containers, sees the same map.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	draft, err := v2.NewStep(v2.WithName("draft"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		priority, _ := in.AdditionalData["priority"].(string)
+		user, _ := in.AdditionalData["user_email"].(string)
+		return &v2.StepOutput{Content: fmt.Sprintf("[%s] draft about %q for %s", priority, in.GetMessageAsString(), user)}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	urgent := v2.NewCondition(
+		v2.WithConditionName("urgent_review"),
+		v2.WithIf(v2.IfMetadataEquals("priority", "high")),
+		v2.WithThen(v2.ExecutorFunc(func(in *v2.StepInput) (*v2.StepOutput, error) {
+			return &v2.StepOutput{Content: fmt.Sprintf("%v (reviewed)", in.PreviousStepContent)}, nil
+		})),
+	)
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Content Creation"),
+		v2.WithWorkflowSteps([]interface{}{draft, urgent}),
+	)
+
+	resp, err := workflow.Run(context.Background(), &v2.WorkflowExecutionInput{
+		Message: "AI trends in 2026",
+		AdditionalData: map[string]interface{}{
+			"user_email": "user@example.com",
+			"priority":   "high",
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+A map input works too: `workflow.Run(ctx, map[string]interface{}{"message": "...", "additional_data": map[string]interface{}{...}})`.
+
+## Using Additional Data
+
+| Need | Use |
+|------|-----|
+| Read a value in a function step | `in.AdditionalData["key"]` with a type assertion |
+| Branch on a key | `v2.IfMetadataExists(key)`, `v2.IfMetadataEquals(key, value)` |
+| Route on a value | `v2.RouteByMetadata(key)` returns the value as the route name |
+
+Agent and team steps do not see `AdditionalData`. Read it in a function step and build the agent prompt there.
+
+## Developer Resources
+
+- [Conditional workflow](/workflows/workflow-patterns/conditional-workflow)
+- [Branching workflow](/workflows/workflow-patterns/branching-workflow)

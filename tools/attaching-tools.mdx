@@ -1,0 +1,61 @@
+---
+title: Updating an Agent's Tools
+description: Add, remove and list an agent's tools after creation with AddTool, RemoveTool and GetTools.
+---
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Model: model, Markdown: true})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if err := ag.AddTool(tools.NewCalculatorTool()); err != nil {
+		log.Fatal(err)
+	}
+	ag.PrintResponse("What is 1234 * 5678?", true, true)
+
+	for _, t := range ag.GetTools() {
+		fmt.Println(t.GetName())
+	}
+
+	if err := ag.RemoveTool("CalculatorTool"); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+| Method | Description |
+| :--- | :--- |
+| `AddTool(tool toolkit.Tool) error` | Adds a tool. Fails when the tool is nil, has an empty name, or a tool with the same name exists. |
+| `RemoveTool(name string) error` | Removes the tool with that name (the toolkit name, not a method name). |
+| `GetTools() []toolkit.Tool` | Returns a copy of the current tools. |
+| `GetToolByName(name string) toolkit.Tool` | Returns the tool with that name, or nil. |
+
+Runs already in progress keep the tools they started with.
+
+<Note>
+Tools added with `AddTool` are not wrapped with `ToolBeforeHooks`, `ToolAfterHooks` or `ToolGuardrails`; those apply to the tools passed in `AgentConfig.Tools`.
+</Note>
+
+## Developer Resources
+
+- [Agent Tools](/tools/agent)
+- [Tool Hooks](/tools/hooks)

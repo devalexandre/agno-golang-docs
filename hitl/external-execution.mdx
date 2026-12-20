@@ -1,0 +1,100 @@
+---
+title: External Tool Execution
+sidebarTitle: External Execution
+description: Pause the run with the tool call's arguments, execute it in your own code, and hand the result back to the model.
+keywords: [external execution, HITL, human-in-the-loop, external tools, manual execution]
+---
+
+A method registered with `toolkit.WithExternalExecution()` is never run by the agent. When the model calls it, the run pauses with the call's name and arguments. Your code executes it and returns the result with `SetExternalExecutionResult`.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os/exec"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type ShellParams struct {
+	Command string `json:"command" description:"Shell command" required:"true"`
+}
+
+type ShellTool struct{ toolkit.Toolkit }
+
+// Run is never executed by the agent.
+func (s *ShellTool) Run(p ShellParams) (interface{}, error) { return nil, nil }
+
+func main() {
+	tool := &ShellTool{Toolkit: toolkit.NewToolkit()}
+	tool.Name, tool.Description = "Shell", "Shell access"
+	tool.RegisterWithOptions("Run", "Run a shell command", tool, tool.Run, ShellParams{},
+		toolkit.WithExternalExecution())
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context: context.Background(),
+		Model:   model,
+		Tools:   []toolkit.Tool{tool},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("What files are in the current directory?")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, req := range resp.RequirementsNeedingExternalExecution() {
+		command, _ := req.ToolExecution.ToolArgs["command"].(string)
+		output, err := exec.Command("sh", "-c", command).CombinedOutput()
+		if err != nil {
+			output = append(output, []byte("\nerror: "+err.Error())...)
+		}
+		if err := req.SetExternalExecutionResult(string(output)); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	out, err := ag.ContinueRun(context.Background(), &resp)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(out.TextContent)
+}
+```
+
+## When to use it
+
+| Situation | Why external execution |
+|---|---|
+| The tool runs in a browser or mobile client | The agent process cannot reach it |
+| The tool needs credentials the agent must not hold | Your code executes with its own permissions |
+| You want to inspect or rewrite the call first | The arguments are in `req.ToolExecution.ToolArgs` before anything runs |
+| The call is slow or queued | Store the run ID, execute later, continue with `ContinueRun(ctx, runID, req)` |
+
+For model-written shell commands, run them in a [sandbox](/guardrails/sandbox) rather than on the host.
+
+## Options
+
+| Option | Effect |
+|---|---|
+| `toolkit.WithExternalExecution()` | Pause and wait for the result |
+| `toolkit.WithExternalExecutionSilent()` | Same, without the paused message in `resp.TextContent` |
+
+Other methods of the same toolkit run normally. The run can contain several external calls. Each one is a separate requirement.
+
+## Developer Resources
+
+- [Example](/hitl/usage/external-tool-execution)
+- [User confirmation](/hitl/user-confirmation)

@@ -1,0 +1,82 @@
+---
+title: Serve a Workflow with AgentOS
+sidebarTitle: Workflow on AgentOS
+description: "Expose a workflow over HTTP with AgentOS and stream its step events as SSE."
+---
+
+AgentOS serves each workflow at `POST /workflows/{id}/runs`. With `stream=true`, the response is a server-sent event stream of `WorkflowStarted`, step events including `StepProgress`, and `WorkflowCompleted`. Runs offline.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"fmt"
+    	"log"
+    	"strings"
+    	"time"
+
+    	agnoos "github.com/devalexandre/agno-golang/agno/os"
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func main() {
+    	count, err := v2.NewStep(v2.WithName("count_words"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		words := strings.Fields(in.GetMessageAsString())
+    		for i := range words {
+    			in.ReportProgress(fmt.Sprintf("word %d/%d", i+1, len(words)), nil)
+    		}
+    		return &v2.StepOutput{Content: len(words)}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	report, err := v2.NewStep(v2.WithName("report"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		return &v2.StepOutput{Content: fmt.Sprintf("%v words", in.PreviousStepContent)}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	wordCount := v2.NewWorkflow(
+    		v2.WithWorkflowID("word-count"),
+    		v2.WithWorkflowName("word-count"),
+    		v2.WithWorkflowSteps([]*v2.Step{count, report}),
+    	)
+
+    	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+    		OSID:      "workflow-os",
+    		Workflows: []*v2.Workflow{wordCount},
+    		Settings:  &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, Timeout: 5 * time.Minute},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	log.Fatal(app.Serve())
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    curl -N -F message="count these four words" -F stream=true localhost:7777/workflows/word-count/runs
+    curl -F message="count these four words" -F stream=false localhost:7777/workflows/word-count/runs
+    ```
+  </Step>
+</Steps>
+
+| Form field | Effect |
+|------------|--------|
+| `message` | The workflow input. Required |
+| `stream` | `true` for SSE events, `false` for one JSON response |
+| `background` | `true` to start the run and return at once |
+| `session_id`, `user_id` | Stored with the run |
+
+AgentOS runs one request at a time per workflow instance. See [AgentOS](/agent-os/introduction).

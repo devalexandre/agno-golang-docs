@@ -1,0 +1,98 @@
+---
+title: Parallel Steps Workflow
+sidebarTitle: Parallel
+description: "Two research agents run concurrently and a writer agent combines their results."
+---
+
+The `research` group runs two agent steps at once. The `write` step reads both results from the group's content map.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	newAgent := func(name, instructions string, tk ...toolkit.Tool) *agent.Agent {
+    		a, err := agent.NewAgent(agent.AgentConfig{Name: name, Model: model, Instructions: instructions, Tools: tk})
+    		if err != nil {
+    			log.Fatal(err)
+    		}
+    		return a
+    	}
+    	hnResearcher := newAgent("Wikipedia Researcher", "Research the topic on Wikipedia.", tools.NewWikipediaTool())
+    	webResearcher := newAgent("Web Researcher", "Research the topic on the web.", tools.NewDuckDuckGoTool())
+    	writer := newAgent("Writer", "Write a short article from the research you are given.")
+
+    	hnStep, err := v2.NewStep(v2.WithName("wikipedia"), v2.WithAgent(hnResearcher))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	webStep, err := v2.NewStep(v2.WithName("web"), v2.WithAgent(webResearcher))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	research := v2.NewParallel(
+    		v2.WithParallelName("research"),
+    		v2.WithParallelSteps(hnStep, webStep),
+    	)
+
+    	write, err := v2.NewStep(v2.WithName("write"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		results, _ := in.GetStepContent("research").(map[string]interface{})
+    		resp, err := writer.Run(fmt.Sprintf("Wikipedia:\n%v\n\nWeb:\n%v", results["wikipedia"], results["web"]))
+    		if err != nil {
+    			return nil, err
+    		}
+    		return &v2.StepOutput{Content: resp.TextContent}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Content Creation Pipeline"),
+    		v2.WithWorkflowSteps([]interface{}{research, write}),
+    	)
+    	resp, err := workflow.Run(context.Background(), "Write about the latest AI developments")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.Content)
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+See [Parallel workflows](/workflows/workflow-patterns/parallel-workflow) for options and failure behavior.

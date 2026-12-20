@@ -1,0 +1,122 @@
+---
+title: "Human-in-the-Loop Example"
+description: "Serve an agent with a confirmation-gated tool and continue its paused runs through POST /agents/{id}/runs/{run_id}/continue."
+---
+
+A tool registered with `toolkit.WithConfirmation()` pauses the run until someone approves or rejects the call.
+
+<Steps>
+  <Step title="Create main.go">
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type DeleteParams struct {
+	Path string `json:"path" description:"File to delete" required:"true"`
+}
+
+type FileTool struct{ toolkit.Toolkit }
+
+func (f *FileTool) Delete(p DeleteParams) (interface{}, error) {
+	return "deleted " + p.Path, nil
+}
+
+func main() {
+	files := &FileTool{Toolkit: toolkit.NewToolkit()}
+	files.Name, files.Description = "Files", "File operations"
+	files.RegisterWithOptions("Delete", "Delete a file", files, files.Delete, DeleteParams{}, toolkit.WithConfirmation())
+
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	cleaner, err := agent.NewAgent(agent.AgentConfig{
+		Context: context.Background(),
+		Name:    "cleaner",
+		Model:   model,
+		Tools:   []toolkit.Tool{files},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:     "hitl-os",
+		Agents:   []*agent.Agent{cleaner},
+		Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(app.Serve())
+}
+```
+  </Step>
+  <Step title="Run">
+```bash
+go run main.go
+```
+  </Step>
+  <Step title="Continue a paused run">
+    Send the paused tool call back with your decision. `tools` is a JSON list of tool executions:
+```bash
+curl -X POST http://localhost:7777/agents/cleaner/runs/<run_id>/continue \
+  -F session_id=s1 -F stream=false \
+  -F 'tools=[{"tool_call_id":"<tool_call_id>","tool_name":"Files_Delete","tool_args":{"path":"/tmp/x"},"confirmed":true}]'
+```
+  </Step>
+</Steps>
+
+## Continue Fields
+
+| Field | Description |
+|-------|-------------|
+| `tools` | JSON list of paused tool executions, or of requirements (objects with `tool_execution`) |
+| `session_id` | Session of the paused run |
+| `user_id` | Caller |
+| `stream` | Default `true` (SSE). `false` returns JSON with `status`, `content`, and any remaining `requirements`. |
+
+Each tool execution carries the decision for its pause type:
+
+| Pause type | Set on the tool execution |
+|------------|---------------------------|
+| Confirmation | `"confirmed": true` or `false`, optional `"confirmation_note"` |
+| User input | Values in `user_input_schema` |
+| External execution | `"result"` |
+
+The response is `404 No paused run found` when the agent holds no paused run with that ID, and `409` when an approval is still pending.
+
+<Warning>
+In the current Go port, `POST /agents/{id}/runs` does not report a pause: the run ends as `COMPLETED` (or `RunError` when streaming) without the pending tool calls. Get the `tool_call_id` from the paused `RunResponse` in Go (`resp.ActiveRequirements()`), or run the agent through an interface that reports pauses: [AG-UI](/agent-os/interfaces/ag-ui/introduction#human-in-the-loop), [A2A](/agent-os/interfaces/a2a/introduction), or [MCP elicitation](/agent-os/mcp/elicitation).
+</Warning>
+
+## From Go
+
+`agentos.Client.ContinueRun` sends the same request:
+
+```go
+out, err := client.ContinueRun(ctx, component.KindAgent, "cleaner", runID, agentos.ContinueParams{
+	SessionID: "s1",
+	Tools: []map[string]any{{
+		"tool_call_id": toolCallID,
+		"tool_name":    "Files_Delete",
+		"tool_args":    map[string]any{"path": "/tmp/x"},
+		"confirmed":    true,
+	}},
+})
+```
+
+## Learn More
+
+- [Human-in-the-loop](/hitl/overview)
+- [Continue run cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/continue_run)

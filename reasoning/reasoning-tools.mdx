@@ -1,0 +1,100 @@
+---
+title: Reasoning Tools
+description: Give any tool-calling model a Think and Analyze scratchpad with ReasoningTools, or Think, Search and Analyze over a knowledge base with KnowledgeTools.
+keywords: [reasoning tools, think tool, analyze tool, knowledge tools, scratchpad]
+---
+
+`reasoning.NewReasoningTools()` adds two tools. The model calls `Think` to plan and `Analyze` to evaluate a result and choose the next action.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/reasoning"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	rt := reasoning.NewReasoningTools(reasoning.WithFewShot(""))
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:       context.Background(),
+		Name:          "Reasoner",
+		Model:         model,
+		Instructions:  "Think before answering.\n" + rt.Instructions,
+		Tools:         []toolkit.Tool{rt},
+		ShowToolsCall: true,
+		Markdown:      true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?", false, true)
+
+	for i, s := range rt.Steps() {
+		fmt.Printf("step %d: %s (next=%s, confidence=%.1f)\n", i+1, s.Title, s.NextAction, s.Confidence)
+	}
+}
+```
+
+The toolkit instructions explain when to call each tool. The agent does not add them on its own: append `rt.Instructions` to the agent instructions.
+
+## The tools
+
+| Tool | Arguments | Purpose |
+|---|---|---|
+| `reasoning_tools_Think` | `title`, `thought`, `action`, `confidence` | Plan the next step. Never shown to the user |
+| `reasoning_tools_Analyze` | `title`, `result`, `analysis`, `next_action` (`continue`, `validate`, `final_answer`), `confidence` | Evaluate the outcome of the previous step |
+
+Each call returns the list of steps so far, so the model sees its whole chain. `rt.Steps()` returns them as `[]reasoning.ReasoningStep` and `rt.Reset()` clears them.
+
+## Options
+
+| Option | Default | Effect |
+|---|---|---|
+| `WithThink(bool)` | `true` | Register `Think` |
+| `WithAnalyze(bool)` | `true` | Register `Analyze` |
+| `WithFewShot(examples)` | Off | Append worked examples to the instructions. `""` uses the built-in examples |
+| `WithInstructions(text)` | Built-in | Replace the instructions |
+
+One `ReasoningTools` value records the steps of every run that uses it. Create one per agent run when you read the steps.
+
+## Knowledge tools
+
+`knowledgetools.NewKnowledgeTools(kb)` adds a `SearchKnowledge` tool between `Think` and `Analyze`, so the model plans a query, searches, and checks the results before answering. `kb` is any `knowledge.Knowledge` (or any type with `Search(ctx, query, numDocuments)`).
+
+| Option | Default | Effect |
+|---|---|---|
+| `WithNumDocuments(n)` | `10` | Documents per search |
+| `WithThink(bool)`, `WithSearch(bool)`, `WithAnalyze(bool)` | `true` | Register each tool |
+| `WithFewShot(examples)` | Off | Append worked examples |
+| `WithInstructions(text)` | Built-in | Replace the instructions |
+| `WithSessionState(map)` | New map | Store the thought log in your map |
+
+See [Knowledge tools example](/reasoning/usage/tools/knowledge-tools).
+
+## When to use
+
+| Situation | Choose |
+|---|---|
+| The model has no native reasoning | Reasoning tools |
+| The task chains several tool calls and must check each result | Reasoning tools |
+| You need to log or display the reasoning | Reasoning tools (`rt.Steps()`) |
+| A single hard question with no tools | [A reasoning model](/reasoning/reasoning-models) |
+
+## Developer Resources
+
+- [Reasoning tools example](/reasoning/usage/tools/reasoning-tools)
+- [Knowledge tools example](/reasoning/usage/tools/knowledge-tools)

@@ -1,0 +1,89 @@
+---
+title: Workflow with Input Schema
+sidebarTitle: Input Schema
+description: "Reject run inputs that are not the expected struct or miss required fields."
+---
+
+`WithInputSchema` checks the run input before any step runs. Steps read the validated struct from `in.Message`. Runs offline.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    type ResearchTopic struct {
+    	Topic        string   `validate:"required"`
+    	FocusAreas   []string `validate:"required"`
+    	TargetLength int
+    }
+
+    func main() {
+    	plan, err := v2.NewStep(v2.WithName("plan"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		req := in.Message.(*ResearchTopic)
+    		return &v2.StepOutput{Content: fmt.Sprintf("%d-word article on %s covering %v", req.TargetLength, req.Topic, req.FocusAreas)}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Content Planning"),
+    		v2.WithInputSchema(&ResearchTopic{}),
+    		v2.WithWorkflowSteps([]*v2.Step{plan}),
+    	)
+    	ctx := context.Background()
+
+    	resp, err := workflow.Run(ctx, &ResearchTopic{
+    		Topic:        "AI agents in production",
+    		FocusAreas:   []string{"observability", "cost"},
+    		TargetLength: 1200,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.Content)
+
+    	_, err = workflow.Run(ctx, &ResearchTopic{Topic: "Missing focus areas"})
+    	fmt.Println(err)
+
+    	_, err = workflow.Run(ctx, "a plain string")
+    	fmt.Println(err)
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+Output:
+
+```text
+1200-word article on AI agents in production covering [observability cost]
+input validation failed: required field 'FocusAreas' is missing or zero
+input validation failed: input type mismatch: expected ResearchTopic, got string
+```
+
+| Check | Rule |
+|-------|------|
+| Type | The input's type, pointer or not, must equal the schema's type |
+| Required fields | Top-level fields tagged exactly `validate:"required"` must not be the zero value |
+| Other tags | Ignored. Nested structs are not validated |
+
+On a validation error, `Run` returns a `nil` response. Agent steps receive the struct formatted with `%v`, so convert it to a prompt in a function step first.

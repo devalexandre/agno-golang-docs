@@ -1,0 +1,91 @@
+---
+title: Scavio
+description: Search Google, Amazon, Walmart, YouTube and Reddit through the Scavio API.
+---
+
+Search Google, Amazon, Walmart, YouTube and Reddit through the Scavio API. The toolkit is `scavio.ScavioTools`, in package `github.com/devalexandre/agno-golang/agno/tools/scavio`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SCAVIO_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/scavio"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{scavio.New(scavio.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Compare prices for noise cancelling headphones on Amazon and Walmart", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `scavio.New(opts ...Option)` | `*ScavioTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: SCAVIO_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableGoogle(v bool)` | Toggles GoogleSearch (default true). |
+| `WithEnableAmazon(v bool)` | Toggles the Amazon tools (default true). |
+| `WithEnableWalmart(v bool)` | Toggles the Walmart tools (default true). |
+| `WithEnableYouTube(v bool)` | Toggles the YouTube tools (default true). |
+| `WithEnableReddit(v bool)` | Toggles the Reddit tools (default true). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GoogleSearch` | Search Google for real-time organic web results. Returns JSON with an organic_results list (each item has title and link, and usually a snippet). Costs 1 credit. |
+| `AmazonSearch` | Search Amazon for products matching a query. |
+| `AmazonProduct` | Get full details for a single Amazon product by ASIN. |
+| `WalmartSearch` | Search Walmart for products matching a query. |
+| `WalmartProduct` | Get full details for a single Walmart product by product ID. |
+| `YoutubeSearch` | Search YouTube for videos matching a query. |
+| `YoutubeMetadata` | Get structured metadata for a single YouTube video. |
+| `RedditSearch` | Search Reddit for posts or communities matching a query. |
+| `RedditPost` | Fetch a Reddit post with its threaded comments by URL. |
+
+The model sees each function as `scavio_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/scavio)

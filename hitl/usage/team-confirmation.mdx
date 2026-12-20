@@ -1,0 +1,102 @@
+---
+title: Team Confirmation
+sidebarTitle: Team Confirmation
+description: Confirm a tool call requested by a member agent, then continue the team run.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/team"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    type RefundParams struct {
+    	Order string `json:"order" description:"Order id" required:"true"`
+    }
+
+    type BillingTool struct{ toolkit.Toolkit }
+
+    func (b *BillingTool) Refund(p RefundParams) (interface{}, error) {
+    	return "refunded order " + p.Order, nil
+    }
+
+    func main() {
+    	ctx := context.Background()
+    	tool := &BillingTool{Toolkit: toolkit.NewToolkit()}
+    	tool.Name, tool.Description = "Billing", "Billing"
+    	tool.RegisterWithOptions("Refund", "Refund an order", tool, tool.Refund, RefundParams{},
+    		toolkit.WithConfirmation())
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	billing, err := agent.NewAgent(agent.AgentConfig{
+    		Context: ctx, Name: "billing", Role: "Handles refunds", Model: model,
+    		Tools: []toolkit.Tool{tool},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	support, err := agent.NewAgent(agent.AgentConfig{
+    		Context: ctx, Name: "support", Role: "Writes customer messages", Model: model,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	desk := team.NewTeam(team.TeamConfig{
+    		Context: ctx,
+    		Name:    "support-desk",
+    		Model:   model,
+    		Members: []*agent.Agent{billing, support},
+    		Mode:    team.CoordinateMode,
+    	})
+
+    	resp, err := desk.Run("Refund order 42 and apologise to the customer")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	for _, req := range resp.RequirementsNeedingConfirmation() {
+    		fmt.Printf("member %s wants %s(%v) -> confirming\n",
+    			req.MemberAgentName, req.ToolExecution.ToolName, req.ToolExecution.ToolArgs)
+    		_ = req.Confirm()
+    	}
+
+    	out, err := desk.ContinueRun(ctx, &resp)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(out.TextContent)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+The requirement carries `MemberAgentName` and `MemberRunID`. `Team.ContinueRun` continues the member run, runs the remaining work and writes the team answer.

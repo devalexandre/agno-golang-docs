@@ -1,0 +1,91 @@
+---
+title: Mem0
+description: Store and search user memories with the Mem0 Platform.
+---
+
+Store and search user memories with the Mem0 Platform. The toolkit is `mem0.Mem0Tools`, in package `github.com/devalexandre/agno-golang/agno/tools/mem0`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export MEM0_API_KEY=***
+export MEM0_ORG_ID=***
+export MEM0_PROJECT_ID=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/mem0"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{mem0.NewMem0Tools(mem0.WithMem0UserID("user-123"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Remember that I prefer window seats, then list what you know about me", true, true)
+}
+```
+
+`DeleteAllMemories` requires confirmation.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `mem0.NewMem0Tools(opts ...Option)` | `*Mem0Tools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithMem0APIKey(k string)` | Sets the API key (default MEM0_API_KEY). |
+| `WithMem0BaseURL(u string)` | Overrides the API base URL. |
+| `WithMem0UserID(id string)` | Sets the user whose memories are managed. |
+| `WithMem0OrgID(id string)` | Sets the organisation ID (default MEM0_ORG_ID). |
+| `WithMem0ProjectID(id string)` | Sets the project ID (default MEM0_PROJECT_ID). |
+| `WithMem0Infer(b bool)` | Toggles Mem0 fact inference when adding memories (default true). |
+| `WithMem0HTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableAddMemory(b bool)` | Enables/disables AddMemory (default true). |
+| `WithEnableSearchMemory(b bool)` | Enables/disables SearchMemory (default true). |
+| `WithEnableGetAllMemories(b bool)` | Enables/disables GetAllMemories (default true). |
+| `WithEnableDeleteAllMemories(b bool)` | Enables/disables DeleteAllMemories (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `AddMemory` | Add facts to the user's memory. Content may be a string or an object of facts. |
+| `SearchMemory` | Semantic search for query across the user's stored memories. |
+| `GetAllMemories` | Return all memories for the current user as a JSON string. |
+| `DeleteAllMemories` | Delete all memories associated with the current user. Requires confirmation. |
+
+The model sees each function as `mem0_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/mem0)

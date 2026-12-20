@@ -1,0 +1,102 @@
+---
+title: Couchbase
+sidebarTitle: Overview
+description: Store knowledge in Couchbase Server 7.6+ or Capella through the Query and Search REST services.
+keywords: [couchbase, capella, vector database, fts]
+---
+
+```go couchbase_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+	"github.com/devalexandre/agno-golang/agno/vectordb/couchbase"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := couchbase.New(couchbase.Config{
+		QueryURL:   "http://localhost:8093",
+		SearchURL:  "http://localhost:8094",
+		Username:   os.Getenv("COUCHBASE_USER"),
+		Password:   os.Getenv("COUCHBASE_PASSWORD"),
+		Bucket:     "recipes",
+		Scope:      "_default",
+		Collection: "recipes",
+		Embedder:   embedder.NewOpenAIEmbedder(),
+		SearchType: vectordb.SearchTypeHybrid,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "pad-thai", Name: "Pad Thai", Content: "Stir-fried rice noodles with tamarind, peanuts and lime.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "tom-yum", Name: "Tom Yum", Content: "Hot and sour Thai soup with lemongrass and shrimp.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "carbonara", Name: "Carbonara", Content: "Roman pasta with eggs, pecorino and guanciale.", Metadata: map[string]interface{}{"category": "italian"}},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.SearchWithFilters(ctx, "spicy soup", 2, map[string]interface{}{"category": "thai"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Name)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -d -p 8091-8096:8091-8096 -p 11210:11210 couchbase:enterprise-7.6.3
+export COUCHBASE_USER=Administrator COUCHBASE_PASSWORD=password
+```
+
+Open `http://localhost:8091`, initialise the cluster with the Data, Query, Index and Search services and create the bucket. `Create` creates the scope, the collection and a vector search index on the `embedding` field. No SDK is needed.
+
+## Search
+
+| `SearchType` | Implementation |
+|--------------|----------------|
+| `vector` (default) | FTS `knn` request |
+| `keyword` | FTS match query on `content` |
+| `hybrid` | Both in one request, scores summed |
+
+Metadata filters are applied to the search. `DeleteByID` and `DeleteByName` remove documents.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `QueryURL` | `string` | `http://localhost:8093` | Query service URL |
+| `SearchURL` | `string` | `http://localhost:8094` | Search service URL |
+| `Username` / `Password` | `string` | | Credentials |
+| `Bucket` | `string` | required | Bucket |
+| `Scope` | `string` | `_default` | Scope |
+| `Collection` | `string` | `_default` | Collection |
+| `SearchIndex` | `string` | `<collection>_vector_index` | FTS index name |
+| `SearchIndexDefinition` | `map[string]interface{}` | generated | Custom index definition |
+| `Overwrite` | `bool` | `false` | Drop and recreate the collection and index on `Create` |
+| `Embedder` | `embedder.Embedder` | required | Embedder for documents and queries |
+| `Dimensions` | `int` | embedder dimensions | Vector size |
+| `Distance` | `vectordb.Distance` | `cosine` | `l2`/`euclidean` map to `l2_norm`, anything else to `dot_product` |
+| `SearchType` | `vectordb.SearchType` | `vector` | Search used by `Search` |
+
+## Developer Resources
+
+- [Couchbase cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/couchbase)
+- [Vector stores](/knowledge/vector-stores)

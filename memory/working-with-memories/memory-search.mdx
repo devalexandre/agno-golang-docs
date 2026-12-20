@@ -1,0 +1,88 @@
+---
+title: Memory Search
+description: "Find a user's most relevant memories with keyword, semantic or hybrid search."
+keywords: [memory search, semantic search, hybrid search, keyword search, embeddings]
+---
+
+`memory.Memory` ranks a user's memories against a query. Semantic and hybrid search need an embedder, set with `memory.NewMemoryWithEmbedder`.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/memory"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	ctx := context.Background()
+	apiKey := os.Getenv("OPENAI_API_KEY")
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"), models.WithAPIKey(apiKey))
+	if err != nil {
+		log.Fatal(err)
+	}
+	db, err := memorysqlite.NewSqliteMemoryDb("user_memories", "memory.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+	emb := embedder.NewOpenAIEmbedder(
+		embedder.WithAPIKey(apiKey),
+		embedder.WithModel("text-embedding-3-small"),
+	)
+
+	mem := memory.NewMemoryWithEmbedder(model, db, emb)
+	userID := "ava@example.com"
+
+	keyword, err := mem.SearchMemoriesKeyword(ctx, userID, "food allergies", 5)
+	if err != nil {
+		log.Fatal(err)
+	}
+	semantic, err := mem.SearchMemoriesSemantic(ctx, userID, "what can't she eat?", 5)
+	if err != nil {
+		log.Fatal(err)
+	}
+	hybrid, err := mem.SearchMemoriesHybrid(ctx, userID, "what can't she eat?", 5, 0.7)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for name, results := range map[string][]*memory.UserMemory{
+		"keyword": keyword, "semantic": semantic, "hybrid": hybrid,
+	} {
+		fmt.Println(name)
+		for _, m := range results {
+			fmt.Printf("  - %s\n", m.Memory)
+		}
+	}
+}
+```
+
+## Search Methods
+
+| Method | Needs embedder | Ranking |
+|--------|----------------|---------|
+| `SearchMemoriesKeyword(ctx, userID, query, limit)` | No | Share of query words found in the memory. |
+| `SearchMemoriesSemantic(ctx, userID, query, limit)` | Yes, returns an error without one | Cosine similarity between query and memory embeddings. |
+| `SearchMemoriesHybrid(ctx, userID, query, limit, semanticWeight)` | No, falls back to keyword search | `semanticWeight` x semantic score + (1 - `semanticWeight`) x keyword score. |
+
+<Note>
+Embeddings are computed at search time for every memory of the user, and not stored. Each semantic or hybrid search makes one embedding call per memory plus one for the query. Keep the memory list short with [Memory Optimization](/memory/working-with-memories/memory-optimization).
+</Note>
+
+The agent does not search memories. With `EnableUserMemories` it adds up to 10 of them to the system message. To put the most relevant ones in the prompt instead, search in your code and pass the result as context.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Choose an embedder | [Embedders](/knowledge/concepts/embedder/overview) |
+| Create and edit memories | [Working with Memories](/memory/working-with-memories/overview) |

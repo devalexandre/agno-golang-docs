@@ -1,0 +1,73 @@
+---
+title: Google Drive
+description: List files, read metadata, create folders and delete files in Google Drive.
+---
+
+List files, read metadata, create folders and delete files in Google Drive. The toolkit is `tools.GoogleDriveTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export GOOGLE_ACCESS_TOKEN=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewGoogleDriveTool("")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the ten most recent files in my Drive", true, true)
+}
+```
+
+`NewGoogleDriveTool(accessToken)` takes an OAuth access token and reads `GOOGLE_ACCESS_TOKEN` when it is empty. `DeleteFile` requires confirmation.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewGoogleDriveTool(accessToken string)` | `*GoogleDriveTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListFiles` | List files in Google Drive. |
+| `DownloadFile` | Get metadata for a Google Drive file. |
+| `CreateFolder` | Create a folder in Google Drive. |
+| `DeleteFile` | Delete a file from Google Drive. Requires confirmation. |
+
+The model sees each function as `GoogleDriveTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/google_drive.go)

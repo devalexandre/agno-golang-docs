@@ -1,0 +1,146 @@
+---
+title: Conversation Compaction
+sidebarTitle: Compaction
+description: "Fold the older runs of a long session into a generated summary so the request stays inside the context window."
+keywords: [compaction, context window, summary, long conversations, history, tokens]
+---
+
+**Compaction replaces the oldest part of a session's history with a summary when the request grows past a threshold. Recent runs stay verbatim; stored runs are never changed.**
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/compaction"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	ctx := context.Background()
+	apiKey := os.Getenv("OPENAI_API_KEY")
+
+	dbFile := "sessions.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{DBFile: &dbFile, TableName: "agno_sessions"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"), models.WithAPIKey(apiKey))
+	if err != nil {
+		log.Fatal(err)
+	}
+	summarizer, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"), models.WithAPIKey(apiKey))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "long-running-chat",
+		AddHistoryToMessages: true,
+		Compaction: &compaction.Config{
+			Model:             summarizer,
+			CompactAtTokens:   50_000, // fold when the request reaches 50k tokens
+			UncompactedRuns:   3,      // keep the last 3 runs verbatim
+			OnContextOverflow: true,   // also fold and retry once on a context-window error
+			Instructions:      "Keep every number, date and decision the user mentioned.",
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Let's continue planning the migration.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if rec := resp.Compaction; rec != nil {
+		fmt.Printf("folded %d messages (%d -> %d tokens)\n",
+			rec.MessagesCompacted, rec.TokensBefore, rec.TokensAfter)
+	}
+	fmt.Println(resp.TextContent)
+
+	// Fold now, without waiting for the threshold.
+	res, err := ag.Compact(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(res.Status, res.Message)
+
+	if rec := ag.GetCompactionRecord(); rec != nil {
+		fmt.Println(rec.Summary)
+	}
+	stats := ag.GetCompactionStats()
+	fmt.Printf("compactions=%d messages=%d\n", stats.Compactions, stats.MessagesCompacted)
+}
+```
+
+## How It Works
+
+1. Before each run, the agent estimates the size of the request (system message, history, input).
+2. When it reaches `CompactAtTokens`, the summarizer model writes a summary of everything except the last `UncompactedRuns` runs. A previous summary is folded into the new one.
+3. The request is rebuilt as: system message, summary, kept runs, input. `RunResponse.Compaction` describes the fold.
+4. With a `DB`, the record is saved in `SessionData["compaction"]`. A restarted process restores it and skips the folded runs.
+
+With `OnContextOverflow`, a request the provider rejects as too long is folded harder and retried once.
+
+Compaction needs `AddHistoryToMessages: true`.
+
+## Configuration
+
+`AgentConfig.Compaction` takes a `*compaction.Config`. Zero fields use the defaults.
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Model` | The agent's model | Writes the summary |
+| `CompactAtTokens` | 150000 | Fold when the request reaches this size. `compaction.NoThreshold` disables the automatic trigger. |
+| `UncompactedRuns` | 5 | Recent runs kept verbatim |
+| `UncompactedTokens` | 0 | Keep the recent tail by size instead. Exclusive with `UncompactedRuns`. |
+| `OnContextOverflow` | `false` | Fold and retry once on a context-window error. When set and `CompactAtTokens` is 0, there is no size trigger. |
+| `Instructions` | | Extra guidance appended to the summarizer prompt |
+| `CompactedTokenBudget` | 0 | Target length of the summary in tokens |
+| `EnforceTokenBudget` | `true` | Cut a summary over the budget at a line break |
+| `TokenCounter` | len/4 estimate | Your own token counter for the request |
+| `EnforceMinFoldRatio`, `MinFoldRatio` | `false`, 2.0 | Skip folds that would not shrink the context enough |
+
+## Modes
+
+| Need | Config |
+|------|--------|
+| Keep long chats bounded | `&compaction.Config{CompactAtTokens: 50_000}` |
+| Only react to context-window errors | `compaction.OverflowOnly()` |
+| Fold on demand | `CompactAtTokens: compaction.NoThreshold`, then `ag.Compact(ctx)` |
+
+With a size threshold, `NumHistoryRuns` is ignored: compaction decides what is replayed.
+
+## Inspecting
+
+| Method | Returns |
+|--------|---------|
+| `ag.Compact(ctx)` | `*compaction.Result` with `Status` (`compacted`, `no_history`, `nothing_to_fold`, `already_compacted`, `not_worth_it`, `summary_failed`, `not_enabled`) and `Message` |
+| `ag.GetCompactionRecord()` | The record in force: `Summary`, `MessagesCompacted`, `TokensBefore`, `TokensAfter` |
+| `ag.GetCompactionStats()` | Totals for the agent: `Compactions`, `MessagesCompacted`, `TokensBefore`, `TokensAfter` |
+
+`Compact`, `GetCompactionRecord` act on the agent's own session (`AgentConfig.SessionID`).
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Configure history | [Agent History](/history/agent/overview) |
+| Shrink tool results instead | [Compression](/compression/overview) |
+| Runnable offline example | `cookbook/agents/compaction` |

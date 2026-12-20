@@ -1,0 +1,92 @@
+---
+title: Plivo
+description: Send SMS, place calls and look up numbers with Plivo.
+---
+
+Send SMS, place calls and look up numbers with Plivo. The toolkit is `plivo.PlivoTools`, in package `github.com/devalexandre/agno-golang/agno/tools/plivo`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export PLIVO_AUTH_ID=***
+export PLIVO_AUTH_TOKEN=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/plivo"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{plivo.New(plivo.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Send an SMS to +15551234567 saying the meeting moved to 3pm", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `plivo.New(opts ...Option)` | `*PlivoTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAuthID(s string)` | Sets the Auth ID (default: PLIVO_AUTH_ID). |
+| `WithAuthToken(s string)` | Sets the Auth Token (default: PLIVO_AUTH_TOKEN). |
+| `WithBaseURL(u string)` | Overrides the REST API base URL. |
+| `WithLookupBaseURL(u string)` | Overrides the Lookup API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableSendSMS(v bool)` | Toggles SendSms (default true). |
+| `WithEnableMakeCall(v bool)` | Toggles MakeCall (default true). |
+| `WithEnableGetCallDetails(v bool)` | Toggles GetCallDetails (default true). |
+| `WithEnableListMessages(v bool)` | Toggles ListMessages (default true). |
+| `WithEnableListCalls(v bool)` | Toggles ListCalls (default true). |
+| `WithEnableLookupNumber(v bool)` | Toggles LookupNumber (default true). |
+| `WithAll()` | Registers every tool regardless of the enable flags. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SendSms` | Send an SMS message using Plivo. Returns the message UUID if successful, an error message otherwise. |
+| `MakeCall` | Place an outbound call using Plivo. Returns the call request UUID if successful, an error message otherwise. |
+| `GetCallDetails` | Get details about a specific call (state, duration, etc). |
+| `ListMessages` | List recent messages. |
+| `ListCalls` | List recent calls. |
+| `LookupNumber` | Look up carrier and line-type information for a phone number. |
+
+The model sees each function as `plivo_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/plivo)

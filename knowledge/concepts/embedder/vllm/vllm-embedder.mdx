@@ -1,0 +1,60 @@
+---
+title: vLLM Embedder
+description: "Embed text with a vLLM server using embedder.NewVLLMEmbedder."
+---
+
+`embedder.NewVLLMEmbedder` calls the OpenAI-compatible `/embeddings` endpoint of a vLLM server. Start one with `vllm serve BAAI/bge-small-en-v1.5`.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewVLLMEmbedder("http://localhost:8000/v1", "BAAI/bge-small-en-v1.5", "", 384)
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "vllm_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `baseURL` | `VLLM_BASE_URL`, then `http://localhost:8000/v1` | Server URL. |
+| `model` | `BAAI/bge-small-en-v1.5` | Model served by vLLM. |
+| `apiKey` | `VLLM_API_KEY` | Key when the server requires one. |
+| `dimensions` | `384` | Vector size. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `VLLM_BASE_URL` | Server URL when `baseURL` is empty |
+| `VLLM_API_KEY` | API key when `apiKey` is empty |
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

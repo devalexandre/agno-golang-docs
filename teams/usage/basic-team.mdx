@@ -1,0 +1,112 @@
+---
+title: Basic Team
+sidebarTitle: Basic Team
+description: "A coordinate-mode team with a web search agent and a finance agent."
+---
+
+A team with two specialized agents:
+
+1. **News Agent**: searches the web with DuckDuckGo
+2. **Finance Agent**: gets stock prices from Yahoo Finance
+
+Both members answer the request, then the leader merges their answers into one report.
+
+<Steps>
+
+  <Step title="Create a Go file">
+
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"os"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/team"
+    	"github.com/devalexandre/agno-golang/agno/tools"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    func main() {
+    	ctx := context.Background()
+    	model, err := chat.NewOpenAIChat(
+    		models.WithID("gpt-4o-mini"),
+    		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+    	)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	newsAgent, err := agent.NewAgent(agent.AgentConfig{
+    		Context: ctx,
+    		Name:    "News Agent",
+    		Role:    "Search the web for recent tech news",
+    		Model:   model,
+    		Tools:   []toolkit.Tool{tools.NewDuckDuckGoTool()},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	financeAgent, err := agent.NewAgent(agent.AgentConfig{
+    		Context: ctx,
+    		Name:    "Finance Agent",
+    		Role:    "Get stock prices and financial data",
+    		Model:   model,
+    		Tools:   []toolkit.Tool{tools.NewYFinanceTool()},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	researchTeam := team.NewTeam(team.TeamConfig{
+    		Context:      ctx,
+    		Name:         "Research Team",
+    		Model:        model,
+    		Members:      []*agent.Agent{newsAgent, financeAgent},
+    		Instructions: []string{"Combine the news and the stock data into one short report."},
+    	})
+
+    	resp, err := researchTeam.Run("What are the trending AI stories and how is NVDA stock doing?")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+
+  </Step>
+
+  <Step title="Initialize the module">
+    ```bash
+    go mod init basic-team
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+
+  <Step title="Export your OpenAI API key">
+
+    <CodeGroup>
+
+    ```bash Mac/Linux
+    export OPENAI_API_KEY="your_openai_api_key_here"
+    ```
+
+    ```bash Windows
+    $Env:OPENAI_API_KEY="your_openai_api_key_here"
+    ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Run the team">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>

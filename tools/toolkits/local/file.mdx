@@ -1,0 +1,74 @@
+---
+title: File
+description: Read, write, list, search and delete local files.
+---
+
+Read, write, list, search and delete local files. The toolkit is `tools.FileTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewFileTool(false)},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the Go files in the current directory", true, true)
+}
+```
+
+`NewFileTool(write)` sets whether writes are allowed; `NewFileToolWithWrite()` is the same as `NewFileTool(true)`. Paths are not restricted to a directory: for a scoped toolkit use [Workspace](/tools/toolkits/local/workspace) or [Local File System](/tools/toolkits/local/local-file-system).
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewFileTool(write bool)` | `*FileTool` |
+| `tools.NewFileToolWithWrite()` | `*FileTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ReadFile` | Read content from a file. |
+| `WriteFile` | Write content to a file. |
+| `GetFileInfo` | Get information about a file or directory. |
+| `ListDirectory` | List contents of a directory. |
+| `SearchFiles` | Search for files matching patterns. |
+| `CreateDirectory` | Create a directory. |
+| `DeleteFile` | Delete a file or directory. |
+
+The model sees each function as `FileTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/file_tool.go)

@@ -1,0 +1,133 @@
+---
+title: "Role-Based Access Control (RBAC)"
+sidebarTitle: "RBAC"
+description: "JWT scopes checked per route, per agent, team, or workflow, and inside tools."
+---
+
+Set `JWTConfig.Authorization` to check the token's scopes on every route:
+
+```go
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "rbac-os",
+	Agents: []*agent.Agent{support, billing},
+	JWT: &agnoos.JWTConfig{
+		VerificationKeys: []string{secret},
+		Algorithm:        "HS256",
+		Authorization:    true,
+		VerifyAudience:   true,
+		UserIsolation:    true,
+	},
+	Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+})
+
+token, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+	"sub":    "alice",
+	"aud":    "rbac-os",
+	"scopes": []string{"agents:support:read", "agents:support:run"},
+	"exp":    time.Now().Add(time.Hour).Unix(),
+}).SignedString([]byte(secret))
+```
+
+With this token, `GET /agents` lists only `support`, `POST /agents/support/runs` works, `POST /agents/billing/runs` and `GET /sessions` return `403`.
+
+<img
+  className="block dark:hidden"
+  src="/images/jwt-verification-light.png"
+  alt="JWT verification flow"
+/>
+
+<img
+  className="hidden dark:block"
+  src="/images/jwt-verification-dark.png"
+  alt="JWT verification flow"
+/>
+
+## Scope Format
+
+| Format | Example | Grants |
+|--------|---------|--------|
+| `resource:action` | `agents:read` | The action on every resource of the type |
+| `resource:<id>:action` | `agents:support:run` | The action on one resource |
+| `resource:*:action` | `agents:*:run` | Same as `resource:action` |
+| `agent_os:admin` | | Every route. Change it with `JWTConfig.AdminScope`. |
+
+The resource ID in a scope may be the component name or its generated ID (`agent_...`). `system:read` is accepted as an alias of `config:read`.
+
+## Default Route Scopes
+
+| Routes | Read | Write | Delete | Run |
+|--------|------|-------|--------|-----|
+| `/config`, `/models`, `/diagnostics` | `config:read` | | | |
+| `/agents/...` | `agents:read` | `agents:write` | `agents:delete` | `agents:run` (runs, cancel, resume, continue) |
+| `/teams/...` | `teams:read` | `teams:write` | `teams:delete` | `teams:run` |
+| `/workflows/...` | `workflows:read` | `workflows:write` | `workflows:delete` | `workflows:run` |
+| `/sessions/...` | `sessions:read` | `sessions:write` | `sessions:delete` | |
+| `/memories`, `/memory_topics`, `/user_memory_stats` | `memories:read` | `memories:write` | `memories:delete` | |
+| `/knowledge/...` | `knowledge:read` | `knowledge:write` | `knowledge:delete` | |
+| `/metrics/...` | `metrics:read` | `metrics:write` | | |
+| `/eval-runs/...` | `evals:read` | `evals:write` | `evals:delete` | |
+| `/schedules/...` | `schedules:read` | `schedules:write` | `schedules:delete` | |
+
+`agnoos.DefaultScopeMappings()` returns the full list. Routes without a mapping need only a valid token.
+
+Listing routes (`GET /agents`, `GET /teams`, `GET /workflows`) do not fail with per-resource scopes. They return only the components the token can read or run.
+
+## Custom Scope Mappings
+
+`ScopeMappings` overrides or extends the defaults. Keys are `"METHOD /path"`. `*` matches any characters, including `/`, and `{param}` placeholders work like `*`.
+
+```go
+JWT: &agnoos.JWTConfig{
+	VerificationKeys: []string{os.Getenv("JWT_PUBLIC_KEY")},
+	Authorization:    true,
+	ScopeMappings: map[string][]string{
+		"GET /reports":        {"reports:read"},
+		"POST /agents/*/runs": {"agents:run", "billing:use"},
+	},
+},
+```
+
+An exact path match wins. Otherwise the first matching pattern in order wins. An existing key keeps its position and gets the new scopes. A new key is appended, so a default pattern such as `GET /agents/*` still matches before a new `GET /agents/*/export`. Use new keys for custom routes outside the default paths, such as routes you add with `GetApp()`.
+
+## Checking Scopes in Handlers and Tools
+
+The middleware puts a `*agnoos.RunAuthorization` in the request context. Runs started by the request carry it too, so tools can check it.
+
+```go
+func refundTool(ctx context.Context, orderID string) (string, error) {
+	if err := agnoos.RequirePermission(ctx, "billing", "refund", ""); err != nil {
+		return "", err
+	}
+	return "refunded " + orderID, nil
+}
+
+router.GET("/reports", func(c *gin.Context) {
+	auth := agnoos.RunAuthorizationFromContext(c.Request.Context())
+	c.JSON(http.StatusOK, gin.H{"user": auth.Context.UserID, "scopes": auth.Context.Scopes, "admin": auth.IsAdmin()})
+})
+```
+
+| Function | Description |
+|----------|-------------|
+| `RunAuthorizationFromContext(ctx)` | The caller's authority, or `nil` when unauthenticated |
+| `RequirePermission(ctx, resource, action, id)` | Error unless the scopes grant `resource:action` (or `resource:id:action`). No-op when `Authorization` is off. |
+| `auth.Require(resource, action, id)` | Same check on a `RunAuthorization` value |
+| `auth.IsAdmin()` | Whether the token holds the admin scope |
+
+## User Isolation
+
+With `UserIsolation: true`, non-admin callers only see and modify their own sessions and memories. The `sub` claim (or `UserIDClaim`) becomes the `user_id` of their runs, whatever the request body says.
+
+## Error Responses
+
+| Status | Body | Cause |
+|--------|------|-------|
+| 401 | `Authorization header missing` | No token |
+| 401 | `Token has expired` | `exp` in the past |
+| 401 | `Invalid token: ...` | Bad signature, algorithm, or audience |
+| 403 | `{"detail":"Insufficient permissions","required_scopes":[...]}` | Missing scope |
+
+## Developer Resources
+
+- [JWT middleware](/agent-os/middleware/jwt)
+- [JWT and RBAC cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/jwt_auth)

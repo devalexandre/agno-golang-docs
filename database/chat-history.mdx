@@ -1,0 +1,102 @@
+---
+title: Chat History
+description: "Replay previous runs of a session in the model context with AddHistoryToMessages and NumHistoryRuns."
+keywords: [chat history, history, conversation history, multi-turn, context]
+---
+
+With a database and `AddHistoryToMessages: true`, the agent loads the stored runs of the current session and sends them with every request.
+
+```go
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Context:              ctx,
+	Model:                model,
+	DB:                   db,
+	SessionID:            "chat_123",
+	AddHistoryToMessages: true,
+	NumHistoryRuns:       3,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+ag.Run("My name is Sarah.")
+resp, _ := ag.Run("What's my name?")
+fmt.Println(resp.TextContent) // the agent knows: Sarah
+```
+
+Each stored run contributes the user message and the final assistant answer. History is loaded once per session and cached; a new process reloads it from the database.
+
+<Note>
+Without a `DB`, history lives only in memory and is lost when the process exits.
+</Note>
+
+## Control History Size
+
+| Field | Description |
+|-------|-------------|
+| `AddHistoryToMessages` | Include previous runs of the session in the request |
+| `NumHistoryRuns` | Number of most recent runs to include. `0` includes every stored run |
+| `MaxToolCallsFromHistory` | Keep at most this many tool calls from history |
+| `MaxCachedSessions` | Number of idle sessions kept in memory (least recently used are dropped and reloaded from the DB) |
+
+With a [compaction](/sessions/session-summaries) threshold set, compaction owns the replay window and `NumHistoryRuns` does not apply.
+
+## Per-Run Override
+
+Turn history on or off for a single run with a run option:
+
+```go
+resp, err := ag.Run("Start a new topic.", agent.WithAddHistoryToContext(false))
+```
+
+## Switch Sessions Per Run
+
+One agent can serve many sessions. Pass the session and user on each run:
+
+```go
+resp, err := ag.Run("What did I ask before?",
+	agent.WithSessionID("chat_456"),
+	agent.WithUserID("bob"),
+)
+```
+
+Runs of one user are never replayed to another. When a session belongs to a different user, the agent treats it as foreign and does not load or write its state.
+
+## On-Demand History
+
+Instead of sending history with every request, give the agent a tool to read it when needed:
+
+```go
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Context:                   ctx,
+	Model:                     model,
+	DB:                        db,
+	SessionID:                 "chat_123",
+	EnableReadChatHistoryTool: true,
+})
+```
+
+## Programmatic Access
+
+Read the stored runs through the agent's database:
+
+```go
+runs, err := ag.GetStorage().GetRunsForSession(ctx, "chat_123")
+if err != nil {
+	log.Fatal(err)
+}
+for _, run := range runs {
+	fmt.Printf("user: %s\nagent: %s\n\n", run.UserMessage, run.AgentMessage)
+}
+```
+
+Not every backend returns runs sorted. Sort by `CreatedAt` when order matters.
+
+## Teams
+
+A team with `TeamConfig.Storage` saves its conversation in the team session and reloads all of it when the team is created with the same `SessionID`. See [Session Storage](/database/session-storage#teams).
+
+## Developer Resources
+
+- [Session Storage](/database/session-storage)
+- [Cookbook: agent with storage](https://github.com/devalexandre/agno-golang/tree/main/cookbook/getting_started/06_agent_with_storage)

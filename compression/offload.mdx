@@ -1,0 +1,141 @@
+---
+title: Tool Result Offloading
+sidebarTitle: Offloading
+description: "Store oversized tool results as files and give the model a preview plus tools to search and page through them."
+keywords: [offload, tool results, large outputs, read_result, search_result, context]
+---
+
+**With offloading, a large tool result never enters the conversation. It is written to a file store, and the model gets a short envelope: a preview, the size and a result ID.**
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/fs"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/offload"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type logTool struct{ toolkit.Toolkit }
+
+type fetchParams struct {
+	Service string `json:"service" description:"Service name" required:"true"`
+}
+
+func (l *logTool) Fetch(p fetchParams) (interface{}, error) {
+	var b strings.Builder
+	for i := 1; i <= 3000; i++ {
+		fmt.Fprintf(&b, "INFO %s request=%d latency_ms=%d\n", p.Service, i, 20+i%50)
+	}
+	return b.String(), nil
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	logs := &logTool{Toolkit: toolkit.NewToolkit()}
+	logs.Name = "logs"
+	logs.Register("fetch", "Fetch the latest logs of a service", logs, logs.Fetch, fetchParams{})
+
+	store, err := offload.NewResultStore(
+		fs.NewLocalBackend("offload"),
+		offload.WithThresholdChars(8000),
+		offload.WithPreview(10, 800),
+		offload.WithTTL(24*time.Hour),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:            context.Background(),
+		Model:              model,
+		SessionID:          "incident-77",
+		Tools:              []toolkit.Tool{logs},
+		OffloadToolResults: store,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Fetch the checkout logs and tell me the slowest request.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+
+	refs, err := store.LiveIDs("incident-77", 10)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range refs {
+		fmt.Printf("%s %s %d bytes\n", r.ResultID, r.ToolName, r.SizeBytes)
+	}
+}
+```
+
+The `logs_fetch` result is about 120 KB. The model sees a 10-line preview and can call `search_result` and `read_result` to find the slowest request.
+
+## How It Works
+
+1. Every tool of the agent is wrapped. A result longer than the threshold is written to the store, in a namespace per session.
+2. The model receives the envelope: head and tail of the result, its size, line count and result ID.
+3. The agent adds two tools and an instruction to use them:
+
+| Tool | Parameters | Returns |
+|------|------------|---------|
+| `read_result` | `result_id`, `start_line`, `end_line`, `start_char`, `max_chars` | One page: up to 400 lines or 16000 characters, and where to continue |
+| `search_result` | `result_id`, `pattern` (regex), `context_lines` | Up to 20 matching excerpts with line numbers |
+
+Writing costs no model call and loses nothing. If the store refuses a write (size or quota), the envelope says so and the run continues with a head-and-tail preview.
+
+## Store Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `offload.WithThresholdChars(n)` | 16000 | Offload results longer than `n` characters |
+| `offload.WithPreview(lines, chars)` | 20, 1200 | Size of the preview in the envelope |
+| `offload.WithTTL(d)` | none | Expire stored results after `d` |
+| `offload.WithIndex(idx)` | file index on the backend | Where the index rows live |
+
+| Constructor | Storage |
+|-------------|---------|
+| `offload.NewResultStore(fs.NewLocalBackend(dir), opts...)` | Files under `dir` |
+| `offload.NewMemoryResultStore(opts...)` | Process memory, for tests |
+
+Limits: 8 MB per result, 200 MB per session namespace.
+
+## Managing Stored Results
+
+| Method | Description |
+|--------|-------------|
+| `LiveIDs(sessionID, limit)` | Results of a session |
+| `Payload(resultID)` | The full text, for your code |
+| `Read(...)`, `Search(...)` | What the tools call |
+| `DeleteForSessions(ids...)` | Delete the results of sessions |
+| `SweepExpired(now)` | Delete expired results |
+
+`ag.ResultStore()` returns the store of an agent.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Shrink results with a model instead | [Compression](/compression/overview) |
+| Runnable offline example | `cookbook/offload/tool_result_offloading` |

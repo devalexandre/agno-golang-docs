@@ -1,0 +1,78 @@
+---
+title: llamafile
+sidebarTitle: llamafile
+description: Run local models with llamafile in Agno-Go agents.
+---
+
+`llamafile.NewLlamafileChat` connects an agent to a local [llamafile](https://github.com/Mozilla-Ocho/llamafile) server through its OpenAI-compatible API. The server answers with the model it was started with, whatever the model ID.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/llamafile"
+)
+
+func main() {
+	model, err := llamafile.NewLlamafileChat(
+		models.WithID("LLaMA_CPP"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+No key is needed unless the server was started with `--api-key`. Then set `LLAMAFILE_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export LLAMAFILE_API_KEY=***
+```
+
+```bash Windows
+setx LLAMAFILE_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `LLaMA_CPP` |
+| API key | `models.WithAPIKey` | `LLAMAFILE_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `http://127.0.0.1:8080/v1` |
+| Factory string | `factory.GetModel` | `llamafile:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

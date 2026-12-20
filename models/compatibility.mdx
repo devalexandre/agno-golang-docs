@@ -1,0 +1,78 @@
+---
+title: Compatibility
+sidebarTitle: Compatibility
+description: Tool calling, streaming, structured output and media input support for each Agno-Go model provider.
+keywords: [model compatibility, model features, multimodal, tool calling]
+---
+
+Support depends on the client a provider uses. Most providers reuse the OpenAI-compatible client, so they share its features.
+
+| Client | Providers | Tool calling | Streaming | Media input sent |
+| ------ | --------- | :----------: | :-------: | ---------------- |
+| OpenAI Chat Completions | OpenAI, Azure OpenAI, every OpenAI-compatible provider (Groq, Mistral, xAI, DeepSeek, Together, OpenRouter, vLLM, LM Studio, ...) | Yes | Yes | Images, audio, files |
+| OpenAI Responses | OpenAI Responses, Azure OpenAI Responses, Ramp Router, Open Responses endpoints | Yes | Yes | Images, files |
+| Anthropic | Anthropic | Yes | Yes | Images, files |
+| Gemini | Google Gemini, Vertex AI | Yes | Yes | Images, audio, video, files |
+| Ollama | Ollama (local and cloud) | Yes | Yes | None |
+| watsonx | IBM watsonx | Yes | Yes | None |
+| Bedrock Converse | AWS Bedrock | No | Yes | None |
+
+All providers support structured output through the agent's `OutputSchema`: the agent adds the JSON schema to the prompt and parses the answer. No provider uses native structured-output modes yet.
+
+The OpenAI-compatible client sends media in OpenAI format whatever the endpoint. Whether the endpoint accepts it depends on the provider and model.
+
+## Check media support before a call
+
+`models.CapabilitiesFor` reports the media a provider accepts, keyed by the factory provider name. `models.UnsupportedMedia` lists the kinds in a message that the provider would reject:
+
+```go main.go
+package main
+
+import (
+	"fmt"
+
+	"github.com/devalexandre/agno-golang/agno/models"
+)
+
+func main() {
+	msg := models.Message{
+		Role:    models.TypeUserRole,
+		Content: "Describe this image.",
+		Images:  []models.Image{{URL: "https://example.com/cat.png"}},
+	}
+
+	if missing := models.UnsupportedMedia("deepseek", msg); len(missing) > 0 {
+		fmt.Println("deepseek cannot take:", missing) // [images]
+	}
+
+	caps := models.CapabilitiesFor("google")
+	fmt.Println(caps.Vision, caps.Audio, caps.Video, caps.Files) // true true true true
+}
+```
+
+| Provider key | Vision | Audio | Video | Files |
+| ------------ | :----: | :---: | :---: | :---: |
+| `openai`, `azure` | Yes | Yes | | Yes |
+| `anthropic` | Yes | | | Yes |
+| `google`, `vertexai` | Yes | Yes | Yes | Yes |
+| `aws` | Yes | | | Yes |
+| `groq`, `mistral`, `xai`, `ollama`, `openrouter`, `together`, `fireworks`, `nvidia`, `meta`, `litellm`, `vllm` | Yes | | | |
+| `cohere`, `deepseek`, `perplexity`, `huggingface`, `maritaca` and any provider not listed | | | | |
+
+<Warning>
+The agent does not call these checks for you. The table describes the provider APIs, and two clients lag behind it: the Bedrock and Ollama clients send text only, even though `aws` and `ollama` report vision support.
+</Warning>
+
+## Not supported yet
+
+| Feature | Status |
+| ------- | ------ |
+| Audio and image output (`MessageResponse.AudioOutput`, `ImageOutput`) | Fields exist; no client fills them |
+| Response caching | Not available |
+| Provider prompt caching controls | Not available |
+| Native structured outputs and strict tools | Not available |
+
+## Next steps
+
+- [Model providers](/models/providers/model-index)
+- [Fallback models](/models/fallback)

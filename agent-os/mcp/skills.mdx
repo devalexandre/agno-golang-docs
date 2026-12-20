@@ -1,0 +1,115 @@
+---
+title: "MCP Skills"
+description: "Publish skills from an MCP server with the io.modelcontextprotocol/skills extension and load them into agents connected to that server."
+keywords: [agentos, mcp, skills, skills extension]
+---
+
+`Config.Skills` publishes the active skills of a folder. An agent connected to the server loads them with `MCPTool.Skills`.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/os/mcpserver"
+	"github.com/devalexandre/agno-golang/agno/skill"
+	"github.com/devalexandre/agno-golang/agno/tools/mcp"
+	"github.com/modelcontextprotocol/go-sdk/extensions/skills"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func serve() {
+	local, err := skill.NewSkills(skill.NewLocalSkills("./skills"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	server, err := mcpserver.New(nil, &mcpserver.Config{
+		Name:      "billing",
+		Skills:    local,
+		Stateless: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(http.ListenAndServe("localhost:7777", server))
+}
+
+func main() {
+	go serve()
+	ctx := context.Background()
+
+	billing, err := mcp.NewMCPToolWithTransport("billing", &sdk.StreamableClientTransport{Endpoint: "http://localhost:7777/mcp"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := billing.Connect(ctx); err != nil {
+		log.Fatal(err)
+	}
+	defer billing.Close()
+
+	loader := billing.Skills(mcp.WithSkillApproval(func(entry *skills.Skill) bool {
+		files, _ := entry.Resources.List()
+		for _, f := range files {
+			fmt.Printf("  %s (%d bytes, %s)\n", f.URI, f.Size, f.Digest)
+		}
+		return true
+	}))
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	support, err := agent.NewAgent(agent.AgentConfig{
+		Context:            ctx,
+		Name:               "Support",
+		Model:              model,
+		CustomSkillsLoader: loader,
+		SkillsToUse:        []string{"billing:refunds"},
+		Instructions:       "Use the billing:refunds skill to decide refunds.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	run, err := support.Run("A customer bought a 450 dollar chair 10 days ago and wants a refund. What is the decision?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(run.TextContent)
+}
+```
+
+`./skills` holds one folder per skill, each with a `SKILL.md`. In an AgentOS, put the same `Config` in `AgentOSOptions.Protocols.MCP`.
+
+## Server
+
+| Behavior | Detail |
+|----------|--------|
+| Methods | `skills/list`, `skills/get`, and one resource per file |
+| Files served | Every non-hidden file in the skill folder, to anyone who can reach the server |
+| Reload | Files are read once by `mcpserver.New`. Changes need a new server |
+| Protocol | `Stateless: true` serves MCP 2026-07-28, the version the extension targets |
+
+## Client
+
+| Behavior | Detail |
+|----------|--------|
+| Naming | Each skill is named `<MCPTool name>:<skill name>`, so it never replaces a local skill or one from another server |
+| Loading | `Load` fetches only the list. Each file is read when the model asks for it and checked against the SHA-256 digest in the list |
+| Approval | `WithSkillApproval` decides skill by skill. Store the digests with the approval and ask again when they change. Without it, every valid skill is loaded |
+| Scripts | Readable, never executed. `allowed-tools` is ignored |
+| Skipped | Skills with dynamic content, and skills over 512 files or 16 MiB, with a warning |
+
+Call `Connect` before `Skills`. The loader works anywhere a `skill.SkillLoader` is accepted: `AgentConfig.CustomSkillsLoader` or `skill.NewSkills`.
+
+## Developer Resources
+
+- [AgentOS as MCP server](/agent-os/mcp/mcp)
+- [MCP client tools](/tools/mcp/overview)
+- Cookbook: `cookbook/os/mcp_skills`

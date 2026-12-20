@@ -1,0 +1,70 @@
+---
+title: Telemetry
+sidebarTitle: Telemetry
+description: agno-go sends no usage data. AgentOS can export OpenTelemetry spans of its HTTP requests to your own collector.
+keywords: telemetry, privacy, data collection, opentelemetry, agentos
+---
+
+agno-go collects no usage data and makes no calls home. The only network traffic is the traffic you configure: model providers, tools, databases, and the tracing exporters you set up.
+
+## Trace AgentOS Requests
+
+Set `Telemetry: true` to trace every HTTP request served by AgentOS:
+
+```go agentos_telemetry.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	assistant, err := agent.NewAgent(agent.AgentConfig{
+		Context: context.Background(),
+		Name:    "assistant",
+		Model:   model,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:      "my-os",
+		Agents:    []*agent.Agent{assistant},
+		Telemetry: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(app.Serve())
+}
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=localhost:4318
+go run agentos_telemetry.go
+```
+
+AgentOS sets up an OTLP/HTTP exporter (insecure HTTP, batched) to `OTEL_EXPORTER_OTLP_ENDPOINT`, or `localhost:4318` when unset, with the OS name as `service.name`. Each request gets a span named `<METHOD> <route>` with `http.method`, `http.url`, `http.route`, and `http.status_code`. The tracer provider is installed as the OpenTelemetry global provider.
+
+Telemetry is off by default.
+
+| Goal | Use |
+|------|-----|
+| Trace HTTP requests to AgentOS | `AgentOSOptions.Telemetry` |
+| Trace agent, team, and workflow runs with tokens and cost | [Tracing](/tracing/overview) |
+
+## Developer Resources
+
+- [Tracing basic setup](/tracing/basic-setup)
+- [OpenTelemetry backends](/observability/overview)

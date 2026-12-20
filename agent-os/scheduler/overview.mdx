@@ -1,0 +1,149 @@
+---
+title: Scheduler
+description: "Serve the /schedules API on an AgentOS so schedules call your agents, teams, and workflows over HTTP."
+---
+
+Mount `scheduler.RegisterRoutes` on the AgentOS router and start a poller that calls the AgentOS run endpoints:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"database/sql"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	_ "modernc.org/sqlite"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/scheduler"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	reporter, err := agent.NewAgent(agent.AgentConfig{Context: ctx, Name: "reporter", Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:   "scheduled-os",
+		Agents: []*agent.Agent{reporter},
+		Settings: &agnoos.AgentOSSettings{
+			Host:        "0.0.0.0",
+			Port:        7777,
+			EnableCORS:  true,
+			SecurityKey: os.Getenv("OS_SECURITY_KEY"),
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	db, err := sql.Open("sqlite", "scheduler.db?_pragma=busy_timeout(5000)")
+	if err != nil {
+		log.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	store, err := scheduler.NewSQLStore(db, scheduler.SQLite, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := store.Migrate(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	// Fires schedules by calling this AgentOS over HTTP.
+	exec := &scheduler.HTTPExecutor{BaseURL: "http://localhost:7777", Token: os.Getenv("OS_SECURITY_KEY")}
+	sched := scheduler.New(store, exec)
+	sched.Start(ctx)
+	defer sched.Stop(ctx) //nolint:errcheck
+
+	router := app.GetApp()
+	scheduler.RegisterRoutes(router.Group("/"), scheduler.NewManager(store), scheduler.RouterOptions{
+		Scheduler: sched,
+		UserID: func(c *gin.Context) *string {
+			auth := agnoos.RunAuthorizationFromContext(c.Request.Context())
+			if auth == nil || auth.IsAdmin() {
+				return nil
+			}
+			return &auth.Context.UserID
+		},
+	})
+
+	srv := &http.Server{Addr: ":7777", Handler: router, ReadTimeout: time.Minute, WriteTimeout: 5 * time.Minute}
+	log.Fatal(srv.ListenAndServe())
+}
+```
+
+`HTTPExecutor` fires each schedule by calling its endpoint on the AgentOS (`POST /agents/reporter/runs` with `stream=false`). The scheduler and AgentOS share one process here, but the poller can run anywhere that reaches the API.
+
+Because `GetApp()` adds routes, serve the router yourself. `app.Serve()` would build a new router without `/schedules`. See [Custom routes](/agent-os/custom-fastapi/overview).
+
+## Create a Schedule
+
+```bash
+curl -X POST http://localhost:7777/schedules \
+  -H "Authorization: Bearer $OS_SECURITY_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "daily-report",
+    "cron_expr": "0 9 * * MON-FRI",
+    "timezone": "America/Sao_Paulo",
+    "endpoint": "/agents/reporter/runs",
+    "payload": {"message": "Summarize the daily metrics."},
+    "max_retries": 2
+  }'
+```
+
+Use `target_type` and `target_id` instead of `endpoint` to point at a component. Use `interval_seconds` or `run_at` (Unix seconds) instead of `cron_expr` for interval and one-shot schedules.
+
+## Scheduler API
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/schedules` | List (`enabled`, `limit`, `page`) |
+| POST | `/schedules` | Create |
+| GET | `/schedules/{id}` | Get |
+| PATCH | `/schedules/{id}` | Update fields |
+| DELETE | `/schedules/{id}` | Delete |
+| POST | `/schedules/{id}/enable` | Enable and compute the next run |
+| POST | `/schedules/{id}/disable` | Disable |
+| POST | `/schedules/{id}/trigger` | Run now. Does not move `next_run_at`. |
+| POST | `/schedules/{id}/cancel` | Cancel executions in flight |
+| GET | `/schedules/{id}/runs` | Run history, newest first |
+| GET | `/schedules/{id}/runs/{run_id}` | One run |
+
+`trigger` and `cancel` answer `503 Scheduler is not running` when `RouterOptions.Scheduler` is nil.
+
+## Owners and RBAC
+
+`RouterOptions.UserID` returns the owner of each request. Non-nil values scope every read and write to that owner, and the owner becomes the `user_id` of the scheduled runs. Returning `nil` gives unscoped (admin) access.
+
+With JWT RBAC on, the default scope mappings already cover `/schedules` (`schedules:read`, `schedules:write`, `schedules:delete`). See [RBAC](/agent-os/security/rbac).
+
+## Key Concepts
+
+| Concept | Description |
+|---------|-------------|
+| Schedule | Timing (cron, interval, once, or on demand), target endpoint, payload, retry settings |
+| Run | One execution: `attempt`, `status` (`running`, `success`, `failed`, `paused`, `cancelled`, `timeout`), `run_id`, `session_id`, `output`, `error` |
+| Poller | `scheduler.Scheduler`: claims due schedules and records runs |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Use the scheduler from Go, without HTTP | [Scheduler SDK](/scheduler/overview) |
+| Schedule cookbook with SQLite and HTTP routes | [cookbook/scheduler/http_routes](https://github.com/devalexandre/agno-golang/tree/main/cookbook/scheduler/http_routes) |

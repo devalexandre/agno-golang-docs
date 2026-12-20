@@ -1,0 +1,152 @@
+---
+title: Structured Input
+sidebarTitle: Agent
+description: "Pass Go structs and maps to Agent.Run and validate them with InputSchema."
+---
+
+`Agent.Run` accepts any value. Non-string values are marshalled to JSON and sent as the user message. Set `InputSchema` to convert every input to one struct type and reject inputs that do not fit.
+
+```go structured_input.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+type ResearchTopic struct {
+	Topic          string   `json:"topic"`
+	FocusAreas     []string `json:"focus_areas"`
+	TargetAudience string   `json:"target_audience"`
+	SourcesNeeded  int      `json:"sources_needed"`
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		Instructions: "Write a short research brief for the requested topic.",
+		InputSchema:  &ResearchTopic{},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// A struct of the schema type
+	resp, err := ag.Run(ResearchTopic{
+		Topic:          "AI agents",
+		FocusAreas:     []string{"tool use", "memory"},
+		TargetAudience: "Go developers",
+		SourcesNeeded:  3,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+
+	// A map, converted to ResearchTopic
+	resp, err = ag.Run(map[string]interface{}{
+		"topic":           "Vector databases",
+		"focus_areas":     []string{"indexing"},
+		"target_audience": "Backend engineers",
+		"sources_needed":  2,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+
+	// A JSON string; text that is not JSON is rejected
+	_, err = ag.Run("tell me about agents")
+	fmt.Println(err)
+}
+```
+
+## Accepted Inputs
+
+With `InputSchema: &ResearchTopic{}`:
+
+| Input | Result |
+|-------|--------|
+| `ResearchTopic{...}` or `&ResearchTopic{...}` | Sent as JSON |
+| `map[string]interface{}` | Converted to `ResearchTopic`, then sent as JSON |
+| Other struct | Converted through JSON to `ResearchTopic` |
+| JSON `string` | Parsed and checked against `ResearchTopic` |
+| Plain text `string` | Rejected: `failed to parse input string as JSON` |
+
+Without `InputSchema`, structs and maps are marshalled to JSON as they are, and strings are sent unchanged.
+
+<Warning>
+Pass a pointer, `&ResearchTopic{}`, as `InputSchema`. A struct value only works when the input has exactly that type; maps and JSON strings fail to convert.
+</Warning>
+
+## What Is Checked
+
+`InputSchema` checks that the input decodes into the struct with `encoding/json`. A type mismatch, such as a string for an `int` field, is an error. Missing fields are allowed and stay at their zero value.
+
+## Field Rules
+
+`InputSchema` does not read field tags. For rules such as required fields and ranges, call `agent.ValidateInputSchema` before the run:
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+)
+
+type SignupRequest struct {
+	Email string `json:"email" required:"true"`
+	Age   int    `json:"age" min:"18" max:"120"`
+	Plan  string `json:"plan" oneof:"free,pro,enterprise"`
+	Bio   string `json:"bio" maxlen:"280"`
+}
+
+func main() {
+	req := SignupRequest{Email: "", Age: 16, Plan: "gold"}
+
+	if err := agent.ValidateInputSchema(&SignupRequest{}, req); err != nil {
+		fmt.Println(err)
+		return
+	}
+}
+```
+
+| Tag | Applies to | Rule |
+|-----|-----------|------|
+| `required:"true"` | Any field | Not the zero value |
+| `min`, `max` | Numbers | Inclusive bounds |
+| `minlen`, `maxlen` | Strings, slices | Length bounds |
+| `oneof:"a,b,c"` | Any field | Value is one of the list |
+
+When the input has the schema type and implements `Validate() error` (the `agent.InputSchema` interface), `ValidateInputSchema` calls `Validate` instead of reading the tags. The `pattern` tag is accepted but not enforced.
+
+To reject inputs inside the agent, return an error from a [pre-run hook](/hooks/usage/agent/input-validation-pre-hook).
+
+## Handling Errors
+
+Validation errors are returned by `Run` before the model is called:
+
+```go
+_, err := ag.Run("tell me about agents")
+if err != nil {
+	fmt.Println("invalid input:", err)
+}
+```
+
+## Developer Resources
+
+- [Input schema example](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/input_and_output/input)
+- [Structured output](/input-output/structured-output/agent)

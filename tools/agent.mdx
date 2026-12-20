@@ -1,0 +1,74 @@
+---
+title: Agent Tools
+description: Pass toolkits and function tools to an agent through AgentConfig.Tools.
+---
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+// celsiusToFahrenheit converts a temperature.
+func celsiusToFahrenheit(c float64) (float64, error) {
+	return c*9/5 + 32, nil
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model: model,
+		Tools: []toolkit.Tool{
+			tools.NewWeatherTool(),
+			tools.NewToolFromFunction(celsiusToFahrenheit, "Convert Celsius to Fahrenheit"),
+		},
+		ShowToolsCall: true,
+		Markdown:      true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What is the temperature at latitude 38.72, longitude -9.14, in Fahrenheit?", true, true)
+}
+```
+
+The agent gets two tools: the built-in `WeatherTool` toolkit and a function wrapped with `NewToolFromFunction`. `ShowToolsCall` prints each tool call.
+
+## Tool settings on `AgentConfig`
+
+| Field | Description |
+| :--- | :--- |
+| `Tools` | Toolkits and function tools the model can call. |
+| `ShowToolsCall` | Print tool calls when printing the response. |
+| `ToolBeforeHooks` / `ToolAfterHooks` | Functions run around every tool call. See [Tool Hooks](/tools/hooks). |
+| `ToolGuardrails` | Guardrails that validate each tool call before it runs. |
+| `OffloadToolResults` | Store oversized tool results and give the model tools to read them back. |
+| `EnableReadToolCallHistoryTool` | Add a default tool that reads earlier tool calls. |
+| `EnableReadChatHistoryTool` | Add a default tool that reads the chat history. |
+
+## Next steps
+
+| Task | Guide |
+| :--- | :--- |
+| Write a function tool | [Functions as Tools](/tools/creating-tools/functions) |
+| Write a toolkit | [Custom Toolkits](/tools/creating-tools/toolkits) |
+| Add or remove tools after creation | [Updating an Agent's Tools](/tools/attaching-tools) |
+| Expose only some methods of a toolkit | [Including and excluding tools](/tools/selecting-tools) |
+| Ask for approval before a tool runs | [Human-in-the-loop](/hitl/overview) |
+
+## Developer Resources
+
+- [Built-in toolkits](/tools/toolkits/overview)
+- [Agent source](https://github.com/devalexandre/agno-golang/tree/main/agno/agent)

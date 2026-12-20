@@ -1,0 +1,193 @@
+---
+title: "AgentOS as MCP Server"
+description: "Serve the agents, teams, and workflows of an AgentOS to MCP clients over streamable HTTP."
+keywords: [agentos, mcp, mcp server, expose as mcp, mcpserver]
+---
+
+Mount an MCP server on your AgentOS with `AgentOSOptions.Protocols.MCP`. MCP clients connect to `/mcp` and run your agents as tools.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	agentOS "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/os/component"
+	"github.com/devalexandre/agno-golang/agno/os/mcpserver"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	assistant, err := agent.NewAgent(agent.AgentConfig{
+		Context:     context.Background(),
+		Name:        "Assistant",
+		Description: "A concise, helpful assistant",
+		Model:       model,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	aos, err := agentOS.NewAgentOS(agentOS.AgentOSOptions{
+		OSID:     "mcp-os",
+		Agents:   []*agent.Agent{assistant},
+		Settings: &agentOS.AgentOSSettings{Port: 7777, Host: "localhost"},
+		Protocols: agentOS.ProtocolOptions{MCP: &mcpserver.Config{
+			DefaultTools: true,
+			Expose: []mcpserver.Exposure{
+				{Component: component.FromAgent(assistant), Name: "ask_assistant"},
+			},
+		}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := aos.Serve(); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+The server is available at `http://localhost:7777/mcp`. Connect any MCP client to it, for example `npx @modelcontextprotocol/inspector`.
+
+`AgentOSOptions.EnableMCP: true` with no `Protocols.MCP` serves every default tool, the same as `DefaultTools: true`.
+
+## Serve without an AgentOS
+
+`mcpserver.New` returns an `http.Handler`. Pass `nil` as the registry and publish components with `Expose`:
+
+```go
+server, err := mcpserver.New(nil, &mcpserver.Config{
+	Name:   "assistant",
+	Expose: []mcpserver.Exposure{{Component: component.FromAgent(assistant), Name: "ask_assistant"}},
+})
+if err != nil {
+	log.Fatal(err)
+}
+log.Fatal(http.ListenAndServe("localhost:7777", server))
+```
+
+## Choosing the Tools
+
+A non-nil `Config` publishes nothing until you choose:
+
+| Field | Publishes |
+|-------|-----------|
+| `DefaultTools: true` | The built-in tools below, filtered by `IncludeTags` / `ExcludeTags` |
+| `Expose` | One named tool per agent, team, or workflow (`ask_assistant` instead of `run_agent(agent_id=...)`) |
+| `LifecycleTools: true` | `continue_run` and `cancel_run`, limited to the exposed components |
+| `Tools` | Your own tools, as `mcpserver.CustomTool`. `mcpserver.FromToolkit(tk)` converts an Agno toolkit |
+| `Skills` | Skills through the MCP Skills extension. See [MCP Skills](/agent-os/mcp/skills) |
+
+```go
+// Only the exposed agent, with its run lifecycle tools.
+cfg := &mcpserver.Config{
+	Expose:         []mcpserver.Exposure{{Component: component.FromAgent(assistant), Name: "ask_assistant"}},
+	LifecycleTools: true,
+}
+
+// Every built-in tool except the session tools.
+cfg = &mcpserver.Config{
+	DefaultTools: true,
+	ExcludeTags:  []string{mcpserver.TagSession},
+}
+```
+
+### Built-in Tools
+
+| Tool | Tags | Description |
+|------|------|-------------|
+| `get_agentos_config` | `core` | Lists the agents, teams, and workflows with their IDs, and the database IDs |
+| `run_agent` | `core` | Runs an agent: `agent_id`, `message`, optional `session_id`, `user_id` |
+| `run_team` | `core` | Runs a team: `team_id`, `message`, optional `session_id`, `user_id` |
+| `run_workflow` | `core` | Runs a workflow: `workflow_id`, `message`, optional `session_id`, `user_id` |
+| `continue_run` | `core`, `lifecycle` | Continues a `PAUSED` run: `run_id`, `session_id`, `requirements`, and one of `agent_id` / `team_id` / `workflow_id` |
+| `cancel_run` | `core`, `lifecycle` | Cancels a running run: `run_id` and one of `agent_id` / `team_id` / `workflow_id` |
+| `get_sessions` | `session` | Lists sessions, newest first, with paging and sorting |
+| `get_session_runs` | `session` | Reads the runs of a session |
+
+The session tools need a session store. In an AgentOS it is set from the AgentOS database.
+
+## Run Results and the Run Lifecycle
+
+A run tool returns the response text, plus structured content with `run_id`, `session_id`, `status`, `content`, and the owning component ID. Set `ResultMode: mcpserver.ResultFull` to return the full run instead.
+
+| Status | What the client does |
+|--------|----------------------|
+| `COMPLETED` | Reads `content` |
+| `PAUSED` | Resolves `requirements` and calls `continue_run` with them |
+| `CANCELLED` | The run was stopped by `cancel_run` or the REST cancel endpoint |
+| `ERROR` | The tool result has `isError` set |
+
+A run pauses when one of its tools needs confirmation, user input, or an external result. See [Human-in-the-loop](/hitl/overview). When the client supports elicitation, the server asks the client's user instead of returning `PAUSED`. See [Elicitation](/agent-os/mcp/elicitation).
+
+`cancel_run` stops a run by ID: a run started over REST, by another client, or a long MCP call whose ID you know. To stop a call you started yourself, use [MCP Tasks](/agent-os/mcp/tasks) and `tasks/cancel`.
+
+## Security
+
+```go
+cfg := &mcpserver.Config{
+	DefaultTools: true,
+	Authenticate: func(r *http.Request) (*mcpserver.Identity, error) {
+		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if token != os.Getenv("MCP_TOKEN") {
+			return nil, errors.New("invalid token")
+		}
+		return &mcpserver.Identity{UserID: r.Header.Get("X-User-ID")}, nil
+	},
+	AllowedHosts:   []string{"mcp.example.com"},
+	AllowedOrigins: []string{"https://app.example.com"},
+}
+```
+
+| Field | Effect |
+|-------|--------|
+| `Authenticate` | Resolves the caller. An error answers 401. The identity's `UserID` replaces the `user_id` argument of every tool |
+| `Authorize` | Per-request gate on the user ID. `false` answers 401 before any tool runs |
+| `Authenticated` | Tells the server an outer layer already authenticates requests |
+| `AllowedHosts` | Host and Origin checks against DNS rebinding. Localhost is always allowed. An open server (no `Authenticate`) with nil `AllowedHosts` accepts localhost only |
+| `AllowedOrigins` | Browser origins allowed to call from another host |
+| `DisableHostCheck` | Opts an open server out of the localhost-only default |
+
+In an AgentOS with a security key, the MCP server requires the same bearer token unless you set `Authenticate`.
+
+## Config Reference
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Name`, `Version`, `Instructions` | AgentOS values | Sent in the `initialize` response |
+| `DefaultTools` | `false` | Publishes the built-in tools |
+| `IncludeTags`, `ExcludeTags` | all but `lifecycle` | Filters built-in tools by tag (`core`, `session`, `lifecycle`) |
+| `Expose` | none | Components published as named tools (`Name`, `Description`) |
+| `LifecycleTools` | `false` | Adds `continue_run` / `cancel_run` for exposed components |
+| `Tools` | none | Custom tools |
+| `Skills` | nil | Skills served through the MCP Skills extension |
+| `DisableElicitation` | `false` | Always return paused runs as `PAUSED` |
+| `EnableTasks` | `false` | Serves the MCP Tasks extension |
+| `ResultMode` | `"trimmed"` | `"full"` returns the whole run |
+| `MaxMessageLength`, `MaxIDLength`, `MaxPageSize` | 100000, 256, 100 | Bounds on tool arguments |
+| `Path`, `PathAliases` | `/mcp` | Transport paths |
+| `RootHost` | none | Serves `/`, `/server-card`, and `/server/tools` on that exact host |
+| `DisableServerCard` | `false` | Turns off `{path}/server-card` |
+| `DisableToolRunEndpoint` | `false` | Turns off `POST {path}/server/tools/{name}/run` |
+| `ToolRunTimeout` | 120s | Timeout of one tool-run endpoint call |
+| `Stateless` | `false` | Serves the transport without MCP sessions. Required for MCP 2026-07-28 clients over HTTP |
+| `JSONResponse` | `false` | Answers with `application/json` instead of SSE |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Ask the client's user when a run pauses | [Elicitation](/agent-os/mcp/elicitation) |
+| Run long agents in the background | [MCP Tasks](/agent-os/mcp/tasks) |
+| Publish skills to MCP clients | [MCP Skills](/agent-os/mcp/skills) |
+| Give your agents MCP tools | [MCP tools in AgentOS](/agent-os/mcp/tools) |
+| Complete example | [Enable AgentOS MCP](/agent-os/usage/mcp/enable-mcp-example) |

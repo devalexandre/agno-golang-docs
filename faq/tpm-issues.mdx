@@ -1,0 +1,38 @@
+---
+title: Tokens-per-minute rate limiting
+sidebarTitle: TPM rate limiting
+description: "Retry rate-limited model calls with a delay and exponential backoff."
+---
+
+![Chat with pdf](/images/tpm_issues.png)
+
+```go
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Context:             context.Background(),
+	Model:               model,
+	DelayBetweenRetries: 2,    // seconds before the first retry
+	ExponentialBackoff:  true, // 2s, 4s, 8s, ...
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+resp, err := ag.Run("Tell me about a breaking news story from New York.",
+	agent.WithRetries(3),
+)
+```
+
+| Setting | Default | Effect |
+|:--|:--|:--|
+| `agent.WithRetries(n)` | `0` | Retry a failed model call `n` times. Without it there are no retries. |
+| `DelayBetweenRetries` | `1` | Seconds to wait before a retry. |
+| `ExponentialBackoff` | `false` | Double the delay after each retry. |
+
+OpenAI rate limits depend on the account tier. See the [OpenAI rate limit guide](https://platform.openai.com/docs/guides/rate-limits/usage-tiers).
+
+## Next steps
+
+| Task | Guide |
+|:--|:--|
+| All agent fields | [Agent reference](/reference/agents/agent) |
+| Retry example | [Retry backoff](/examples/agents/retry-backoff) |

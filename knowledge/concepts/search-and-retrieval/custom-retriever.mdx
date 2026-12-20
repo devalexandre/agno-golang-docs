@@ -1,0 +1,114 @@
+---
+title: Custom Retriever
+description: Replace how an agent retrieves knowledge by implementing the knowledge.Knowledge interface or overriding Search on a type that embeds BaseKnowledge.
+keywords: [custom retriever, knowledge interface, retrieval, rag]
+---
+
+`AgentConfig.Knowledge` accepts any `knowledge.Knowledge`. To control retrieval, embed `*knowledge.BaseKnowledge` and override the search methods.
+
+```go custom_retriever.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"sort"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+// MultiTableKnowledge searches two tables and merges the results by score.
+type MultiTableKnowledge struct {
+	*knowledge.BaseKnowledge
+	other *knowledge.BaseKnowledge
+}
+
+func (m *MultiTableKnowledge) Search(ctx context.Context, query string, n int) ([]*knowledge.SearchResult, error) {
+	return m.SearchWithFilters(ctx, query, n, nil)
+}
+
+// The agent calls SearchWithFilters when a run has knowledge filters, so override it too.
+func (m *MultiTableKnowledge) SearchWithFilters(ctx context.Context, query string, n int, filters map[string]interface{}) ([]*knowledge.SearchResult, error) {
+	a, err := m.BaseKnowledge.SearchWithFilters(ctx, query, n, filters)
+	if err != nil {
+		return nil, err
+	}
+	b, err := m.other.SearchWithFilters(ctx, query, n, filters)
+	if err != nil {
+		return nil, err
+	}
+	all := append(a, b...)
+	sort.Slice(all, func(i, j int) bool { return all[i].Score > all[j].Score })
+	if len(all) > n {
+		all = all[:n]
+	}
+	return all, nil
+}
+
+func table(name string) *knowledge.BaseKnowledge {
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        name,
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	return knowledge.NewBaseKnowledge(name, db)
+}
+
+func main() {
+	kb := &MultiTableKnowledge{BaseKnowledge: table("faq"), other: table("manuals")}
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:   context.Background(),
+		Model:     model,
+		Knowledge: kb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp, err := ag.Run("How do I reset the device?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## The Knowledge Interface
+
+| Method | Used by |
+|--------|---------|
+| `Search(ctx, query, numDocuments)` | Agent runs without filters, the `SearchKnowledge` tools, `RAGPipeline` |
+| `Load(ctx, recreate)` / `LoadDocument(ctx, doc)` | Loading. `LoadDocument` backs the `AddKnowledge` tool |
+| `Drop`, `Exists`, `GetCount` | Collection management |
+| `GetInfo()` | Name, type and metadata of the knowledge base |
+| `GetContentsDB()` | AgentOS content management. Return `nil` to disable it |
+
+Optional methods the agent looks for:
+
+| Method | When it is called |
+|--------|-------------------|
+| `SearchWithFilters(ctx, query, n, filters)` | A run sets `agent.WithKnowledgeFilters` |
+
+A type that embeds `*knowledge.BaseKnowledge` inherits every method. Override `Search` and `SearchWithFilters` together, otherwise filtered runs bypass your `Search`.
+
+`knowledgetools.NewKnowledgeTools` needs only a `Search` method, so any type with that method can back the agentic search tools.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Reorder results without a custom type | [Reranking](/knowledge/concepts/search-and-retrieval/reranking) |
+| Rewrite the query | [Query transformation](/knowledge/concepts/search-and-retrieval/query-transformation) |

@@ -1,0 +1,87 @@
+---
+title: LightRAG
+sidebarTitle: Overview
+description: Use a LightRAG server, which chunks, embeds and builds a knowledge graph server-side, as a knowledge base backend.
+keywords: [lightrag, graph rag, knowledge graph]
+---
+
+```go lightrag_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/lightrag"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db := lightrag.New(lightrag.Config{
+		ServerURL: "http://localhost:9621",
+		Mode:      lightrag.ModeHybrid,
+	})
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err := kb.Add(ctx, []document.Document{
+		{Name: "recipes.txt", Content: "Tom Yum is a hot and sour Thai soup with lemongrass and shrimp. Carbonara is a Roman pasta with eggs."},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// Indexing runs asynchronously on the server. Query once it has finished.
+	results, err := kb.Search(ctx, "Which dish is a sour soup?", 1)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Println(r.Document.Content)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -d -p 9621:9621 --env-file .env ghcr.io/hkuds/lightrag:latest
+```
+
+The `.env` file configures the LLM and embedding bindings of the LightRAG server. See the [LightRAG documentation](https://github.com/HKUDS/LightRAG).
+
+## How It Differs
+
+LightRAG owns chunking, embedding and its knowledge graph. The Go store is a thin HTTP client:
+
+| Operation | Behavior |
+|-----------|----------|
+| `Insert` / `Upsert` | Send each document's text to `/documents/text`. The track ID is stored in `Metadata["lightrag_track_id"]` |
+| `Search` | `/query` with the configured `Mode`. Returns the server's generated answer as one result |
+| `VectorSearch` / `KeywordSearch` / `HybridSearch` | `/query` with mode `naive`, `local` and `hybrid` |
+| `Drop` | Clears every document on the server and the LLM cache |
+| `Create`, `Exists`, `GetCount`, `DocExists` | No-ops or placeholder values (`false`, `-1`) |
+| `GetEmbedder` | Returns `nil` |
+
+`LoadDocuments(ctx, docs, true)` calls `Drop`, so it deletes everything on the server. Use `Add` or `Upsert` to append. Filters are ignored.
+
+Extra methods: `Query(ctx, query, mode)`, `InsertText(ctx, fileSource, text)`, `DocumentIDForTrack(ctx, trackID)` and `DeleteByExternalID(ctx, id)`.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `ServerURL` | `string` | `LIGHTRAG_SERVER_URL`, then `http://localhost:9621` | Server URL |
+| `APIKey` | `string` | `LIGHTRAG_API_KEY` | API key |
+| `AuthHeaderName` | `string` | `X-API-KEY` | Header that carries the key |
+| `AuthHeaderFormat` | `string` | `{api_key}` | Header value template, e.g. `Bearer {api_key}` |
+| `Mode` | `string` | `ModeHybrid` | `ModeLocal`, `ModeGlobal`, `ModeHybrid`, `ModeNaive` or `ModeMix` |
+| `HTTPClient` | `*http.Client` | 60s timeout | HTTP client |
+
+## Developer Resources
+
+- [LightRAG cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/lightrag)
+- [Vector stores](/knowledge/vector-stores)

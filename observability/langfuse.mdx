@@ -1,0 +1,71 @@
+---
+title: Langfuse
+description: Send agno-go spans to Langfuse through its OTLP endpoint.
+keywords: [langfuse, opentelemetry, otlp, tracing]
+---
+
+Langfuse accepts OpenTelemetry traces at `/api/public/otel`, authenticated with HTTP Basic auth built from your project keys.
+
+<Steps>
+  <Step title="Set your keys">
+```bash
+export LANGFUSE_PUBLIC_KEY=pk-lf-...
+export LANGFUSE_SECRET_KEY=sk-lf-...
+```
+  </Step>
+  <Step title="Configure the tracer">
+```go langfuse.go
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/tracing"
+)
+
+func main() {
+	ctx := context.Background()
+
+	auth := base64.StdEncoding.EncodeToString(
+		[]byte(os.Getenv("LANGFUSE_PUBLIC_KEY") + ":" + os.Getenv("LANGFUSE_SECRET_KEY")),
+	)
+
+	tracer, err := tracing.NewOTelTracer(ctx, tracing.OTelConfig{
+		ServiceName: "my-agent-service",
+		Endpoint:    "cloud.langfuse.com",
+		URLPath:     "/api/public/otel/v1/traces",
+		Headers:     map[string]string{"Authorization": "Basic " + auth},
+		Batch:       true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	tracing.SetGlobalTracer(tracer)
+	defer tracing.Shutdown(context.Background())
+
+	// Run your traced agents here.
+}
+```
+  </Step>
+  <Step title="Run">
+```bash
+go run langfuse.go
+```
+  </Step>
+</Steps>
+
+| Region or deployment | `Endpoint` |
+|----------------------|-----------|
+| EU cloud | `cloud.langfuse.com` |
+| US cloud | `us.cloud.langfuse.com` |
+| Self-hosted | Your Langfuse host. Add `Insecure: true` for plain HTTP. |
+
+Spans export with a batch processor, so `tracing.Shutdown` must run before the program exits.
+
+## Developer Resources
+
+- [Trace an agent run](/tracing/usage/basic-agent-tracing)
+- [OpenTelemetry backends](/observability/overview)

@@ -1,0 +1,86 @@
+---
+title: SingleStore
+sidebarTitle: Overview
+description: Store knowledge in SingleStore over the MySQL protocol with DOT_PRODUCT vector search.
+keywords: [singlestore, memsql, vector database]
+---
+
+```go singlestore_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/singlestore"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := singlestore.New(singlestore.Options{
+		DSN:      os.Getenv("SINGLESTORE_DSN"),
+		Table:    "recipes",
+		Embedder: embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "1", Name: "tom-kha-gai", Content: "Tom Kha Gai is a Thai chicken soup with coconut milk."},
+		{ID: "2", Name: "minestrone", Content: "Minestrone is an Italian vegetable soup."},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.Search(ctx, "coconut soup", 3)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -d -p 3306:3306 -p 8080:8080 -e ROOT_PASSWORD=admin ghcr.io/singlestore-labs/singlestoredb-dev
+export SINGLESTORE_DSN="root:admin@tcp(localhost:3306)/agno"
+```
+
+Create the `agno` database first. `Create` creates a table with `id`, `content`, `name`, `source` and a packed `embedding` BLOB.
+
+## Search
+
+| Method | Implementation |
+|--------|----------------|
+| `Search` / `VectorSearch` | `ORDER BY DOT_PRODUCT(embedding, JSON_ARRAY_PACK(query)) DESC` |
+| `KeywordSearch` | `content LIKE '%query%'` |
+| `HybridSearch` | Returns an error |
+
+Dot product equals cosine similarity only for normalized embeddings (OpenAI embeddings are normalized). Filters are ignored, and `Document.Metadata` is not persisted.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `DSN` | `string` | | MySQL DSN. Required unless `DB` is set |
+| `DB` | `*sql.DB` | | Existing connection |
+| `Table` | `string` | `agno_documents` | Table name |
+| `Dimension` | `int` | embedder dimensions | Vector size |
+| `Embedder` | `embedder.Embedder` | | Embedder for documents and queries |
+
+## Developer Resources
+
+- [Vector stores](/knowledge/vector-stores)
+- [Vector DB interface](/knowledge/concepts/vector-db)

@@ -1,0 +1,43 @@
+---
+title: Supabase
+sidebarTitle: Overview
+description: "Store agent sessions in a Supabase Postgres database with postgres.New."
+---
+
+Supabase runs PostgreSQL, so use the [PostgreSQL](/database/providers/postgres/overview) store with the Supabase connection string.
+
+## Setup
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. Open **Connect** in the project dashboard and copy the connection string.
+3. Export it:
+
+```bash
+export DATABASE_URL="postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require"
+```
+
+## Usage
+
+```go
+db, err := postgres.New("", "agno") // reads DATABASE_URL
+if err != nil {
+	log.Fatal(err)
+}
+if err := db.CreateTables(ctx); err != nil {
+	log.Fatal(err)
+}
+
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Context:   ctx,
+	Model:     model,
+	DB:        db,
+	SessionID: "session-1",
+})
+```
+
+Tables, capabilities and options are the same as [PostgreSQL](/database/providers/postgres/overview).
+
+## Developer Resources
+
+- [PostgreSQL](/database/providers/postgres/overview)
+- [Supabase connection strings](https://supabase.com/docs/guides/database/connecting-to-postgres)

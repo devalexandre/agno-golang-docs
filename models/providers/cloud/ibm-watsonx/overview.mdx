@@ -1,0 +1,118 @@
+---
+title: IBM watsonx
+sidebarTitle: IBM watsonx
+description: Use IBM watsonx.ai foundation models with Agno-Go agents.
+---
+
+`ibm.NewWatsonXChat` connects an agent to the [watsonx.ai](https://www.ibm.com/products/watsonx-ai/foundation-models) chat API. It exchanges the API key for an IAM bearer token and refreshes it before it expires.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ibm"
+)
+
+func main() {
+	model, err := ibm.NewWatsonXChat(
+		models.WithID("ibm/granite-20b-code-instruct"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set the API key and project ID from [IBM Cloud](https://cloud.ibm.com/). `IBM_WATSONX_URL` selects the region.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export IBM_WATSONX_API_KEY=***
+export IBM_WATSONX_PROJECT_ID=***
+export IBM_WATSONX_URL=***
+```
+
+```bash Windows
+setx IBM_WATSONX_API_KEY ***
+setx IBM_WATSONX_PROJECT_ID ***
+setx IBM_WATSONX_URL ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `ibm/granite-20b-code-instruct` |
+| API key | `models.WithAPIKey` | `IBM_WATSONX_API_KEY` environment variable |
+| Project ID | `ClientParams["project_id"]` | `IBM_WATSONX_PROJECT_ID` environment variable (required) |
+| Region URL | `models.WithBaseURL` | `IBM_WATSONX_URL`, then `https://eu-de.ml.cloud.ibm.com` |
+| Bearer token | `ClientParams["bearer_token"]`, skips the IAM exchange | none |
+| IAM URL, API version | `ClientParams["iam_url"]`, `ClientParams["api_version"]` | `https://iam.cloud.ibm.com/identity/token`, `2024-10-08` |
+| Factory string | `factory.GetModel` | `ibm:<model-id>`, `watsonx:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Text only. Media attached to a message is not sent. |
+
+## Configure with a struct
+
+`ibm.New` takes an `ibm.Config` directly, including temperature, top-p and penalties.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models/ibm"
+)
+
+func main() {
+	temperature := 0.2
+	model, err := ibm.New(ibm.Config{
+		ID:          "ibm/granite-3-8b-instruct",
+		URL:         "https://us-south.ml.cloud.ibm.com",
+		Temperature: &temperature,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Next steps
+
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

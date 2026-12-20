@@ -1,0 +1,79 @@
+---
+title: Overview
+sidebarTitle: Overview
+description: Send images, audio, video, and documents to an agent run with WithImages, WithAudio, WithVideos, and WithFiles.
+keywords: [multimodal agents, image input, audio input, video input, file input, pdf input, vision]
+---
+
+Media is passed per run as a run option. The agent attaches it to the user message, and the model client converts it to its provider's format.
+
+```go
+resp, err := vision.Run("What is in this image?",
+	agent.WithImages(agent.Image{
+		URL: "https://upload.wikimedia.org/wikipedia/commons/b/bd/Golden_Gate_Bridge_from_Battery_Spencer.jpg",
+	}),
+)
+```
+
+## Media Types
+
+| Run option | Type | Fields |
+|------------|------|--------|
+| `agent.WithImages(...)` | `agent.Image` | `ID`, `URL`, `Data`, `MimeType` |
+| `agent.WithAudio(...)` | `agent.Audio` | `ID`, `URL`, `Data`, `MimeType` |
+| `agent.WithVideos(...)` | `agent.Video` | `ID`, `URL`, `Data`, `MimeType` |
+| `agent.WithFiles(...)` | `agent.File` | `ID`, `Name`, `URL`, `Data`, `MimeType` |
+
+Set either `URL` or `Data`. `URL` also accepts a `data:` URL. When `MimeType` is empty, it is detected from the bytes.
+
+## Provider Support
+
+| Provider client | Images | Audio | Video | Files |
+|-----------------|--------|-------|-------|-------|
+| OpenAI Chat (`openai/chat`) and OpenAI-compatible clients (`openai/like`) | URL or bytes | Bytes or URL (downloaded, sent as base64, `wav`/`mp3`) | No | Bytes or URL (downloaded, sent as a data URL) |
+| OpenAI Responses (`openai/responses`) | URL, bytes, or uploaded file `ID` | No | No | URL, bytes, or uploaded file `ID` |
+| Anthropic (`anthropic`) | URL or bytes | No | No | PDF by URL or bytes |
+| Gemini (`google/gemini`, also used by `vertexai`) | URL or bytes | URL or bytes | URL or bytes | URL or bytes |
+
+With OpenAI Responses, a non-empty `ID` is sent as an OpenAI file ID and takes precedence over `URL` and `Data`. Leave `ID` empty otherwise.
+
+Media a client cannot represent is dropped from the request; the run does not fail. Whether the model accepts the media depends on the model ID (for example, OpenAI audio input needs `gpt-4o-audio-preview`). The Ollama and AWS Bedrock clients do not send media yet.
+
+## Check Before Sending
+
+`models.CapabilitiesFor` and `models.UnsupportedMedia` tell you what a provider accepts:
+
+```go
+caps := models.CapabilitiesFor("anthropic")
+fmt.Println(caps.Vision, caps.Audio, caps.Video, caps.Files) // true false false true
+
+msg := models.Message{
+	Role:    models.TypeUserRole,
+	Content: "Describe the clip.",
+	Videos:  []models.Video{{URL: "https://example.com/clip.mp4"}},
+}
+if dropped := models.UnsupportedMedia("anthropic", msg); len(dropped) > 0 {
+	fmt.Println("anthropic would drop:", dropped) // [video]
+}
+```
+
+Unknown provider names report no media support.
+
+## Generate Media
+
+Agents return text. To generate images, audio, or video, give the agent a tool that calls a generation API, such as [DALL-E](/tools/toolkits/others/dalle), [ElevenLabs](/tools/toolkits/others/eleven-labs), [Fal](/tools/toolkits/others/fal), or [Replicate](/tools/toolkits/others/replicate).
+
+## Learn More
+
+<CardGroup cols={2}>
+  <Card title="Agent media input" icon="robot" href="/multimodal/agent/overview">
+    Run options, inline bytes versus URLs, and per-type examples.
+  </Card>
+  <Card title="Image input" icon="image" href="/multimodal/agent/usage/image-input">
+    Describe an image from a URL or a local file.
+  </Card>
+</CardGroup>
+
+## Developer Resources
+
+- [cookbook/multimodal](https://github.com/devalexandre/agno-golang/tree/main/cookbook/multimodal)

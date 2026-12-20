@@ -1,0 +1,155 @@
+---
+title: Ollama
+sidebarTitle: Ollama
+description: Run local and Ollama Cloud models in Agno-Go agents.
+---
+
+`ollama.NewOllamaChat` connects an agent to an [Ollama](https://ollama.com) server through Ollama's native chat API. It works with a local server and with Ollama Cloud.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+)
+
+func main() {
+	model, err := ollama.NewOllamaChat(
+		models.WithID("llama3.1:8b"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+A local server needs no key. Pull the model first:
+
+```bash
+ollama pull llama3.1:8b
+```
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | none, always pass `models.WithID` |
+| Base URL | `models.WithBaseURL` | `http://localhost:11434` |
+| API key | `models.WithAPIKey`, sent as `Authorization: Bearer` | none (not read from the environment) |
+| Request options | `models.WithClientParams` | none |
+| Factory string | `factory.GetModel` | `ollama:<model-id>` |
+
+`ClientParams` become the default request parameters of every call (for example `num_ctx`). The `think` key (`bool`) toggles thinking on models that support it. Call options still override them.
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Text only. Images attached to a message are not sent yet. |
+
+## Request options
+
+Pass Ollama request options once, at construction:
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+)
+
+func main() {
+	model, err := ollama.NewOllamaChat(
+		models.WithID("qwen3:8b"),
+		models.WithClientParams(map[string]interface{}{
+			"num_ctx": 8192,  // context window
+			"think":   false, // turn thinking off on thinking models
+		}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Ollama Cloud
+
+Point the model at `https://ollama.com` and pass your key. The model reads no environment variable, so read it yourself:
+
+```go main.go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+)
+
+func main() {
+	model, err := ollama.NewOllamaChat(
+		models.WithID("kimi-k2:1t-cloud"),
+		models.WithBaseURL("https://ollama.com"),
+		models.WithAPIKey(os.Getenv("OLLAMA_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- Image input for vision models.
+
+## Next steps
+
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

@@ -1,0 +1,76 @@
+---
+title: A2A Client
+sidebarTitle: A2A Client
+description: "a2a.Client methods, SendOptions, TaskResult and RemoteAgent for Agent2Agent servers."
+mode: wide
+---
+
+```go
+import "github.com/devalexandre/agno-golang/agno/a2a"
+
+client := a2a.NewClient("http://localhost:7777/a2a/agents/assistant")
+
+card, err := client.GetAgentCard(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(card.Name)
+
+res, err := client.SendMessage(ctx, "Hello", a2a.SendOptions{UserID: "user-1"})
+if err != nil {
+	log.Fatal(err)
+}
+if res.IsInputRequired() {
+	fmt.Println("paused:", res.Data)
+	return
+}
+fmt.Println(res.Status, res.Content)
+```
+
+`a2a.NewClient(baseURL string) *Client` talks to any A2A server, v1.0 JSON-RPC with v0.3 compatibility. The client reads the agent card to find the endpoint and the protocol version.
+
+## Methods
+
+| Method | Description |
+|:--|:--|
+| `GetAgentCard(ctx) (*AgentCard, error)` | Read the agent card. |
+| `SendMessage(ctx, text, SendOptions) (*TaskResult, error)` | Send a message and wait for the task result. |
+| `StreamMessage(ctx, text, SendOptions, fn func(StreamEvent) error) (*TaskResult, error)` | Send a message and receive stream events. |
+| `GetTask(ctx, taskID) (*TaskResult, error)` | Read a task. |
+| `CancelTask(ctx, taskID) (*TaskResult, error)` | Cancel a task. |
+
+## SendOptions
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `ContextID` | `string` | Conversation context. |
+| `UserID` | `string` | User ID. |
+| `TaskID` | `string` | Continue a task waiting for input. |
+| `Metadata` | `map[string]any` | Message metadata. |
+| `Data` | `any` | Structured data, such as the resolved requirements of a paused task. |
+| `Parts` | `[]a2a.Part` | Extra message parts. |
+| `Headers` | `map[string]string` | Extra HTTP headers. |
+
+## TaskResult
+
+| Field | Description |
+|:--|:--|
+| `TaskID`, `ContextID` | Task and context IDs. |
+| `Status` | `completed`, `failed`, `canceled`, `input-required`, `working`, ... |
+| `Content` | Text content. |
+| `Artifacts` | Task artifacts. |
+| `Metadata` | Metadata. |
+| `Data` | Structured content, such as `{"requirements": [...]}` of a paused task. |
+| `Task` | The full task. |
+
+Helpers: `IsCompleted()`, `IsFailed()`, `IsCanceled()`, `IsInputRequired()`.
+
+## RemoteAgent
+
+`a2a.NewRemoteAgent(client, id) *RemoteAgent` wraps a remote A2A agent as a `component.Component`. `AsTool(name, description)` turns it into a tool for a local agent.
+
+## See also
+
+- [A2A client example](/examples/a2a/client)
+- [A2A server example](/examples/a2a/server)
+- [AgentOS client](/reference/clients/agentos-client)

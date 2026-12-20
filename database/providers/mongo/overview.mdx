@@ -1,0 +1,99 @@
+---
+title: MongoDB
+sidebarTitle: Overview
+description: "Store agent sessions, runs and approvals in MongoDB with mongo.New."
+---
+
+`mongo.New` connects to MongoDB and stores records natively, so they can be queried with regular MongoDB tools.
+
+## Setup
+
+```bash
+docker run -d -p 27017:27017 mongo:7
+```
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/mongo"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := mongo.New(ctx, mongo.Config{URI: "mongodb://localhost:27017", Database: "agno"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Config
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `URI` | `MONGODB_URI`, then `mongodb://localhost:27017` | Connection URI |
+| `Client` | `nil` | Existing `*mongo.Client` from the official driver. When set, `URI` is ignored |
+| `Database` | `"agno"` | Database name |
+| `Prefix` | `"agno"` | Collection name prefix |
+
+## Storage Layout
+
+Each collection maps to the MongoDB collection `{prefix}_{collection}`. Documents keep the record under `data`, with `_id` set to the record ID. `CreateTables` pings the server and creates the indexes.
+
+The store implements `storage.DB`, `storage.Storage`, `storage.SessionSearcher`, `storage.MetricsStore`, `storage.KnowledgeStorage` and `approval.Store`. See [Session Search](/database/session-search) and [Metrics](/database/metrics).
+
+## Teams
+
+Create a second store in team mode and pass it as `TeamConfig.Storage`:
+
+```go
+teamDB, err := mongo.New(ctx, mongo.Config{URI: "mongodb://localhost:27017", Database: "agno"}, kvstore.WithMode(storage.TeamMode))
+```
+
+Import `github.com/devalexandre/agno-golang/agno/storage` and `github.com/devalexandre/agno-golang/agno/storage/kvstore`. See [Session Storage](/database/session-storage#teams).
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/mongo)

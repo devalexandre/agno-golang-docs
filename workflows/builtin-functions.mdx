@@ -1,0 +1,87 @@
+---
+title: Built-in Step Functions
+sidebarTitle: Built-in Functions
+description: "Deterministic step executors for JSON extraction, URL extraction, CSV conversion, and file output."
+---
+
+The `workflow/v2/functions` package has ready-made `ExecutorFunc` values. Use them as steps to post-process agent output without another model call.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+	"github.com/devalexandre/agno-golang/agno/workflow/v2/functions"
+)
+
+func step(name string, fn v2.ExecutorFunc) *v2.Step {
+	s, err := v2.NewStep(v2.WithName(name), v2.WithExecutor(fn), v2.WithMaxRetries(0))
+	if err != nil {
+		log.Fatal(err)
+	}
+	return s
+}
+
+func main() {
+	// Stands in for an agent that answers with prose around JSON.
+	gather := step("gather", func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: `Found these:
+[{"city": "Lisbon", "population": 545000},
+ {"city": "Porto", "population": 232000}]`}, nil
+	})
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Cities"),
+		v2.WithWorkflowSteps([]*v2.Step{
+			gather,
+			step("extract_json", functions.ExtractJSON),
+			step("json_to_csv", functions.JSONToCSV),
+			step("table", functions.CSVToMarkdownTable),
+			step("publish", functions.ContentToFile),
+		}),
+	)
+
+	resp, err := workflow.Run(context.Background(), "Largest cities in Portugal")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+	for _, f := range resp.Files {
+		fmt.Printf("file: %s (%d bytes)\n", f.Name, len(f.Data))
+	}
+}
+```
+
+The run returns a markdown table and two files: `data.csv` and `output.md`.
+
+## Functions
+
+| Function | Name in `functions.Builtins` | Output |
+|----------|------------------------------|--------|
+| `ExtractJSON` | `extract_json` | The largest JSON object or array in the text, pretty-printed with key order kept |
+| `ExtractURLs` | `extract_urls` | Unique URLs, one per line, trailing punctuation trimmed |
+| `JSONToCSV` | `json_to_csv` | CSV from a JSON array of objects, as content and as a `data.csv` file. `{"rows": [...]}` is unwrapped |
+| `CSVToMarkdownTable` | `csv_to_markdown_table` | A markdown table of at most `functions.TableRowCap` (50) data rows |
+| `ContentToFile` | `content_to_file` | The text unchanged, plus an `output.md` file |
+
+## Behavior
+
+| Rule | Detail |
+|------|--------|
+| Input | `PreviousStepContent`. The workflow input when there is no previous content. Non-string content is JSON-encoded |
+| Failure | Content starting with `functions.ErrorPrefix` (`"Error: "`). The Go error is always `nil` |
+| Upstream failure | Content that already starts with `"Error: "` passes through unchanged |
+
+Branch on failures with `v2.IfContentContains(functions.ErrorPrefix)`, or check `strings.HasPrefix` in a function step.
+
+`functions.Builtins` maps each name to its function, for applications that let users pick steps by name.
+
+## Developer Resources
+
+- [Files in workflows](/workflows/files)
+- [Custom function steps](/workflows/workflow-patterns/custom-function-step-workflow)
+- Cookbook: `cookbook/workflow_prompt/builtin_functions`

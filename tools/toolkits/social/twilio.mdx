@@ -1,0 +1,93 @@
+---
+title: Twilio
+description: Send SMS and look up calls and messages with Twilio.
+---
+
+Send SMS and look up calls and messages with Twilio. The toolkit is `twilio.TwilioTools`, in package `github.com/devalexandre/agno-golang/agno/tools/twilio`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export TWILIO_ACCOUNT_SID=***
+export TWILIO_API_KEY=***
+export TWILIO_API_SECRET=***
+export TWILIO_AUTH_TOKEN=***
+export TWILIO_EDGE=***
+export TWILIO_REGION=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/twilio"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{twilio.New(twilio.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Send an SMS to +15551234567 saying the order shipped", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `twilio.New(opts ...Option)` | `*TwilioTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAccountSID(s string)` | Sets the account SID (default: TWILIO_ACCOUNT_SID). |
+| `WithAuthToken(s string)` | Sets the auth token (default: TWILIO_AUTH_TOKEN). |
+| `WithAPIKey(s string)` | Sets the API key (default: TWILIO_API_KEY). |
+| `WithAPISecret(s string)` | Sets the API secret (default: TWILIO_API_SECRET). |
+| `WithRegion(s string)` | Sets the Twilio region, e.g. "au1" (default: TWILIO_REGION). |
+| `WithEdge(s string)` | Sets the Twilio edge, e.g. "sydney" (default: TWILIO_EDGE). |
+| `WithBaseURL(u string)` | Overrides the API base URL (takes precedence over region/edge). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableSendSMS(v bool)` | Toggles SendSms (default true). |
+| `WithEnableGetCallDetails(v bool)` | Toggles GetCallDetails (default true). |
+| `WithEnableListMessages(v bool)` | Toggles ListMessages (default true). |
+| `WithAll()` | Registers every tool regardless of the enable flags. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SendSms` | Send an SMS message using Twilio. Returns the message SID if successful, an error message otherwise. |
+| `GetCallDetails` | Get details about a specific call (status, duration, etc). |
+| `ListMessages` | List recent SMS messages. |
+
+The model sees each function as `twilio_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/twilio)

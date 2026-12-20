@@ -1,0 +1,92 @@
+---
+title: OpenAI
+description: Transcribe audio, generate images and generate speech with the OpenAI API.
+---
+
+Transcribe audio, generate images and generate speech with the OpenAI API. The toolkit is `openaitools.OpenAITools`, in package `github.com/devalexandre/agno-golang/agno/tools/openaitools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export OPENAI_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/openaitools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{openaitools.NewOpenAITools(openaitools.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Generate an image of a gopher reading a book", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `openaitools.NewOpenAITools(opts ...Option)` | `*OpenAITools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default OPENAI_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout. |
+| `WithTranscription(on bool)` | Enables/disables TranscribeAudio (default true). |
+| `WithImageGeneration(on bool)` | Enables/disables GenerateImage (default true). |
+| `WithSpeechGeneration(on bool)` | Enables/disables GenerateSpeech (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithTranscriptionModel(m string)` | Sets the transcription model (default whisper-1). |
+| `WithTextToSpeechVoice(v string)` | Sets the TTS voice (default alloy). |
+| `WithTextToSpeechModel(m string)` | Sets the TTS model (default tts-1). |
+| `WithTextToSpeechFormat(f string)` | Sets the TTS format (default mp3). |
+| `WithImageModel(m string)` | Sets the image model (default gpt-image-2). |
+| `WithImageQuality(q string)` | Sets the image quality. |
+| `WithImageSize(s string)` | Sets the image size. |
+| `WithImageStyle(s string)` | Sets the image style. |
+| `WithTargetDirectory(d string)` | Sets where generated media is saved (default: OS temp dir). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `TranscribeAudio` | Transcribe audio file using OpenAI's Whisper API. |
+| `GenerateImage` | Generate images based on a text prompt. |
+| `GenerateSpeech` | Generate speech from text using OpenAI's Text-to-Speech API. |
+
+The model sees each function as `openai_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/openaitools)

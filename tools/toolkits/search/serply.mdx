@@ -1,0 +1,86 @@
+---
+title: Serply
+description: Google web, News and Scholar search through the Serply API.
+---
+
+Google web, News and Scholar search through the Serply API. The toolkit is `serply.SerplyTools`, in package `github.com/devalexandre/agno-golang/agno/tools/serply`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SERPLY_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/serply"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{serply.New(serply.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find academic papers about graph neural networks", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `serply.New(opts ...Option)` | `*SerplyTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: SERPLY_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithNumResults(n int)` | Sets the default number of results (default 10). |
+| `WithEnableSearchWeb(b bool)` | Toggles SearchWeb (default true). |
+| `WithEnableSearchNews(b bool)` | Toggles SearchNews (default false). |
+| `WithEnableSearchScholar(b bool)` | Toggles SearchScholar (default false). |
+| `WithAll()` | Enables every tool. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchWeb` | Search Google for the given query using Serply. Returns organic results and related searches as JSON. |
+| `SearchNews` | Search Google News for the given query using Serply. Returns news articles with title, link, source and publish date as JSON. Off by default. |
+| `SearchScholar` | Search Google Scholar for academic papers using Serply. Returns papers with title, link, authors, citation count and PDF link as JSON. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `serply_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/serply)

@@ -1,0 +1,53 @@
+---
+title: PDF Reader
+description: Read PDF files page by page with reader.PDFReader, including password-protected PDFs.
+keywords: [pdf, reader, pdftotext, password]
+---
+
+`PDFReader` returns one document per page.
+
+```go pdf_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewPDFReader()
+	r.Password = "" // set for encrypted PDFs
+
+	docs, err := r.Read(ctx, "docs/manual.pdf")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Printf("page %v: %d chars\n", d.Metadata["page"], len(d.Content))
+	}
+}
+```
+
+Text is extracted with poppler's `pdftotext` when it is on `PATH` (`apt-get install poppler-utils` or `brew install poppler`). Otherwise a built-in extractor handles simple PDFs. `ReadBytes(ctx, data, name)` reads an in-memory PDF. The reader takes local paths: download remote PDFs first, or use [`PDFKnowledgeBase.URLs`](/knowledge/knowledge-bases#pdf-knowledge-base).
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Password` | `""` | User password for encrypted PDFs, passed to `pdftotext -upw` |
+| `PdftotextPath` | looked up on `PATH` | Path to the `pdftotext` binary |
+| `DisablePdftotext` | `false` | Always use the built-in extractor |
+
+Each document has `Name` (file name without extension), `Source`, and `Metadata["source"]` and `Metadata["page"]`.
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [PDF reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/pdf)
+- [Readers overview](/knowledge/concepts/readers/overview)

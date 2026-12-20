@@ -1,0 +1,60 @@
+---
+title: Nebius Embedder
+description: "Embed text with Nebius using embedder.NewNebiusEmbedder."
+---
+
+`embedder.NewNebiusEmbedder` calls the Nebius embeddings API at `https://api.studio.nebius.com/v1`. Empty arguments use the defaults below.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewNebiusEmbedder("", "BAAI/bge-en-icl", 4096)
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "nebius_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `apiKey` | `NEBIUS_API_KEY` | API key. Empty reads the environment variable. |
+| `model` | `BAAI/bge-en-icl` | Embedding model. |
+| `dimensions` | `4096` | Vector size. Must match the model output and the vector table. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `NEBIUS_API_KEY` | API key when `apiKey` is empty |
+
+The pgvector store creates an HNSW index, and pgvector HNSW indexes support at most 2000 dimensions. Table creation fails with 4096-dimension vectors. Use Qdrant or another store without that limit, or choose a smaller model.
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

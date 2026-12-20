@@ -1,0 +1,46 @@
+---
+title: "Interfaces"
+description: "Serve AgentOS agents, teams, and workflows over A2A, AG-UI, and MCP with AgentOSOptions.Protocols."
+---
+
+Interfaces expose the same agents, teams, and workflows through other protocols. Mount them with `AgentOSOptions.Protocols`:
+
+```go
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "interfaces-os",
+	Agents: []*agent.Agent{chat},
+	Protocols: agnoos.ProtocolOptions{
+		A2A: &a2aserver.Config{},
+		AGUI: &agnoos.AGUIOptions{
+			Config:    agui.Config{Prefix: "/chat"},
+			Component: component.FromAgent(chat),
+		},
+		MCP: &mcpserver.Config{DefaultTools: true},
+	},
+	Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+})
+```
+
+## Available Interfaces
+
+| Interface | Option | Serves | Routes | Guide |
+|-----------|--------|--------|--------|-------|
+| A2A | `Protocols.A2A` | Every agent, team, and workflow | `/a2a/{agents,teams,workflows}/{id}` | [A2A](/agent-os/interfaces/a2a/introduction) |
+| AG-UI | `Protocols.AGUI` | One agent or team | `{prefix}/agui`, `{prefix}/status` | [AG-UI](/agent-os/interfaces/ag-ui/introduction) |
+| MCP | `Protocols.MCP` or `EnableMCP` | Components as MCP tools | `/mcp` | [AgentOS as MCP server](/agent-os/mcp/mcp) |
+
+## How Interfaces Work
+
+1. `NewAgentOS` builds a registry from `Agents`, `Teams`, `Workflows`, and `Protocols.Extra`.
+2. `GetApp()` mounts each configured interface on the Gin router, next to the REST routes.
+3. A request on an interface route runs the component the same way `POST /{type}/{id}/runs` does.
+
+Interfaces share the AgentOS authentication. With a `SecurityKey`, A2A and MCP requests must send it as a bearer token. With JWT, the middleware checks the token on every route.
+
+## Serving Remote Components
+
+`Protocols.Extra` adds components that do not live in this process, such as an agent on another AgentOS (`agentos.NewRemote`) or another A2A server (`a2a.NewRemoteAgent`). Interfaces serve them next to the local ones. See [Remote execution](/agent-os/remote-execution/overview).
+
+## Not Yet in the Go Port
+
+Slack, WhatsApp, Telegram, and Discord interfaces are not available in Go.

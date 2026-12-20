@@ -1,0 +1,78 @@
+---
+title: DeepInfra
+sidebarTitle: DeepInfra
+description: Use DeepInfra models with Agno-Go agents.
+---
+
+`deepinfra.NewDeepInfraChat` connects an agent to [DeepInfra](https://deepinfra.com/models) through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/deepinfra"
+)
+
+func main() {
+	model, err := deepinfra.NewDeepInfraChat(
+		models.WithID("meta-llama/Llama-3.3-70B-Instruct"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `DEEPINFRA_API_KEY` or pass `models.WithAPIKey`. Get a key from [deepinfra.com](https://deepinfra.com/dash/api_keys).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export DEEPINFRA_API_KEY=***
+```
+
+```bash Windows
+setx DEEPINFRA_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `meta-llama/Llama-2-70b-chat-hf` |
+| API key | `models.WithAPIKey` | `DEEPINFRA_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.deepinfra.com/v1/openai` |
+| Factory string | `factory.GetModel` | `deepinfra:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

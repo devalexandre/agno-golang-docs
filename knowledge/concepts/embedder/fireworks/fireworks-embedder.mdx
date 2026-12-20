@@ -1,0 +1,58 @@
+---
+title: Fireworks Embedder
+description: "Embed text with Fireworks using embedder.NewFireworksEmbedder."
+---
+
+`embedder.NewFireworksEmbedder` calls the Fireworks embeddings API at `https://api.fireworks.ai/inference/v1`. Empty arguments use the defaults below.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewFireworksEmbedder("", "nomic-ai/nomic-embed-text-v1.5", 768)
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "fireworks_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `apiKey` | `FIREWORKS_API_KEY` | API key. Empty reads the environment variable. |
+| `model` | `nomic-ai/nomic-embed-text-v1.5` | Embedding model. |
+| `dimensions` | `768` | Vector size. Must match the model output and the vector table. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `FIREWORKS_API_KEY` | API key when `apiKey` is empty |
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

@@ -1,0 +1,54 @@
+---
+title: Sitemap Reader
+description: Load a website page by page from its sitemap with reader.SitemapReader.
+keywords: [sitemap, website, crawl, reader]
+---
+
+`SitemapReader` discovers a site's sitemap and returns one document per page.
+
+```go sitemap_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewSitemapReader().WithPublicOnly(true)
+	r.MaxPages = 100
+
+	docs, err := r.Read(ctx, "https://docs.agno.com")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.ID, len(d.Content))
+	}
+}
+```
+
+Discovery tries the URL itself when it looks like a sitemap, the `Sitemap:` lines in `robots.txt`, then `/sitemap.xml`, `/sitemap_index.xml` and `<dir>/sitemap.xml`. Sitemap indexes and gzip files are followed. Without a sitemap, the URL is read as one page. Each document ID is the page's canonical URL.
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `MaxPages` | `50` | Maximum pages read |
+| `FollowIndex` | `true` | Follow `<sitemapindex>` children |
+| `PageFetcher` | `HTTPPageFetcher` | How each page is fetched and reduced to text |
+| `SourceHeader` | `false` | Prefix each page with `# <title>` and `Source: <url>` |
+| `AllowedHosts` | URL host and its `www` twin | Hosts pages may come from |
+| `PublicOnly` | `false` | Refuse non-public addresses. Set with `WithPublicOnly(true)` |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Sitemap reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/sitemap)
+- [Readers overview](/knowledge/concepts/readers/overview)

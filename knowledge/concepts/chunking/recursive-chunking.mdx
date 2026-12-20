@@ -1,0 +1,74 @@
+---
+title: Recursive Chunking
+description: "Split text on paragraphs, lines, sentences and words until every piece fits, then pack pieces with overlap."
+---
+
+Recursive chunking tries the separators in order (`"\n\n"`, `"\n"`, `". "`, `" "`) and only falls back to a finer separator when a piece is still larger than `chunkSize`. Pieces are then packed into chunks with `overlap` characters of context.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+)
+
+func main() {
+	doc := document.NewDocument("First paragraph about installation.\n\nSecond paragraph about configuration. It has two sentences.\n\nThird paragraph about deployment.")
+	doc.ID = "doc-1"
+	doc.Name = "example"
+
+	chunker := chunking.NewRecursiveChunking(80, 20)
+	chunks, err := chunker.Chunk(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range chunks {
+		fmt.Printf("%s %q\n", c.ID, c.Content)
+	}
+}
+```
+
+## Custom Separators
+
+`Separators` is an exported field. Replace it after construction:
+
+```go custom_separators.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+)
+
+func main() {
+	chunker := chunking.NewRecursiveChunking(200, 0)
+	chunker.Separators = []string{"\n---\n", "\n\n", "\n", " "}
+
+	chunks, err := chunker.Chunk(document.NewDocument("Part one\n---\nPart two\n---\nPart three"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(chunks))
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `chunkSize` | `1000` (when `<= 0`) | Maximum characters per chunk. |
+| `overlap` | `100` | Characters carried from the previous chunk. Values below `0` become `0`. |
+| `Separators` | `["\n\n", "\n", ". ", " "]` | Split points, coarsest first. |
+
+## Developer Resources
+
+- [Chunking overview](/knowledge/concepts/chunking/overview)
+- [Readers](/knowledge/concepts/readers/overview)
+- [chunking package source](https://github.com/devalexandre/agno-golang/tree/main/agno/knowledge/chunking)

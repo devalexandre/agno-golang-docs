@@ -1,0 +1,87 @@
+---
+title: AgentQL
+description: Scrape web pages with AgentQL queries.
+---
+
+Scrape web pages with AgentQL queries. The toolkit is `agentql.AgentQLTools`, in package `github.com/devalexandre/agno-golang/agno/tools/agentql`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export AGENTQL_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/agentql"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{agentql.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Scrape the headlines from https://news.ycombinator.com", true, true)
+}
+```
+
+The toolkit calls AgentQL's hosted REST API. No local browser is needed.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `agentql.New(opts ...Option)` | `*AgentQLTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: AGENTQL_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 120s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableScrapeWebsite(v bool)` | Toggles ScrapeWebsite (default true). |
+| `WithEnableCustomScrapeWebsite(v bool)` | Toggles CustomScrapeWebsite (default false). |
+| `WithAll()` | Enables every tool. |
+| `WithAgentQLQuery(q string)` | Sets the custom AgentQL query used by CustomScrapeWebsite. |
+| `WithMode(m string)` | Sets the AgentQL REST query mode: "fast" (API default) or "standard". |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ScrapeWebsite` | Scrape all text content from a website using AgentQL. |
+| `CustomScrapeWebsite` | Scrape a website using a custom AgentQL query. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `agentql_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/agentql)

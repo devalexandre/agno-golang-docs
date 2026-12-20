@@ -1,0 +1,61 @@
+---
+title: Docling Reader
+description: Convert PDF, Office files, HTML, images and audio to Markdown through a docling-serve instance with reader.DoclingReader.
+keywords: [docling, ocr, conversion, reader]
+---
+
+`DoclingReader` sends a file or URL to [docling-serve](https://github.com/docling-project/docling-serve) and returns the converted document.
+
+```go docling_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewDoclingReader("http://localhost:5001")
+	r.OutputFormat = "markdown"
+	r.Options = map[string]any{"do_ocr": true}
+
+	docs, err := r.Read(ctx, "scans/invoice.pdf")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Name, len(d.Content))
+	}
+}
+```
+
+Local files are uploaded to `/v1/convert/file`; URLs go to `/v1/convert/source`. Supported inputs include PDF, DOCX, PPTX, XLSX, HTML, Markdown, AsciiDoc, LaTeX, images, audio and video.
+
+## Setup
+
+```bash
+docker run -p 5001:5001 quay.io/docling-project/docling-serve
+```
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `BaseURL` | `http://localhost:5001` | docling-serve URL |
+| `APIKey` | `""` | Sent as `X-Api-Key` |
+| `OutputFormat` | `markdown` | `markdown`, `text`, `json`, `yaml`, `html`, `html_split_page` or `doctags` |
+| `Options` | `nil` | Merged into the conversion options |
+| `AllowedHosts` | `nil` | When set, refuse URL sources on other hosts |
+| `PublicOnly` | `false` | Refuse non-public URL sources |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Docling reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/docling)
+- [Readers overview](/knowledge/concepts/readers/overview)

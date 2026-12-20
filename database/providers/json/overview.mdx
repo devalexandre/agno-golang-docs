@@ -1,0 +1,82 @@
+---
+title: JSON
+sidebarTitle: Overview
+description: "Persist agent sessions and runs to a single JSON file with jsonstore.New."
+---
+
+`jsonstore.New` keeps every session and run in memory and rewrites one JSON file after each change. It has no external dependencies and suits small, single-process apps.
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	jsonstore "github.com/devalexandre/agno-golang/agno/storage/json"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := jsonstore.New("tmp/agno.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Behavior
+
+| Item | Behavior |
+|------|----------|
+| `New(path)` | Loads the file if it exists. The path is required |
+| `CreateTables` | Writes the file, creating parent directories |
+| Writes | Written to `path.tmp`, then renamed over `path` |
+| `DropTables` | Clears all data and writes an empty file |
+
+The package name is `jsonstore` and the import path ends in `storage/json`.
+
+## Capabilities
+
+`JSONDB` implements `storage.DB` only. It does not support session search, metrics, durable approvals or teams. Use [SQLite](/database/providers/sqlite/overview) when you need those on a local file.
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)

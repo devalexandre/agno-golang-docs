@@ -1,0 +1,59 @@
+---
+title: Install & Setup
+description: "Add agno-golang to a Go module, update it and set provider keys."
+---
+
+```bash
+go mod init my-agent
+go get github.com/devalexandre/agno-golang
+```
+
+Go 1.26 or newer is required. Import the packages you use:
+
+```go
+import (
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+```
+
+## Upgrade
+
+```bash
+go get -u github.com/devalexandre/agno-golang
+go mod tidy
+```
+
+## Provider keys
+
+Pass the provider key to the model constructor. The examples read it from the environment:
+
+```bash
+export OPENAI_API_KEY=sk-***
+```
+
+```go
+model, err := chat.NewOpenAIChat(
+	models.WithID("gpt-4o-mini"),
+	models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+)
+```
+
+For local models, run [Ollama](https://ollama.com) and use `ollama.NewOllamaChat` with no key.
+
+## Run the examples
+
+```bash
+git clone https://github.com/devalexandre/agno-golang.git
+cd agno-golang
+go run ./cookbook/getting_started/01_basic_agent
+```
+
+## Next steps
+
+| Task | Guide |
+|:--|:--|
+| Build a first agent | [Your first agent](/first-agent) |
+| Browse runnable examples | [Examples](/examples/introduction) |
+| Set environment variables | [Environment variables](/faq/environment-variables) |

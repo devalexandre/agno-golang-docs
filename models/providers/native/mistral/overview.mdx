@@ -1,0 +1,84 @@
+---
+title: Mistral
+sidebarTitle: Mistral
+description: Use Mistral models with Agno-Go agents.
+---
+
+`mistral.NewMistralChat` connects an agent to [Mistral AI](https://docs.mistral.ai/getting-started/models/models_overview/) through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/mistral"
+)
+
+func main() {
+	model, err := mistral.NewMistralChat(
+		models.WithID("mistral-large-latest"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `MISTRAL_API_KEY` or pass `models.WithAPIKey`. Get a key from [console.mistral.ai](https://console.mistral.ai/api-keys/).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export MISTRAL_API_KEY=***
+```
+
+```bash Windows
+setx MISTRAL_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `mistral-large-latest` |
+| API key | `models.WithAPIKey` | `MISTRAL_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.mistral.ai/v1` |
+| Factory string | `factory.GetModel` | `mistral:<model-id>`, `mistralai:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- The native Mistral SDK client and Mistral-only features such as OCR.
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

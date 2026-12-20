@@ -1,0 +1,50 @@
+---
+title: Tracing
+description: "Export an OpenTelemetry span for every AgentOS HTTP request with AgentOSOptions.Telemetry."
+---
+
+Set `Telemetry: true` to trace every request the AgentOS serves:
+
+```go
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:      "traced-os",
+	Agents:    []*agent.Agent{assistant},
+	Telemetry: true,
+	Settings:  &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+})
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=localhost:4318
+go run main.go
+```
+
+`GetApp()` starts an OTLP HTTP exporter (insecure, default endpoint `localhost:4318`) with the AgentOS name as the service name. Each request becomes one span named `METHOD /route`.
+
+## Span Attributes
+
+| Attribute | Value |
+|-----------|-------|
+| `http.method` | Request method |
+| `http.url` | Request URL |
+| `http.route` | Gin route pattern, for example `/agents/:id/runs` |
+| `http.status_code` | Response status |
+
+The span is placed in the request context, so spans created by your handlers and tools with the same context become its children. Flush pending spans on exit with `telemetry.Shutdown(ctx)` from `agno/utils/telemetry`.
+
+## Agent, Model, and Tool Spans
+
+The AgentOS span covers the HTTP request. For spans per agent run, model call, and tool call, with token and cost totals, use the `agno/tracing` package. See [Tracing](/tracing/overview).
+
+## Not Yet in the Go Port
+
+| Python feature | Go status |
+|----------------|-----------|
+| Traces stored in the AgentOS database | Not available. Spans go to an OTLP collector. |
+| `/traces`, `/traces/search`, `/trace_session_stats` routes and the control plane tracing page | Not available. RBAC scope mappings for them exist. |
+| Separate tracing database (`setup_tracing(db=...)`) | Not available |
+
+## Developer Resources
+
+- [Tracing package](/tracing/overview)
+- [Startup and shutdown](/agent-os/lifespan)

@@ -1,0 +1,71 @@
+---
+title: Image Input
+description: Describe an image given by URL or read from disk, with agent.WithImages.
+keywords: [image input, vision, WithImages, gpt-4o]
+---
+
+<Steps>
+  <Step title="Create the file">
+```go image_input.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	vision, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		Instructions: "Describe images accurately and concisely.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// By URL: passed to the provider as-is.
+	resp, err := vision.Run("What is in this image?",
+		agent.WithImages(agent.Image{
+			URL: "https://upload.wikimedia.org/wikipedia/commons/b/bd/Golden_Gate_Bridge_from_Battery_Spencer.jpg",
+		}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+
+	// From bytes: sent inline as base64.
+	data, err := os.ReadFile("photo.png")
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp, err = vision.Run("Describe this photo.",
+		agent.WithImages(agent.Image{Data: data, MimeType: "image/png"}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+  </Step>
+  <Step title="Run">
+```bash
+export OPENAI_API_KEY=sk-...
+go run image_input.go
+```
+  </Step>
+</Steps>
+
+The same code works with `anthropic.NewAnthropic(...)` or `gemini.NewGemini(...)` as the model.

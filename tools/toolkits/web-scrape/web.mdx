@@ -1,0 +1,70 @@
+---
+title: Web (HTTP and scraping)
+description: Make HTTP requests and extract text, titles or CSS-selected content from web pages.
+---
+
+Make HTTP requests and extract text, titles or CSS-selected content from web pages. The toolkit is `tools.WebTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewWebTool()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Get the title and the main text of https://go.dev", true, true)
+}
+```
+
+No API key is needed.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewWebTool()` | `toolkit.Tool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `HttpRequest` | Make HTTP requests to any URL. |
+| `ScrapeContent` | Scrape content from web pages using CSS selectors. |
+| `GetPageText` | Extract all text content from a web page. |
+| `GetPageTitle` | Get the title of a web page. |
+
+The model sees each function as `WebTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/web_tool.go)

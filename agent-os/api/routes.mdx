@@ -1,0 +1,123 @@
+---
+title: "API Routes"
+description: "Every route the Go AgentOS mounts, with the RBAC scope each one requires."
+---
+
+`GetApp()` and `Serve()` mount these routes. The scope column applies when JWT authorization is on (see [RBAC](/agent-os/security/rbac)). Routes marked public skip the security key check.
+
+## Discovery and Configuration
+
+| Method | Path | Scope | Description |
+|--------|------|-------|-------------|
+| GET | `/` | public | Dashboard page |
+| GET | `/health` | public | Health check |
+| GET | `/ping`, `/status`, `/info` | public with security key | Instance identification |
+| GET | `/config` | `config:read` | OS ID, name, agents, databases |
+| GET | `/models` | `config:read` | `AgentOSConfig.AvailableModels` |
+| GET | `/version` | none | Version |
+| GET | `/diagnostics` | `config:read` | Model-free checks (`?required_env=A,B`). See [Diagnostics](/agent-os/diagnostics). |
+
+## Agents, Teams, and Workflows
+
+| Method | Path | Scope | Description |
+|--------|------|-------|-------------|
+| GET | `/agents`, `/teams`, `/workflows` | `{type}:read` | List components. Filtered to the IDs the token may read. |
+| GET | `/agents/{id}`, `/teams/{id}`, `/workflows/{id}` | `{type}:read` | Component details |
+| POST | `/{type}/{id}/runs` | `{type}:run` | Run. See [Using the API](/agent-os/using-the-api). |
+| POST | `/{type}/{id}/runs/{run_id}/cancel` | `{type}:run` | Cancel a run |
+| POST | `/{type}/{id}/runs/{run_id}/resume` | `{type}:run` | Replay and tail a run's events |
+| POST | `/agents/{id}/runs/{run_id}/continue` | `agents:run` | Continue a paused run |
+| GET | `/{type}/{id}/runs` | `{type}:read` | Stored runs (`?session_id=`, `?status=`) |
+| GET | `/{type}/{id}/runs/{run_id}` | `{type}:read` | One stored run |
+
+## Sessions
+
+| Method | Path | Scope | Description |
+|--------|------|-------|-------------|
+| GET | `/sessions` | `sessions:read` | List (`type`, `component_id`, `user_id`, `session_name`, `status`, `sort_by`, `sort_order`, `limit`, `page`) |
+| GET | `/sessions/filter-schema` | `sessions:read` | Fields and operators accepted by search |
+| POST | `/sessions/search` | `sessions:read` | Search with an `AND`/`OR`/`NOT` filter expression |
+| POST | `/sessions` | `sessions:write` | Create a session |
+| GET | `/sessions/{session_id}` | `sessions:read` | Get a session |
+| GET | `/sessions/{session_id}/runs` | `sessions:read` | Runs of a session (`limit`, `before_run_index` cursor) |
+| GET | `/sessions/{session_id}/runs/{run_id}` | `sessions:read` | One run |
+| POST | `/sessions/{session_id}/rename` | `sessions:write` | Rename |
+| PATCH | `/sessions/{session_id}` | `sessions:write` | Update name, state, or metadata |
+| DELETE | `/sessions/{session_id}`, `/sessions` | `sessions:delete` | Delete one or many |
+
+```bash
+curl -X POST "http://localhost:7777/sessions/search?db_id=main" \
+  -H 'Content-Type: application/json' \
+  -d '{"filter":{"op":"AND","conditions":[{"op":"EQ","key":"user_id","value":"alice"},{"op":"CONTAINS","key":"session_name","value":"billing"}]}}'
+```
+
+## Memories
+
+| Method | Path | Scope | Description |
+|--------|------|-------|-------------|
+| POST | `/memories` | `memories:write` | Create a memory |
+| GET | `/memories` | `memories:read` | List (`user_id`, `agent_id`, `team_id`, `topics`, `search_content`, `sort_by`, `sort_order`, `limit`, `page`) |
+| GET | `/memories/{memory_id}` | `memories:read` | Get a memory |
+| PATCH | `/memories/{memory_id}` | `memories:write` | Update |
+| DELETE | `/memories/{memory_id}`, `/memories` | `memories:delete` | Delete one or many |
+| GET | `/memory_topics` | `memories:read` | Distinct topics |
+| GET | `/user_memory_stats` | `memories:read` | Memory counts per user |
+
+```bash
+curl -X POST http://localhost:7777/memories -H 'Content-Type: application/json' \
+  -d '{"memory":"Likes espresso","user_id":"alice","topics":["food"]}'
+```
+
+## Knowledge
+
+| Method | Path | Scope | Description |
+|--------|------|-------|-------------|
+| GET | `/knowledge/content` | `knowledge:read` | List content |
+| POST | `/knowledge/content` | `knowledge:write` | Upload a file, URL, or text |
+| GET | `/knowledge/content/{content_id}` | `knowledge:read` | Get content |
+| GET | `/knowledge/content/{content_id}/status` | `knowledge:read` | Processing status |
+| PATCH | `/knowledge/content/{content_id}` | `knowledge:write` | Update name, description, or metadata |
+| DELETE | `/knowledge/content/{content_id}`, `/knowledge/content` | `knowledge:delete` | Delete one or all |
+| GET | `/knowledge/config` | `knowledge:read` | Readers and chunkers |
+| POST | `/knowledge/search` | `knowledge:read` | Search a knowledge base |
+
+See [Manage knowledge](/agent-os/knowledge/manage-knowledge).
+
+## Metrics and Evals
+
+| Method | Path | Scope | Description |
+|--------|------|-------|-------------|
+| GET | `/metrics` | `metrics:read` | Daily metrics (`starting_date`, `ending_date`) |
+| POST | `/metrics/refresh` | `metrics:write` | Recalculate metrics from stored sessions |
+| GET | `/metrics/refresh/status` | `metrics:read` | Last refresh |
+| GET | `/eval-runs` | `evals:read` | List (`agent_id`, `team_id`, `workflow_id`, `model_id`, `type`, `eval_types`) |
+| POST | `/eval-runs` | `evals:write` | Run an `accuracy`, `performance`, or `reliability` eval against a component |
+| GET | `/eval-runs/{eval_run_id}` | `evals:read` | Get an eval run |
+| PATCH | `/eval-runs/{eval_run_id}` | `evals:write` | Rename |
+| DELETE | `/eval-runs` | `evals:delete` | Delete by `eval_run_ids` |
+
+```bash
+curl -X POST http://localhost:7777/eval-runs -H 'Content-Type: application/json' \
+  -d '{"agent_id":"math","eval_type":"accuracy","input":"What is 2+2?","expected_output":"4","name":"sum"}'
+```
+
+## Multiple Databases
+
+Every session, memory, metrics, and eval route accepts `?db_id=` to pick one of the databases passed in `AgentOSOptions.DB` and `AgentOSOptions.Databases`. Without it, the first database is used.
+
+## Interfaces
+
+Routes added by `AgentOSOptions.Protocols`:
+
+| Interface | Path | Guide |
+|-----------|------|-------|
+| A2A | `/a2a/agents/{id}`, `/a2a/teams/{id}`, `/a2a/workflows/{id}` | [A2A](/agent-os/interfaces/a2a/introduction) |
+| AG-UI | `{prefix}/agui`, `{prefix}/status` | [AG-UI](/agent-os/interfaces/ag-ui/introduction) |
+| MCP | `/mcp` | [AgentOS as MCP server](/agent-os/mcp/mcp) |
+
+## Developer Resources
+
+- [Session search cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/session_search)
+- [Memory routes cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/memory_routes)
+- [Metrics cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/metrics)
+- [Eval runs cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/eval_runs)

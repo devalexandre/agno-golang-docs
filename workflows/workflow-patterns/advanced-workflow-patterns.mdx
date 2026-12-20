@@ -1,0 +1,112 @@
+---
+title: Advanced Workflow Patterns
+sidebarTitle: Combined Patterns
+description: "Nest conditions in parallel groups, loops around parallel research, and routers in one workflow."
+---
+
+Containers accept other containers as children. This workflow runs conditional research sources in parallel, refines a draft in a loop, and routes the result to a format.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func fn(name string, body func(in *v2.StepInput) string) *v2.Step {
+	s, err := v2.NewStep(v2.WithName(name), v2.WithMaxRetries(0), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: body(in)}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+	return s
+}
+
+func mentions(words ...string) v2.ConditionFunc {
+	return func(in *v2.StepInput) bool {
+		msg := strings.ToLower(in.GetMessageAsString())
+		for _, w := range words {
+			if strings.Contains(msg, w) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func main() {
+	research := v2.NewParallel(
+		v2.WithParallelName("research"),
+		v2.WithParallelSteps(
+			v2.NewCondition(
+				v2.WithConditionName("tech_sources"),
+				v2.WithIf(mentions("ai", "software", "startup")),
+				v2.WithThen(fn("hackernews", func(in *v2.StepInput) string { return "HN threads" })),
+			),
+			v2.NewCondition(
+				v2.WithConditionName("market_sources"),
+				v2.WithIf(mentions("market", "funding", "startup")),
+				v2.WithThen(fn("market_data", func(in *v2.StepInput) string { return "funding rounds" })),
+			),
+			fn("web", func(in *v2.StepInput) string { return "web articles" }),
+		),
+	)
+
+	draft := 0
+	refine := v2.NewLoop(
+		v2.WithLoopName("refine"),
+		v2.WithMaxIterations(3),
+		v2.WithLoopSteps(fn("draft", func(in *v2.StepInput) string {
+			draft++
+			return fmt.Sprintf("draft v%d using %v", draft, in.GetStepContent("research"))
+		})),
+		v2.WithLoopCondition(func(i int, last *v2.StepOutput) bool { return i < 2 }),
+	)
+
+	format := v2.NewRouter(
+		v2.WithRouterName("format"),
+		v2.WithRouteFunc(v2.RouteByMetadata("format")),
+		v2.WithRoute("summary", fn("summary", func(in *v2.StepInput) string {
+			return "SUMMARY: " + fmt.Sprint(in.PreviousStepContent)
+		})),
+		v2.WithDefaultRoute(fn("report", func(in *v2.StepInput) string {
+			return "REPORT: " + fmt.Sprint(in.PreviousStepContent)
+		})),
+	)
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Research Pipeline"),
+		v2.WithWorkflowSteps([]interface{}{research, refine, format}),
+	)
+
+	resp, err := workflow.Run(context.Background(), &v2.WorkflowExecutionInput{
+		Message:        "Startup funding for AI tools",
+		AdditionalData: map[string]interface{}{"format": "summary"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+## Nesting Rules
+
+| Rule | Detail |
+|------|--------|
+| Any container in any container | `Parallel`, `Condition`, `Loop`, and `Router` accept each other as children |
+| Outputs of nested steps | Visible inside their container. After it, later steps see one output under the container's name |
+| Skipped condition in a parallel | The condition outputs no content, so it has no key in the parallel's content map |
+| Events | Only the top-level container emits `StepCompleted` |
+
+## Developer Resources
+
+- [Condition with a list of steps](/workflows/usage/condition-with-list-of-steps)
+- [Loop with parallel steps](/workflows/usage/loop-with-parallel-steps-stream)
+- [Router with loop steps](/workflows/usage/router-with-loop-steps)

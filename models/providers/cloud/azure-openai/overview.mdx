@@ -1,0 +1,139 @@
+---
+title: Azure OpenAI
+sidebarTitle: Azure OpenAI
+description: Use OpenAI models deployed on Azure with Agno-Go agents.
+---
+
+`azure.NewAzureChat` connects an agent to a chat deployment on [Azure OpenAI](https://learn.microsoft.com/azure/ai-services/openai/overview). It reuses the OpenAI-compatible client with Azure's `api-key` header and deployment URL layout.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models/azure"
+)
+
+func main() {
+	// The API key and endpoint come from AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT.
+	model, err := azure.NewAzureChat(azure.Config{
+		Deployment: "gpt-4o", // your Azure deployment name
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set the key and the resource endpoint (for example `https://my-resource.openai.azure.com`), or pass them in `azure.Config`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export AZURE_OPENAI_API_KEY=***
+export AZURE_OPENAI_ENDPOINT=***
+```
+
+```bash Windows
+setx AZURE_OPENAI_API_KEY ***
+setx AZURE_OPENAI_ENDPOINT ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Deployment | `azure.Config.Deployment` | required (`AZURE_OPENAI_DEPLOYMENT_NAME` with `azure.New`) |
+| API key | `azure.Config.APIKey` | `AZURE_OPENAI_API_KEY` environment variable |
+| Endpoint | `azure.Config.Endpoint` | `AZURE_OPENAI_ENDPOINT` environment variable |
+| API version | `azure.Config.APIVersion` | `2024-10-21` |
+| Factory string | `factory.GetModel` | `azure:<deployment>`, `azure-openai:<deployment>`; endpoint from `models.WithBaseURL`, version from `ClientParams["api_version"]` |
+
+Extra `models.OptionClient` values can follow the config: `azure.NewAzureChat(cfg, opts...)`. `azure.New(opts...)` builds the config from options instead (ID = deployment, BaseURL = endpoint).
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. |
+
+## Responses API
+
+`azure.NewAzureResponses` uses the Responses API (`POST {endpoint}/openai/responses`). It accepts an API key or a Microsoft Entra ID token.
+
+| Setting | Field | Default |
+| ------- | ----- | ------- |
+| Deployment | `Deployment` | required |
+| API key | `APIKey` | `AZURE_OPENAI_API_KEY` |
+| Entra ID token | `ADToken` | `AZURE_OPENAI_AD_TOKEN`, used when no key is set |
+| Endpoint | `Endpoint` or `BaseURL` | `AZURE_OPENAI_ENDPOINT` |
+| API version | `APIVersion` | `OPENAI_API_VERSION`, then `2025-04-01-preview` |
+| Reasoning model | `IsReasoningModel` | detected from the deployment name |
+| Other request settings | `Responses` (`responses.Config`) | none |
+
+The factory string is `azure-openai-responses:<deployment>`.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models/azure"
+	"github.com/devalexandre/agno-golang/agno/models/openai/responses"
+)
+
+func main() {
+	reasoning := true // deployment names are arbitrary, so declare it
+	model, err := azure.NewAzureResponses(azure.ResponsesConfig{
+		Deployment:       "gpt-5-mini",
+		IsReasoningModel: &reasoning,
+		Responses: responses.Config{
+			ReasoningEffort: "low",
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- Azure AI Foundry model inference (`AzureAIFoundry`) for non-OpenAI models.
+- Azure AD token provider callbacks for the chat client (only the Responses client accepts a token).
+
+## Next steps
+
+- [OpenAI Responses](/models/providers/native/openai/responses/overview)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

@@ -1,0 +1,70 @@
+---
+title: DALL-E
+description: Generate images with OpenAI DALL-E.
+---
+
+Generate images with OpenAI DALL-E. The toolkit is `tools.DalleTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export OPENAI_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewDalleTool("", "dall-e-3")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Generate an image of a gopher astronaut", true, true)
+}
+```
+
+`NewDalleTool(apiKey, model)` reads `OPENAI_API_KEY` when `apiKey` is empty; `model` defaults to `dall-e-3`.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewDalleTool(apiKey, model string)` | `*DalleTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GenerateImage` | Generate an image from a text prompt. |
+
+The model sees each function as `DalleTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/dalle.go)

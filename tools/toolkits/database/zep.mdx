@@ -1,0 +1,85 @@
+---
+title: Zep
+description: Store conversation messages and search user memory in Zep.
+---
+
+Store conversation messages and search user memory in Zep. The toolkit is `zep.ZepTools`, in package `github.com/devalexandre/agno-golang/agno/tools/zep`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export ZEP_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/zep"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{zep.NewZepTools(zep.WithZepUserID("user-123"), zep.WithZepSessionID("session-1"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Remember that my favorite language is Go, then tell me what you know about me", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `zep.NewZepTools(opts ...Option)` | `*ZepTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithZepAPIKey(k string)` | Sets the API key (default ZEP_API_KEY). |
+| `WithZepBaseURL(u string)` | Overrides the API base URL. |
+| `WithZepSessionID(id string)` | Sets the thread (session) ID; one is generated otherwise. |
+| `WithZepUserID(id string)` | Sets the user ID; a new user is created otherwise. |
+| `WithZepIgnoreAssistantMessages(b bool)` | Excludes assistant messages from graph ingestion. |
+| `WithZepInstructions(s string)` | Overrides the toolkit instructions. |
+| `WithZepHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableAddZepMessage(b bool)` | Toggles AddZepMessage (default true). |
+| `WithEnableGetZepMemory(b bool)` | Toggles GetZepMemory (default true). |
+| `WithEnableSearchZepMemory(b bool)` | Toggles SearchZepMemory (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `AddZepMessage` | Adds a message to the current Zep session memory. |
+| `GetZepMemory` | Retrieves the memory for the current Zep session ('context' or 'messages'). |
+| `SearchZepMemory` | Searches the Zep knowledge graph for relevant facts (edges) or nodes. |
+
+The model sees each function as `zep_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/zep)

@@ -1,0 +1,78 @@
+---
+title: Synthorai
+sidebarTitle: Synthorai
+description: Use Synthorai models with Agno-Go agents.
+---
+
+`synthorai.NewSynthoraiChat` connects an agent to Synthorai through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/synthorai"
+)
+
+func main() {
+	model, err := synthorai.NewSynthoraiChat(
+		models.WithID("claude-opus-5"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `SYNTHORAI_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export SYNTHORAI_API_KEY=***
+```
+
+```bash Windows
+setx SYNTHORAI_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `claude-opus-5` |
+| API key | `models.WithAPIKey` | `SYNTHORAI_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://synthorai.io/v1` |
+| Factory string | `factory.GetModel` | `synthorai:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

@@ -1,0 +1,111 @@
+---
+title: Performance Evals
+sidebarTitle: Overview
+description: Measure the latency and memory allocation of agents or any Go function with eval.PerformanceEval.
+keywords: [performance evals, latency, memory, benchmark, PerformanceEval]
+---
+
+`eval.PerformanceEval` runs a function a number of times after some warmup runs, and reports run time and memory statistics.
+
+```go performance.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/eval"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	instantiation := eval.NewPerformanceEval("agent-instantiation", func() error {
+		_, err := agent.NewAgent(agent.AgentConfig{
+			Context:      ctx,
+			Name:         "Assistant",
+			Model:        model,
+			Instructions: "You are a helpful assistant.",
+		})
+		return err
+	})
+	instantiation.NumIterations = 100
+	instantiation.PrintSummary = true
+
+	result, err := instantiation.Run()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("avg: %.6fs, p95: %.6fs, memory: %.4f MiB\n",
+		result.RunTimeStats.Avg, result.RunTimeStats.P95, result.MemoryStats.Avg)
+}
+```
+
+`NewPerformanceEval` measures both run time and memory, with 1 warmup run and 10 iterations by default.
+
+## Measure an Agent Run
+
+Build the struct directly to choose what is measured. This one measures only latency of a full model call and saves the result:
+
+```go
+runLatency := &eval.PerformanceEval{
+	Name: "agent-run",
+	Func: func() error {
+		_, err := assistant.Run("What is the capital of France?")
+		return err
+	},
+	MeasureRuntime:        true,
+	WarmupRuns:            1,
+	NumIterations:         5,
+	PrintResults:          true,
+	PrintSummary:          true,
+	FilePathToSaveResults: "tmp/evals/agent-run.json",
+}
+if _, err := runLatency.Run(); err != nil {
+	log.Fatal(err)
+}
+```
+
+The function can be anything: a team run, a workflow, a knowledge search, or agent creation with tools or storage.
+
+## Fields
+
+| Field | Default (`NewPerformanceEval`) | Description |
+|-------|-------------------------------|-------------|
+| `Func` | - | `func() error` under evaluation. A returned error stops the eval. |
+| `MeasureRuntime` | `true` | Measure wall-clock time of each run. |
+| `MeasureMemory` | `true` | Measure bytes allocated by each run (`runtime.MemStats.TotalAlloc`, after a GC). |
+| `WarmupRuns` | `1` | Runs executed first and left out of the statistics. |
+| `NumIterations` | `10` | Measured runs. A zero value on a struct literal means 1. |
+| `PrintSummary` | `false` | Print the statistics. |
+| `PrintResults` | `false` | Print each run. |
+
+At least one of `MeasureRuntime` or `MeasureMemory` must be true. When both are set, run time and memory are measured in separate passes of `NumIterations` runs each.
+
+## Result
+
+`Run` returns an `*eval.PerformanceResult`:
+
+| Field | Description |
+|-------|-------------|
+| `RunTimes` | Duration of every run, in seconds. |
+| `RunTimeStats` | `eval.Stats` over `RunTimes`. |
+| `MemoryUsages` | Memory allocated by every run, in MiB. |
+| `MemoryStats` | `eval.Stats` over `MemoryUsages`. |
+
+`eval.Stats` holds `Count`, `Avg`, `Min`, `Max`, `StdDev`, `Median`, and `P95`.
+
+## Developer Resources
+
+- [cookbook/eval/performance](https://github.com/devalexandre/agno-golang/tree/main/cookbook/eval/performance)
+- [Accuracy evals](/evals/accuracy/overview)
+- [Reliability evals](/evals/reliability/overview)

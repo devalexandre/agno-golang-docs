@@ -1,0 +1,57 @@
+---
+title: Creating your own tools
+description: Turn Go functions into tools with NewToolFromFunction, or build toolkits on toolkit.Toolkit.
+---
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func add(a, b float64) (float64, error) {
+	return a + b, nil
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model: model,
+		Tools: []toolkit.Tool{tools.NewToolFromFunction(add, "Add two numbers")},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What is 12.5 plus 30?", true, true)
+}
+```
+
+Any value that implements `toolkit.Tool` can be passed to an agent. There are two ways to build one:
+
+| Approach | Best for | Page |
+| :--- | :--- | :--- |
+| `tools.NewToolFromFunction` | A single function with scalar arguments | [Functions as Tools](/tools/creating-tools/functions) |
+| Struct embedding `toolkit.Toolkit` | Named parameters, several methods, shared state, confirmation, hooks, caching | [Custom Toolkits](/tools/creating-tools/toolkits) |
+
+## Learn more
+
+<CardGroup cols={2}>
+  <Card title="Functions as Tools" icon="function" href="/tools/creating-tools/functions">
+    Wrap a Go function in one line
+  </Card>
+  <Card title="Custom Toolkits" icon="toolbox" href="/tools/creating-tools/toolkits">
+    Register typed methods with options
+  </Card>
+</CardGroup>

@@ -1,0 +1,53 @@
+---
+title: Website Reader
+description: Fetch a web page and extract its text with reader.WebsiteReader.
+keywords: [website, web page, html, reader]
+---
+
+`WebsiteReader` fetches one URL and returns its visible text as a document.
+
+```go website_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewWebsiteReader().WithPublicOnly(true)
+
+	docs, err := r.Read(ctx, "https://docs.agno.com/introduction")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Metadata["title"], len(d.Content))
+	}
+}
+```
+
+The reader reads only the given page. To read a whole site, use the [sitemap reader](/knowledge/concepts/readers/sitemap-reader), the [llms.txt reader](/knowledge/concepts/readers/llms-txt-reader) or the [Firecrawl reader](/knowledge/concepts/readers/firecrawl-reader) in crawl mode.
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `HTTPClient` | 30s timeout | HTTP client |
+| `UserAgent` | `agno-golang/1.0 (...)` | User-Agent header |
+| `PublicOnly` | `false` | Refuse private, loopback and link-local addresses. Set with `WithPublicOnly(true)` for URLs that come from users or models |
+| `MaxBytes` | 4 MiB | Body size cap in `PublicOnly` mode |
+
+Documents carry `Metadata["url"]`, `["source"]` and `["title"]`.
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Public fetch cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/public_fetch)
+- [Readers overview](/knowledge/concepts/readers/overview)

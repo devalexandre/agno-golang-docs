@@ -1,0 +1,119 @@
+---
+title: "Run Your AgentOS"
+description: "Serve an agent with SQLite-backed history as a REST API on port 7777."
+---
+
+Save the following code to `main.go`:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	dbFile := "agno.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{ID: "agno-db", DBFile: &dbFile})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	assistant, err := agent.NewAgent(agent.AgentConfig{
+		Context:              context.Background(),
+		Name:                 "Agno Assist",
+		Model:                model,
+		DB:                   db,
+		AddHistoryToMessages: true,
+		NumHistoryRuns:       3,
+		Markdown:             true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:   "my-agent-os",
+		Agents: []*agent.Agent{assistant},
+		Settings: &agnoos.AgentOSSettings{
+			Host:       "0.0.0.0",
+			Port:       7777,
+			EnableCORS: true,
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	log.Fatal(app.Serve())
+}
+```
+
+The agent stores its sessions in `agno.db` and adds the last 3 runs to every request. AgentOS serves it over HTTP.
+
+## Run It
+
+<Steps>
+  <Step title="Create a Go module">
+    ```bash
+    go mod init my-agent-os
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+
+  <Step title="Export your OpenAI API key">
+    <CodeGroup>
+    ```bash Mac/Linux
+    export OPENAI_API_KEY=sk-***
+    ```
+    ```bash Windows
+    set OPENAI_API_KEY=sk-***
+    ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Start the server">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+  <Step title="Run the agent">
+    The agent ID in the path is the agent name or the ID listed by `GET /agents`.
+    ```bash
+    curl -N -X POST "http://localhost:7777/agents/Agno%20Assist/runs" \
+      -F message="What can you do?" -F session_id=demo
+    ```
+  </Step>
+</Steps>
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /health` | Health check |
+| `GET /config` | AgentOS configuration |
+| `GET /agents` | Registered agents and their IDs |
+| `POST /agents/{agent_id}/runs` | Run an agent (SSE by default, JSON with `stream=false`) |
+| `GET /sessions` | Stored sessions |
+
+`AgentOSSettings` replaces the defaults as a whole, so set `Host` and `Port` when you pass it. Without `Settings`, AgentOS listens on `0.0.0.0:8080`.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Connect the control plane UI | [Connect your AgentOS](/agent-os/connect-your-os) |
+| Call the run endpoints | [Using the API](/agent-os/using-the-api) |
+| Serve teams and workflows | [AgentOS demo](/agent-os/usage/demo) |
+| Protect the API | [Security](/agent-os/security/overview) |

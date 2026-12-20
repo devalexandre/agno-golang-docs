@@ -1,0 +1,58 @@
+---
+title: What are Agents?
+description: "Programs where a language model calls tools in a loop, guided by instructions."
+mode: wide
+---
+
+**An agent is a stateful control loop around a stateless model.** The model reasons and calls tools until it can answer. Memory, knowledge, storage, hooks, and guardrails are added through `agent.AgentConfig`.
+
+```go
+model, _ := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+
+ag, _ := agent.NewAgent(agent.AgentConfig{
+	Model:        model,
+	Tools:        []toolkit.Tool{tools.NewDuckDuckGoTool()},
+	Instructions: "Search the web and cite your sources.",
+})
+
+resp, _ := ag.Run("What changed in the latest Go release?")
+fmt.Println(resp.TextContent)
+```
+
+## Key Concepts
+
+| Concept | Description |
+|---------|-------------|
+| `agent.AgentConfig` | Everything the agent is built from: model, tools, instructions, storage, memory, hooks |
+| `agent.NewAgent` | Validates the config and returns an `*agent.Agent` |
+| `Agent.Run` | Runs the loop once and returns a `models.RunResponse` |
+| `Agent.RunStream` | Same loop, with the answer streamed to a callback |
+| Run options | Per-run values such as `agent.WithSessionID` and `agent.WithUserID` |
+
+One `*agent.Agent` can serve many users and sessions at the same time. Each run executes on its own copy of the agent, so runs never share history or session state.
+
+## Guides
+
+<CardGroup cols={3}>
+  <Card title="Build Agents" icon="wrench" iconType="duotone" href="/agents/building-agents">
+    Create agents with a model, tools, and instructions.
+  </Card>
+  <Card title="Run Agents" icon="user-robot" iconType="duotone" href="/agents/running-agents">
+    Execute agents, stream answers, and read the response.
+  </Card>
+  <Card title="Debug Agents" icon="bug" iconType="duotone" href="/agents/debugging-agents">
+    Print system messages and tool calls in the terminal.
+  </Card>
+</CardGroup>
+
+## Beyond Single Agents
+
+| Abstraction | What it does |
+|-------------|--------------|
+| [**Team**](/teams/overview) | Agents that work together |
+| [**Workflow**](/workflows/overview) | Orchestrate agents, teams, and functions through defined steps |
+
+## Developer Resources
+
+- [Agent examples](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents)
+- [Getting started examples](https://github.com/devalexandre/agno-golang/tree/main/cookbook/getting_started)

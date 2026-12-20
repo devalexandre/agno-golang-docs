@@ -1,0 +1,67 @@
+---
+title: Crawl4AI
+description: Fetch a URL and extract its main text, following same-site links.
+---
+
+Fetch a URL and extract its main text, following same-site links. The toolkit is `tools.Crawl4AITool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewCrawl4AITool(1)},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Crawl https://go.dev and summarize the page", true, true)
+}
+```
+
+Despite the name, this toolkit does not call a Crawl4AI server: it fetches pages over HTTP and parses the HTML itself, so no API key or service is needed. `NewCrawl4AITool(maxDepth)` sets the crawl depth.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewCrawl4AITool(maxDepth int)` | `*Crawl4AITool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Crawl` | Crawl a URL and extract its main text content. |
+
+The model sees each function as `Crawl4AITool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/crawl4ai.go)

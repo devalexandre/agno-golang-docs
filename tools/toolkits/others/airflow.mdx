@@ -1,0 +1,75 @@
+---
+title: Airflow
+description: Save and read Apache Airflow DAG files.
+---
+
+Save and read Apache Airflow DAG files. The toolkit is `airflow.AirflowTools`, in package `github.com/devalexandre/agno-golang/agno/tools/airflow`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/airflow"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{airflow.New(airflow.WithDagsDir("./dags"), airflow.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Write a DAG named hello_world that prints hello every day", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `airflow.New(opts ...Option)` | `*AirflowTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithDagsDir(dir string)` | Sets the DAGs directory (default: current working directory). |
+| `WithEnableSaveDagFile(b bool)` | Toggles SaveDagFile (default true). |
+| `WithEnableReadDagFile(b bool)` | Toggles ReadDagFile (default true). |
+| `WithAll()` | Enables all methods. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SaveDagFile` | Saves python code for an Airflow DAG to a file called `dag_file` and returns the file path if successful. |
+| `ReadDagFile` | Reads an Airflow DAG file `dag_file` and returns the contents if successful. |
+
+The model sees each function as `AirflowTools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/airflow)

@@ -1,0 +1,78 @@
+---
+title: NVIDIA
+sidebarTitle: NVIDIA
+description: Use NVIDIA NIM models with Agno-Go agents.
+---
+
+`nvidia.NewNvidiaChat` connects an agent to [NVIDIA NIM](https://build.nvidia.com/models) through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/nvidia"
+)
+
+func main() {
+	model, err := nvidia.NewNvidiaChat(
+		models.WithID("meta/llama-3.3-70b-instruct"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `NVIDIA_API_KEY` or pass `models.WithAPIKey`. Get a key from [build.nvidia.com](https://build.nvidia.com/explore/discover).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export NVIDIA_API_KEY=***
+```
+
+```bash Windows
+setx NVIDIA_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `meta/llama-3.3-70b-instruct` |
+| API key | `models.WithAPIKey` | `NVIDIA_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://integrate.api.nvidia.com/v1` |
+| Factory string | `factory.GetModel` | `nvidia:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

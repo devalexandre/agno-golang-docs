@@ -1,0 +1,47 @@
+---
+title: Wikipedia Reader
+description: Fetch Wikipedia articles by title with reader.WikipediaReader.
+keywords: [wikipedia, reader]
+---
+
+`WikipediaReader` fetches the article whose title is the source.
+
+```go wikipedia_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewWikipediaReader("en")
+
+	docs, err := r.Read(ctx, "Retrieval-augmented generation")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Metadata["title"], len(d.Content))
+	}
+}
+```
+
+Metadata holds `source` (`wikipedia`) and `title`.
+
+## Options
+
+| Argument / field | Default | Description |
+|------------------|---------|-------------|
+| `language` / `Language` | `en` | Wikipedia language edition, e.g. `pt` |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Readers overview](/knowledge/concepts/readers/overview)

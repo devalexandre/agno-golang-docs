@@ -1,0 +1,97 @@
+---
+title: Email (SMTP and IMAP)
+description: Send email over SMTP and read, search and organize mailboxes over IMAP.
+---
+
+Send email over SMTP and read, search and organize mailboxes over IMAP. The toolkit is `tools.EmailTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export EMAIL_USERNAME=***
+export EMAIL_PASSWORD=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk, err := tools.NewEmailTool(tools.EmailConfig{
+		SMTPHost:     "smtp.gmail.com",
+		SMTPPort:     587,
+		SMTPUsername: os.Getenv("EMAIL_USERNAME"),
+		SMTPPassword: os.Getenv("EMAIL_PASSWORD"),
+		IMAPHost:     "imap.gmail.com",
+		IMAPPort:     993,
+		IMAPUsername: os.Getenv("EMAIL_USERNAME"),
+		IMAPPassword: os.Getenv("EMAIL_PASSWORD"),
+		FromAddress:  os.Getenv("EMAIL_USERNAME"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List my five most recent unread emails and summarize them", true, true)
+}
+```
+
+`EmailConfig` takes SMTP settings (for sending) and IMAP settings (for reading). The variable names above are the ones the example reads. `DeleteMailbox` and `DeleteEmail` require confirmation; see [Human-in-the-loop](/hitl/overview).
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewEmailTool(config EmailConfig)` | `(*EmailTool, error)` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SendEmail` | Send a plain text email. |
+| `SendHTMLEmail` | Send an HTML email. |
+| `ListEmails` | List emails from a mailbox. |
+| `ReadEmail` | Read a specific email by UID. |
+| `SearchEmails` | Search for emails by text query. |
+| `ListMailboxes` | List all mailboxes. |
+| `CreateMailbox` | Create a new mailbox. |
+| `DeleteMailbox` | Delete a mailbox. Requires confirmation. |
+| `DeleteEmail` | Delete an email. Requires confirmation. |
+| `MarkAsRead` | Mark an email as read. |
+| `MarkAsUnread` | Mark an email as unread. |
+| `MoveEmail` | Move an email to another mailbox. |
+| `WatchEmails` | Check for new unread emails, optionally filtered by subject or sender. Use this to monitor incoming emails and trigger actions. |
+
+The model sees each function as `EmailTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/email_tool.go)

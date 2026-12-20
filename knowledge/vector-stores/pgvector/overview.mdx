@@ -1,0 +1,105 @@
+---
+title: PgVector
+sidebarTitle: Overview
+description: Store knowledge in PostgreSQL with the pgvector extension, with vector, full-text and hybrid search.
+keywords: [pgvector, postgres, postgresql, vector database, hybrid search]
+---
+
+```go pgvector_agent.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "recipes",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+		SearchType:       vectordb.SearchTypeHybrid,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "r1", Name: "tom-kha-gai", Content: "Tom Kha Gai is a Thai chicken soup with galangal and coconut milk."},
+		{ID: "r2", Name: "pad-thai", Content: "Pad Thai is stir-fried rice noodles with tamarind, peanuts and egg."},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{Context: ctx, Model: model, Knowledge: kb})
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp, err := ag.Run("Which soup uses coconut milk?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Setup
+
+```bash
+docker run -d \
+  -e POSTGRES_DB=ai \
+  -e POSTGRES_USER=ai \
+  -e POSTGRES_PASSWORD=ai \
+  -p 5532:5432 \
+  --name pgvector \
+  agnohq/pgvector:16
+```
+
+`NewPgVector` opens the connection with `lib/pq` and pings it. `Create` runs `CREATE EXTENSION IF NOT EXISTS vector` and creates the table. `Insert` and `Upsert` create the table if it is missing.
+
+## Search Types
+
+| `SearchType` | Implementation |
+|--------------|----------------|
+| `vectordb.SearchTypeVector` (default) | pgvector distance on the `embeddings` column |
+| `vectordb.SearchTypeKeyword` | `to_tsvector('english', content) @@ websearch_to_tsquery('english', query)` |
+| `vectordb.SearchTypeHybrid` | Fetches `2 x limit` vector and keyword results, scores each by rank (70% vector, 30% keyword) and keeps the top `limit` |
+
+Metadata filters become `metadata ->> 'key' = 'value'` conditions joined with `AND`. Values are compared as strings.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `ConnectionString` | `string` | required | `lib/pq` connection string |
+| `TableName` | `string` | `documents` | Table name |
+| `Schema` | `string` | `public` | Schema, created when missing |
+| `Embedder` | `embedder.Embedder` | `nil` | Embedder for documents and queries. Its dimensions size the vector column |
+| `SearchType` | `vectordb.SearchType` | `vector` | Search used by `Search` |
+| `Distance` | `vectordb.Distance` | `cosine` | `cosine`, `l2` or `max_inner_product` |
+
+Call `Close()` to close the connection pool.
+
+## Developer Resources
+
+- [PgVector cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/pgvector_example)
+- [Vector DB interface](/knowledge/concepts/vector-db)

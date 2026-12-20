@@ -1,0 +1,81 @@
+---
+title: AWS (S3 and EC2)
+description: List, upload, download and delete S3 objects and list, start and stop EC2 instances.
+---
+
+List, upload, download and delete S3 objects and list, start and stop EC2 instances. The toolkit is `aws.AWSTools`, in package `github.com/devalexandre/agno-golang/agno/tools/aws`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export AWS_ACCESS_KEY_ID=***
+export AWS_SECRET_ACCESS_KEY=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/aws"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk := aws.NewAWSTools("us-east-1")
+	if err := tk.Connect(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List my S3 buckets and the EC2 instances that are running", true, true)
+}
+```
+
+Call `Connect(ctx)` before running the agent: it loads the default AWS configuration (environment, shared config files or instance role) and creates the S3 and EC2 clients. No method requires confirmation.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `aws.NewAWSTools(region string)` | `*AWSTools` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListBuckets` | Lists all S3 buckets in the account. |
+| `UploadFile` | Uploads a file to an S3 bucket. |
+| `DownloadFile` | Downloads a file from an S3 bucket. |
+| `DeleteFile` | Deletes a file from an S3 bucket. |
+| `DescribeInstances` | Lists EC2 instances. |
+| `StartInstance` | Starts an EC2 instance. |
+| `StopInstance` | Stops an EC2 instance. |
+
+The model sees each function as `aws_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/aws)

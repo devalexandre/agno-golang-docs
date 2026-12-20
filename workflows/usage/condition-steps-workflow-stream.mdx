@@ -1,0 +1,112 @@
+---
+title: Condition Steps Workflow
+sidebarTitle: Condition
+description: "Fact-check research only when it contains statistics or cited claims."
+---
+
+The condition inspects the research output and runs the fact-checking step only when it finds claim markers.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"strings"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	researcher, err := agent.NewAgent(agent.AgentConfig{
+    		Name: "Researcher", Model: model,
+    		Instructions: "Research the topic and include statistics.",
+    		Tools:        []toolkit.Tool{tools.NewDuckDuckGoTool()},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	factChecker, err := agent.NewAgent(agent.AgentConfig{
+    		Name: "Fact Checker", Model: model,
+    		Instructions: "Check each claim and statistic in the text. Mark unverifiable claims.",
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	research, err := v2.NewStep(v2.WithName("research"), v2.WithAgent(researcher))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	factCheck, err := v2.NewStep(v2.WithName("fact_check"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		resp, err := factChecker.Run(fmt.Sprint(in.PreviousStepContent))
+    		if err != nil {
+    			return nil, err
+    		}
+    		return &v2.StepOutput{Content: resp.TextContent}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	hasClaims := func(in *v2.StepInput) bool {
+    		text := strings.ToLower(fmt.Sprint(in.PreviousStepContent))
+    		for _, marker := range []string{"%", "according to", "study", "survey", "million", "billion"} {
+    			if strings.Contains(text, marker) {
+    				return true
+    			}
+    		}
+    		return false
+    	}
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Fact-checked Research"),
+    		v2.WithWorkflowSteps([]interface{}{
+    			research,
+    			v2.NewCondition(
+    				v2.WithConditionName("fact_check_condition"),
+    				v2.WithIf(hasClaims),
+    				v2.WithThen(factCheck),
+    			),
+    		}),
+    	)
+
+    	resp, err := workflow.Run(context.Background(), "Electric vehicle adoption in Europe")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.Content)
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+When the check is false and there is no `WithElse`, the condition outputs no content, so `resp.Content` is `nil`. Read the research with `workflow.GetStepOutput("research")`, or add a `WithElse` step that passes `PreviousStepContent` through.

@@ -1,0 +1,83 @@
+---
+title: DashScope
+sidebarTitle: DashScope
+description: Use Alibaba Cloud DashScope Qwen models with Agno-Go agents.
+---
+
+`dashscope.NewDashScopeChat` connects an agent to Qwen models on [DashScope](https://dashscope.aliyun.com/) through its OpenAI-compatible mode.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/dashscope"
+)
+
+func main() {
+	model, err := dashscope.NewDashScopeChat(
+		models.WithID("qwen-plus"),
+		dashscope.WithEnableThinking(true),
+		dashscope.WithThinkingBudget(2048),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `DASHSCOPE_API_KEY` (or `QWEN_API_KEY`), or pass `models.WithAPIKey`. The key is required only with the default base URL. Get one from [dashscope.aliyun.com](https://dashscope.aliyun.com/api-keys).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export DASHSCOPE_API_KEY=***
+```
+
+```bash Windows
+setx DASHSCOPE_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `qwen-plus` |
+| API key | `models.WithAPIKey` | `DASHSCOPE_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` |
+| Thinking | `dashscope.WithEnableThinking(bool)` | off |
+| Thinking budget | `dashscope.WithThinkingBudget(int)`, turns thinking on | none |
+| Include thoughts | `dashscope.WithIncludeThoughts(bool)`, wins over `WithEnableThinking` | none |
+| Factory string | `factory.GetModel` | `dashscope:<model-id>`, `qwen:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

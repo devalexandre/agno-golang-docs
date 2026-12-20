@@ -1,0 +1,117 @@
+---
+title: "AgentOS Demo"
+description: "One AgentOS serving two agents, a team, and a workflow."
+---
+
+<Steps>
+  <Step title="Create main.go">
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+	"strings"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/team"
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	ctx := context.Background()
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	researcher, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Name:         "researcher",
+		Model:        model,
+		Instructions: "Research the topic and list the key facts.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	writer, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Name:         "writer",
+		Model:        model,
+		Instructions: "Write a short, clear summary.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	planners := team.NewTeam(team.TeamConfig{
+		Context: ctx,
+		Name:    "planners",
+		Model:   model,
+		Members: []*agent.Agent{researcher, writer},
+	})
+
+	upper, err := v2.NewStep(v2.WithName("upper"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: strings.ToUpper(in.GetMessageAsString())}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+	shout := v2.NewWorkflow(
+		v2.WithWorkflowID("shout"),
+		v2.WithWorkflowName("shout"),
+		v2.WithWorkflowSteps([]interface{}{upper}),
+	)
+
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:        "demo-os",
+		Name:        agnoos.StringPtr("Demo AgentOS"),
+		Description: agnoos.StringPtr("Agents, a team and a workflow"),
+		Agents:      []*agent.Agent{researcher, writer},
+		Teams:       []*team.Team{planners},
+		Workflows:   []*v2.Workflow{shout},
+		Settings: &agnoos.AgentOSSettings{
+			Host:       "0.0.0.0",
+			Port:       7777,
+			EnableCORS: true,
+			Timeout:    5 * time.Minute,
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(app.Serve())
+}
+```
+  </Step>
+  <Step title="Install dependencies">
+```bash
+go mod init agentos-demo
+go get github.com/devalexandre/agno-golang
+ollama pull llama3.2:latest
+```
+  </Step>
+  <Step title="Run">
+```bash
+go run main.go
+```
+  </Step>
+  <Step title="Call each component">
+```bash
+curl -N -F message="Explain HTTP/3" http://localhost:7777/agents/researcher/runs
+curl -N -F message="Plan a trip to Lisbon" http://localhost:7777/teams/planners/runs
+curl -F message="hello world" -F stream=false http://localhost:7777/workflows/shout/runs
+```
+  </Step>
+</Steps>
+
+The `shout` workflow step is plain Go, so it answers `HELLO WORLD` without calling a model. The team streams `TeamRunStarted`, `TeamRunContent`, and `TeamRunCompleted` events.
+
+## Developer Resources
+
+- [Using the API](/agent-os/using-the-api)
+- [Team and workflow runs cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/workflow_runs)

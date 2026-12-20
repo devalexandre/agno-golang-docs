@@ -1,0 +1,80 @@
+---
+title: Custom Middleware
+sidebarTitle: Custom
+description: "Add rate limiting, request logging, or headers to AgentOS with gin.HandlerFunc middleware."
+---
+
+Middleware is a `gin.HandlerFunc`. Pass it in `AgentOSOptions.Middleware`:
+
+```go
+// rateLimit allows `limit` requests per client IP per window.
+func rateLimit(limit int, window time.Duration) gin.HandlerFunc {
+	var mu sync.Mutex
+	hits := map[string][]time.Time{}
+	return func(c *gin.Context) {
+		ip := c.ClientIP()
+		now := time.Now()
+		mu.Lock()
+		recent := hits[ip][:0]
+		for _, t := range hits[ip] {
+			if now.Sub(t) < window {
+				recent = append(recent, t)
+			}
+		}
+		if len(recent) >= limit {
+			hits[ip] = recent
+			mu.Unlock()
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"detail": "Rate limit exceeded"})
+			return
+		}
+		hits[ip] = append(recent, now)
+		mu.Unlock()
+		c.Next()
+	}
+}
+
+func requestLogger() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		user := ""
+		if auth := agnoos.RunAuthorizationFromContext(c.Request.Context()); auth != nil {
+			user = auth.Context.UserID
+		}
+		log.Printf("%s %s %d %s user=%q", c.Request.Method, c.Request.URL.Path, c.Writer.Status(), time.Since(start), user)
+	}
+}
+
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "middleware-os",
+	Agents: []*agent.Agent{assistant},
+	Middleware: []interface{}{
+		rateLimit(60, time.Minute),
+		requestLogger(),
+	},
+	Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+})
+```
+
+Middleware runs in slice order, after CORS and authentication. `c.Next()` runs the rest of the chain. `c.AbortWithStatusJSON` stops it.
+
+## Common Patterns
+
+| Pattern | Gin API |
+|---------|---------|
+| Reject a request | `c.AbortWithStatusJSON(status, body)` |
+| Add a response header | `c.Header("X-Request-ID", id)` before `c.Next()` |
+| Read the caller | `agnoos.RunAuthorizationFromContext(c.Request.Context())` |
+| Pass a value to a custom route | `c.Set("key", v)` and `c.Get("key")` |
+| Measure latency | Record the time, call `c.Next()`, then read `c.Writer.Status()` |
+
+Streaming runs hold the request open until the run ends. Measure latency of `/runs` routes with that in mind.
+
+## Middleware for Selected Routes
+
+`AgentOSOptions.Middleware` applies to every route. For middleware on some routes only, build the router with `GetApp()` and attach it to a route group. See [Custom routes](/agent-os/custom-fastapi/overview).
+
+## Developer Resources
+
+- [Middleware overview](/agent-os/middleware/overview)
+- [Gin middleware documentation](https://gin-gonic.com/en/docs/examples/custom-middleware/)

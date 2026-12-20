@@ -1,0 +1,59 @@
+---
+title: AgentOS Configuration
+sidebarTitle: Configuration
+description: "AgentOSConfig: available models, quick prompts, and per-domain display names."
+---
+
+Pass an `AgentOSConfig` in `AgentOSOptions.Config`:
+
+```go
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "configured-os",
+	Agents: []*agent.Agent{assistant},
+	Config: &agnoos.AgentOSConfig{
+		AvailableModels: []string{"llama3.2:latest", "qwen3:8b"},
+		Chat: &agnoos.ChatConfig{
+			QuickPrompts: map[string][]string{
+				"assistant": {"What can you do?", "Summarize this text", "Plan my week"},
+			},
+		},
+		Memory: &agnoos.MemoryConfig{
+			MemoryDomainConfig: agnoos.MemoryDomainConfig{
+				DomainConfig: agnoos.DomainConfig{DisplayName: agnoos.StringPtr("User memories")},
+			},
+		},
+	},
+	Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+})
+```
+
+## AgentOSConfig
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `AvailableModels` | `[]string` | Model IDs returned by `GET /models` |
+| `Chat` | `*ChatConfig` | `QuickPrompts`: suggested prompts per agent, team, or workflow ID |
+| `Session` | `*SessionConfig` | Display name and per-database settings of the sessions page |
+| `Memory` | `*MemoryConfig` | Display name and per-database settings of the memories page |
+| `Knowledge` | `*KnowledgeConfig` | Display name and per-database settings of the knowledge page |
+| `Metrics` | `*MetricsConfig` | Display name and per-database settings of the metrics page |
+| `Evals` | `*EvalsConfig` | Display name and the models offered for evals |
+
+Each domain config embeds `DomainConfig{DisplayName}` and takes a `Dbs` list of `DatabaseConfig[T]{DbID, DomainConfig}` entries for per-database overrides.
+
+<Warning>
+In the current Go port, only `AvailableModels` reaches the API (through `GET /models`). `GET /config` returns fixed quick prompts and domain names and does not read `Chat`, `Session`, `Memory`, `Knowledge`, `Metrics`, or `Evals` yet. Read the stored value in Go with `app.GetConfig()`.
+</Warning>
+
+## The /config Endpoint
+
+`GET /config` returns the OS ID, name, description, version, the registered agents, and the database IDs. The control plane reads it to build the UI.
+
+```bash
+curl http://localhost:7777/config
+```
+
+## Developer Resources
+
+- [AgentOS reference](/agent-os/overview)
+- [API routes](/agent-os/api/routes)

@@ -1,0 +1,91 @@
+---
+title: PII Detection Guardrail
+sidebarTitle: PII Detection
+keywords: [PII, personally identifiable information, data privacy, SSN, credit card, email, phone number, guardrail]
+description: Block personal data in the input of an agent, or redact it before the model sees it.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/guardrails"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    )
+
+    func newAgent(mode guardrails.PIIMode) *agent.Agent {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:      context.Background(),
+    		Name:         "Privacy-Protected Agent",
+    		Model:        model,
+    		Instructions: "You are a helpful customer service assistant.",
+    		InputGuardrails: []agent.Guardrail{
+    			guardrails.NewPIIDetectionGuardrail(guardrails.WithPIIMode(mode)),
+    		},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	return ag
+    }
+
+    func main() {
+    	blocking := newAgent(guardrails.PIIModeBlock)
+    	inputs := []string{
+    		"Can you help me understand your return policy?",
+    		"Hi, my Social Security Number is 123-45-6789. Can you help me with my account?",
+    		"I'd like to update my card ending in 4532 1234 5678 9012.",
+    		"Please email me at john.doe@example.com about the order.",
+    	}
+    	for _, input := range inputs {
+    		resp, err := blocking.Run(input)
+    		if checkErr, ok := guardrails.AsCheckError(err); ok {
+    			fmt.Printf("blocked %v: %q\n", checkErr.AdditionalData["detected_pii"], input)
+    			continue
+    		}
+    		if err != nil {
+    			log.Fatal(err)
+    		}
+    		fmt.Println("answered:", resp.TextContent)
+    	}
+
+    	// Redact mode: the model receives "[REDACTED_EMAIL]" and the run continues.
+    	redacting := newAgent(guardrails.PIIModeRedact)
+    	resp, err := redacting.Run("Please email me at john.doe@example.com about the order.")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println("answered:", resp.TextContent)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+The first input reaches the model. The SSN, card and email inputs fail with trigger `pii_detected` before any model call. See [PII Detection Guardrail](/guardrails/included/pii) for the detected types and modes.

@@ -1,0 +1,73 @@
+---
+title: Gmail
+description: Send, search and draft Gmail messages.
+---
+
+Send, search and draft Gmail messages. The toolkit is `tools.GmailTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export GMAIL_ACCESS_TOKEN=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewGmailTool("")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List my five most recent unread emails", true, true)
+}
+```
+
+`NewGmailTool(accessToken)` takes an OAuth access token with Gmail scopes and reads `GMAIL_ACCESS_TOKEN` when it is empty. The toolkit does not run the OAuth flow.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewGmailTool(accessToken string)` | `*GmailTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SendEmail` | Send an email via Gmail. |
+| `ReadEmails` | Search and list emails from Gmail. |
+| `GetEmail` | Get a specific email by ID. |
+| `CreateDraft` | Create a draft email. |
+
+The model sees each function as `GmailTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/gmail.go)

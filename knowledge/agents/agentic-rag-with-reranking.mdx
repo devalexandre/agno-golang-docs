@@ -1,0 +1,91 @@
+---
+title: Agentic RAG with Reranking
+description: An agent whose knowledge base reranks vector search candidates with Cohere before they reach the model.
+keywords: [reranking, cohere, agentic rag, pgvector]
+---
+
+Set `Reranker` on the knowledge base. Every search, both the automatic one and the `SearchKnowledge` tool, fetches three times as many candidates, reranks them against the question and keeps the best ones.
+
+<Steps>
+  <Step title="Create the file">
+    ```go agentic_rag_with_reranking.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/embedder"
+    	"github.com/devalexandre/agno-golang/agno/knowledge"
+    	"github.com/devalexandre/agno-golang/agno/knowledge/reranker"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+    )
+
+    func main() {
+    	ctx := context.Background()
+
+    	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+    		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+    		TableName:        "recipes",
+    		Embedder:         embedder.NewOpenAIEmbedder(),
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	defer db.Close()
+
+    	kb := knowledge.NewPDFKnowledgeBase("recipes", db)
+    	kb.URLs = []string{"https://agno-public.s3.amazonaws.com/recipes/ThaiRecipes.pdf"}
+    	kb.Reranker = reranker.NewCohereReranker("", "rerank-v3.5", 0)
+    	if err := kb.Load(ctx, true); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	chef, err := agent.NewAgent(agent.AgentConfig{
+    		Context:                   ctx,
+    		Model:                     model,
+    		Knowledge:                 kb,
+    		EnableUpdateKnowledgeTool: true,
+    		Markdown:                  true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := chef.Run("Which recipes use fish sauce and lime together?")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+  <Step title="Start PgVector">
+    ```bash
+    docker run -d -e POSTGRES_DB=ai -e POSTGRES_USER=ai -e POSTGRES_PASSWORD=ai \
+      -p 5532:5432 --name pgvector agnohq/pgvector:16
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    export OPENAI_API_KEY=your-openai-api-key
+    export COHERE_API_KEY=your-cohere-api-key
+    go run agentic_rag_with_reranking.go
+    ```
+  </Step>
+</Steps>
+
+If the Cohere call fails, the search keeps the vector database order. A misconfigured reranker (an error wrapping `reranker.ErrInvalidInput`) fails the search instead.
+
+## Developer Resources
+
+- [Reranking](/knowledge/concepts/search-and-retrieval/reranking)
+- [RAG reranking cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/rag_reranking)

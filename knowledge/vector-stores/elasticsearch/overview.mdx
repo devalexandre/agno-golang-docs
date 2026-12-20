@@ -1,0 +1,97 @@
+---
+title: Elasticsearch
+sidebarTitle: Overview
+description: Store knowledge in Elasticsearch with dense_vector kNN, multi_match keyword and hybrid search.
+keywords: [elasticsearch, elastic, vector database, hybrid search, knn]
+---
+
+```go elasticsearch_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+	"github.com/devalexandre/agno-golang/agno/vectordb/elasticsearch"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := elasticsearch.New(elasticsearch.Config{
+		Addresses:      []string{"http://localhost:9200"},
+		IndexName:      "recipes",
+		Embedder:       embedder.NewOpenAIEmbedder(),
+		SearchType:     vectordb.SearchTypeHybrid,
+		HybridStrategy: elasticsearch.HybridBoost,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "pad-thai", Name: "Pad Thai", Content: "Stir-fried rice noodles with tamarind, peanuts and lime.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "tom-yum", Name: "Tom Yum", Content: "Hot and sour Thai soup with lemongrass and shrimp.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "carbonara", Name: "Carbonara", Content: "Roman pasta with eggs, pecorino and guanciale.", Metadata: map[string]interface{}{"category": "italian"}},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.SearchWithFilters(ctx, "spicy soup", 2, map[string]interface{}{"category": "thai"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Name)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -p 9200:9200 -e discovery.type=single-node \
+  -e xpack.security.enabled=false docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+```
+
+For Elastic Cloud, set `Addresses` to the HTTPS endpoint and `APIKey` (or `Username` and `Password`). The store calls the REST API directly.
+
+## Search
+
+| `SearchType` | Implementation |
+|--------------|----------------|
+| `vector` (default) | Native kNN on the `embedding` dense_vector field, pre-filtered |
+| `keyword` | `multi_match` on the content |
+| `hybrid` | `HybridBoost` (default): kNN boost 0.7 plus `multi_match` boost 0.3. `HybridRRF`: reciprocal rank fusion, which needs a licensed cluster. On a licence refusal the store falls back to `HybridBoost` |
+
+Metadata filters are applied to all three search types.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `Addresses` | `[]string` | `http://localhost:9200` | Node URLs, tried in order. Credentials in the URL are honoured |
+| `IndexName` | `string` | `agno_documents` | Index name |
+| `APIKey` | `string` | | Encoded API key, sent as `Authorization: ApiKey ...` |
+| `Username` / `Password` | `string` | | HTTP basic auth |
+| `Embedder` | `embedder.Embedder` | | Embedder for documents and queries |
+| `Dimensions` | `int` | embedder dimensions | dense_vector size |
+| `Distance` | `vectordb.Distance` | `cosine` | Mapped to a similarity when `Similarity` is empty |
+| `Similarity` | `elasticsearch.Similarity` | from `Distance` | `SimilarityCosine`, `SimilarityL2Norm`, `SimilarityDotProduct`, `SimilarityMaxInnerProduct` |
+| `SearchType` | `vectordb.SearchType` | `vector` | Search used by `Search` |
+| `HybridStrategy` | `elasticsearch.HybridStrategy` | `HybridBoost` | `HybridBoost` or `HybridRRF` |
+| `NumCandidates` | `int` | `max(limit*10, 50)`, capped at 10000 | kNN candidates per shard |
+| `IndexSettings` | `map[string]interface{}` | `{"index":{"number_of_replicas":0}}` | Index settings |
+| `HTTPClient` / `Timeout` | | 30s | HTTP client |
+
+## Developer Resources
+
+- [Elasticsearch cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/elasticsearch)
+- [Vector stores](/knowledge/vector-stores)

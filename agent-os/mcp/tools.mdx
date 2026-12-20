@@ -1,0 +1,72 @@
+---
+title: "MCPTools within AgentOS"
+description: "Give the agents of an AgentOS tools from external MCP servers with MCPTool."
+mode: wide
+---
+
+Agents in an AgentOS use `MCPTool` the same way as standalone agents. Connect the tool before creating the agent and close it when the process exits. See [MCP tools](/tools/mcp/overview).
+
+```go mcp_tools_example.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	agentOS "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/tools/mcp"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func main() {
+	ctx := context.Background()
+
+	docs, err := mcp.NewMCPToolWithTransport("agno_docs", &sdk.StreamableClientTransport{
+		Endpoint: "https://docs.agno.com/mcp",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := docs.Connect(ctx); err != nil {
+		log.Fatal(err)
+	}
+	defer docs.Close()
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	support, err := agent.NewAgent(agent.AgentConfig{
+		Context:  ctx,
+		Name:     "Agno Support Agent",
+		Model:    model,
+		Tools:    []toolkit.Tool{docs},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	aos, err := agentOS.NewAgentOS(agentOS.AgentOSOptions{
+		OSID:     "mcp-tools-os",
+		Agents:   []*agent.Agent{support},
+		Settings: &agentOS.AgentOSSettings{Port: 7777, Host: "localhost"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := aos.Serve(); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+<Note>
+The AgentOS does not manage the connection. The tool list is read once by `Connect`. If the MCP server restarts or changes its tools, create and connect a new `MCPTool`.
+</Note>
+
+See the [full example](/agent-os/usage/mcp/mcp-tools-example).

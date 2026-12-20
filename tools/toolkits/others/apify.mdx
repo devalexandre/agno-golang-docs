@@ -1,0 +1,77 @@
+---
+title: Apify
+description: Run Apify Actors as tools.
+---
+
+Run Apify Actors as tools. The toolkit is `apify.ApifyTools`, in package `github.com/devalexandre/agno-golang/agno/tools/apify`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export APIFY_API_TOKEN=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/apify"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{apify.New(apify.WithActors("apify/rag-web-browser"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Use the web browser actor to find the Go release history", true, true)
+}
+```
+
+Each Actor passed to `WithActors` becomes its own tool, with a schema built from the Actor's input schema. `New` fetches the Actor definitions, so it needs network access and a valid token.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `apify.New(opts ...Option)` | `*ApifyTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIToken(token string)` | Sets the Apify API token (default: APIFY_API_TOKEN). |
+| `WithAPIKey(token string)` | Is an alias of WithAPIToken. |
+| `WithActors(actors ...string)` | Sets the Actor IDs (e.g. "apify/rag-web-browser") registered as tools. |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 300s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+Functions are registered at runtime: each Actor passed to `WithActors` (or registered later with `RegisterActor(actorID)`) becomes one function named after the Actor, with the Actor's input schema as parameters.
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/apify)

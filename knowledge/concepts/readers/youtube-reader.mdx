@@ -1,0 +1,50 @@
+---
+title: YouTube Reader
+description: Fetch YouTube video transcripts with reader.YouTubeReader.
+keywords: [youtube, transcript, video, reader]
+---
+
+`YouTubeReader` returns the transcript of a video as one document.
+
+```go youtube_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewYouTubeReader()
+	r.Languages = []string{"en", "pt"}
+
+	docs, err := r.Read(ctx, "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Metadata["video_id"], d.Metadata["language"], len(d.Content))
+	}
+}
+```
+
+The source can be a full URL, a `youtu.be` link or a video ID. The document ID is `youtube_<videoID>`. `reader.YouTubeVideoID(source)` extracts the ID.
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Languages` | `["en"]` | Preferred transcript languages, in order |
+| `HTTPClient` | 30s timeout | HTTP client |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [YouTube reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/youtube)
+- [Readers overview](/knowledge/concepts/readers/overview)

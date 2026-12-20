@@ -1,0 +1,69 @@
+---
+title: Cancelling a Run
+sidebarTitle: Overview
+description: Stop running agent and team runs by run ID with CancelRun, or with a context, and read the CANCELLED status.
+---
+
+Name the run with `WithRunID`, then call `CancelRun` with that ID from another goroutine. The run stops and returns status `CANCELLED`.
+
+```go
+go func() {
+	time.Sleep(3 * time.Second)
+	writer.CancelRun("story-1")
+}()
+
+resp, err := writer.Run("Write a 2000-word story about a dragon who learns to code.",
+	agent.WithRunID("story-1"))
+fmt.Println(resp.Status, resp.CancellationStage, errors.Is(err, context.Canceled))
+```
+
+## How It Works
+
+Cancellation cancels the run's context. The model call, tool loop, or team member in progress stops, and the run returns:
+
+| Field | Value |
+|-------|-------|
+| `resp.Status` | `models.RunStatusCancelled` (`CANCELLED`) |
+| `resp.CancellationStage` | `PENDING` (cancelled before it started) or `EXECUTING` (stopped mid-run) |
+| `resp.IsCancelled()` | `true` |
+| error | Matches `context.Canceled` (or the cause of the context you passed) |
+
+`CancelRun` returns `false` when no run with that ID is running: it finished, it never started, or it is paused for [human-in-the-loop](/hitl/overview).
+
+## Ways to Cancel
+
+| Method | Use when |
+|--------|----------|
+| `agent.WithRunID` + `Agent.CancelRun(id)` | Another goroutine decides to stop the run |
+| `agent.WithContext(ctx)` | Timeouts, deadlines, or stopping with a request |
+| `team.WithRunID` + `Team.CancelRun(id)` | Stopping a team run and the member it is running |
+| `POST /{agents,teams,workflows}/{id}/runs/{run_id}/cancel` | Runs served by AgentOS |
+| `cancel_run` MCP tool | Runs served by the [AgentOS MCP server](/agent-os/mcp/mcp) |
+| `tasks/cancel` | Runs started as [MCP Tasks](/agent-os/mcp/tasks) |
+
+<CardGroup cols={3}>
+  <Card
+    title="Agent Run Cancellation"
+    icon="user-astronaut"
+    iconType="duotone"
+    href="/run-cancellation/agent-cancel-run"
+  >
+    Stop agent runs by ID, by context, or over the AgentOS API.
+  </Card>
+  <Card
+    title="Team Run Cancellation"
+    icon="users"
+    iconType="duotone"
+    href="/run-cancellation/team-cancel-run"
+  >
+    Stop a team run along with the member it is running.
+  </Card>
+  <Card
+    title="Workflow Run Cancellation"
+    icon="diagram-project"
+    iconType="duotone"
+    href="/run-cancellation/workflow-cancel-run"
+  >
+    Cancel workflow executions and manage step-level cancellation.
+  </Card>
+</CardGroup>

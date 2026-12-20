@@ -1,0 +1,102 @@
+---
+title: Agent Filesystem
+sidebarTitle: Filesystem
+description: Give an agent durable files scoped to a namespace, with read-only views, per-user partitions and size quotas.
+keywords: [filesystem, files, notes, namespace, quota, read-only, per-user]
+---
+
+`agno/fs` gives an agent a private, durable set of files. Each store is bound to a namespace and the agent can only reach files inside it.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/fs"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	backend := fs.NewLocalBackend("./agent-files")
+
+	notes := fs.MustNew(backend,
+		fs.WithNamespace("research/notes"),
+		fs.WithMaxFileBytes(64_000),
+		fs.WithMaxNamespaceBytes(1_000_000),
+	)
+	shared := fs.MustNew(backend,
+		fs.WithNamespace("research/shared"),
+		fs.WithReadOnly(),
+		fs.WithToolName("shared"),
+	)
+	profile := fs.MustNew(backend,
+		fs.WithNamespace("profiles/{user_id}"),
+		fs.WithToolName("profile"),
+	)
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:     context.Background(),
+		Model:       model,
+		UserID:      "alice",
+		FileSystems: []*fs.FileSystem{notes, shared, profile},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Record that we chose Go for the port, with the reason.", false, true)
+}
+```
+
+Each store adds a toolkit and its instructions to the agent. `{user_id}` is filled from the run's user, never from the model.
+
+## Access controls
+
+| Option | Effect |
+|---|---|
+| `WithNamespace(ns)` | Namespace of the store. May contain `{user_id}`, `{agent_id}` and `{team_id}` |
+| `WithReadOnly()` | Only `read_file`, `list_files` and `search_content` are exposed |
+| `WithAllowDelete()` | Adds `delete_file`. Cannot be combined with `WithReadOnly` |
+| `WithIncludeTools(names...)` | Explicit tool list. Write tools are dropped on a read-only store |
+| `WithUserScoped(true)` | Partition files by the run's user. A run without a user is refused |
+| `WithMaxFileBytes(n)` | Per-file cap. Default 1,000,000 |
+| `WithMaxNamespaceBytes(n)` | Per-namespace cap. Default 20,000,000 |
+| `WithToolName(name)` | Toolkit name, so several stores can be attached to one agent |
+| `WithInstructions(text)` | Replace the default instructions |
+
+Paths are relative to the namespace. A leading `/` is dropped, and `.` or `..` segments, backslashes and control characters are rejected with `*fs.InvalidPathError`. Writes over a quota fail with `*fs.QuotaExceededError`.
+
+## Tools
+
+| Tool | Default | Read-only |
+|---|---|---|
+| `read_file` | Yes | Yes |
+| `list_files` | Yes | Yes |
+| `search_content` | Yes | Yes |
+| `write_file`, `append_file`, `replace_lines`, `move_file` | Yes | No |
+| `check_lines` | Opt-in with `WithIncludeTools` | Opt-in |
+| `delete_file` | Opt-in with `WithAllowDelete` | No |
+
+The model sees them prefixed with the toolkit name, for example `filesystem_read_file`.
+
+## Backends
+
+| Backend | Constructor |
+|---|---|
+| Local disk | `fs.NewLocalBackend(root)` |
+| In memory | `fs.NewMemoryBackend()` |
+
+The same backend and namespace always give the same files, so two agents can share a namespace: one writable, the other read-only.
+
+## Developer Resources
+
+- [Filesystem cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/fs/agent_filesystem)
+- [Sandboxed execution](/guardrails/sandbox)

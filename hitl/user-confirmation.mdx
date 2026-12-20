@@ -1,0 +1,122 @@
+---
+title: User Confirmation
+sidebarTitle: User Confirmation
+description: Pause the run when the model calls a tool registered with toolkit.WithConfirmation, then confirm or reject the call.
+keywords: [user confirmation, HITL, human-in-the-loop, tool confirmation, approval workflow]
+mode: wide
+---
+
+A method registered with `toolkit.WithConfirmation()` is never executed straight away. When the model calls it, `Run` returns a response with status `PAUSED` and one requirement per paused call.
+
+```go main.go
+package main
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type DeleteParams struct {
+	Path string `json:"path" description:"File to delete" required:"true"`
+}
+
+type FileTool struct{ toolkit.Toolkit }
+
+func (f *FileTool) Delete(p DeleteParams) (interface{}, error) {
+	return "deleted " + p.Path, nil
+}
+
+func newFileTool() *FileTool {
+	t := &FileTool{Toolkit: toolkit.NewToolkit()}
+	t.Name, t.Description = "Files", "File operations"
+	t.RegisterWithOptions("Delete", "Delete a file", t, t.Delete, DeleteParams{}, toolkit.WithConfirmation())
+	return t
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context: context.Background(),
+		Model:   model,
+		Tools:   []toolkit.Tool{newFileTool()},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Delete /tmp/report.txt")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	reader := bufio.NewReader(os.Stdin)
+	for resp.IsPaused() {
+		for _, req := range resp.RequirementsNeedingConfirmation() {
+			te := req.ToolExecution
+			fmt.Printf("Run %s with %v? [y/n] ", te.ToolName, te.ToolArgs)
+			answer, _ := reader.ReadString('\n')
+			if strings.TrimSpace(answer) == "y" {
+				_ = req.Confirm()
+			} else {
+				_ = req.Reject("The user declined.")
+			}
+		}
+		if resp, err = ag.ContinueRun(context.Background(), &resp); err != nil {
+			log.Fatal(err)
+		}
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## How it works
+
+1. The model calls `Files_Delete`. The call is recorded and the run stops with `resp.Status == models.RunStatusPaused`.
+2. `resp.RequirementsNeedingConfirmation()` returns the calls waiting for a decision. `req.ToolExecution` holds `ToolName` and `ToolArgs`.
+3. `req.Confirm()` approves the call. `req.Reject(note)` denies it and sends `note` to the model as the call's error.
+4. `ag.ContinueRun(ctx, &resp)` executes the confirmed calls and resumes the model loop. The run can pause again if the model calls another protected tool.
+
+Calls to methods without `WithConfirmation` run normally, so one toolkit can mix protected and unprotected methods.
+
+## Resuming
+
+`ContinueRun(ctx, run, requirements...)` accepts:
+
+| `run` | Use when |
+|---|---|
+| `*models.RunResponse` or `models.RunResponse` | You still hold the paused response and resolved its requirements in place |
+| A run ID (`string`) | You only kept the ID. Pass the resolved requirements as extra arguments, or load them with `ag.PausedRun(runID)` |
+
+The paused state is kept in memory. When the agent has a `DB`, it is also written to the session, so another process with the same `DB` and `SessionID` can continue the run. See [Continue a run by ID](/hitl/usage/confirmation-required-with-run-id).
+
+| Error from `ContinueRun` | Cause |
+|---|---|
+| `agent.ErrRequirementsUnresolved` | A requirement is still open |
+| `agent.ErrPausedRunNotFound` | No paused state for the run ID |
+| `agent.ErrApprovalPending` | The call needs an [approval](/hitl/approval) that is still pending |
+
+## Streaming
+
+`RunStream` stops at the pause and returns a `*agent.RunPausedError`. `errors.Is(err, agent.ErrRunPaused)` matches it, and `pausedErr.Response` is the paused response. `RunStreamWithResponse` returns the paused response directly. See [Confirmation with streaming](/hitl/usage/confirmation-required-stream).
+
+## Teams
+
+When a member agent pauses, `Team.Run` returns a paused response with the member's requirements, tagged with `MemberAgentName` and `MemberRunID`. Resolve them and call `Team.ContinueRun`. See [Team confirmation](/hitl/usage/team-confirmation).
+
+## Developer Resources
+
+- [Basic example](/hitl/usage/confirmation-required)
+- [User input](/hitl/user-input)
+- [Approval](/hitl/approval)

@@ -1,0 +1,70 @@
+---
+title: AgentOS Client
+sidebarTitle: AgentOS Client
+description: "agentos.Client methods and RemoteComponent for calling a remote AgentOS from Go."
+mode: wide
+---
+
+```go
+import (
+	"github.com/devalexandre/agno-golang/agno/client/agentos"
+	"github.com/devalexandre/agno-golang/agno/os/component"
+)
+
+client := agentos.New("http://localhost:7777", "")
+
+out, err := client.Run(ctx, component.KindAgent, "assistant", agentos.RunParams{
+	Message: "Hello",
+	UserID:  "user-1",
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(out.Status, out.Text())
+```
+
+`agentos.New(baseURL, securityKey string) *Client` creates the client. Pass an empty security key when the AgentOS has none. `Client.Headers` adds headers to every request.
+
+## Client methods
+
+| Method | Description |
+|:--|:--|
+| `GetConfig(ctx) (map[string]any, error)` | `GET /config`. |
+| `List(ctx, kind) ([]ComponentSummary, error)` | List agents, teams or workflows. |
+| `Get(ctx, kind, id) (map[string]any, error)` | Details of one component. |
+| `Run(ctx, kind, id, RunParams) (*RunOutput, error)` | Run and wait for the result. |
+| `RunStream(ctx, kind, id, RunParams, fn func(RunEvent) error) (*RunOutput, error)` | Run and receive SSE events. |
+| `ContinueRun(ctx, kind, id, runID, ContinueParams) (*RunOutput, error)` | Continue a paused run. |
+| `CancelRun(ctx, kind, id, runID) error` | Cancel a run. |
+| `GetSessions(ctx, SessionsQuery) (map[string]any, error)` | List sessions. |
+| `GetSessionRuns(ctx, sessionID, sessionType, userID) (any, error)` | Runs of a session. |
+
+`kind` is `component.KindAgent`, `component.KindTeam` or `component.KindWorkflow`.
+
+## Types
+
+| Type | Fields |
+|:--|:--|
+| `RunParams` | `Message`, `SessionID`, `UserID`, `Extra map[string]string` (more form fields, such as `session_state` as JSON). |
+| `ContinueParams` | `Tools []map[string]any` (the resolved paused tools), `SessionID`, `UserID`. |
+| `SessionsQuery` | `Type` (`agent`, `team`, `workflow`), `ComponentID`, `UserID`, `DBID`, `Limit`, `Page`. |
+| `RunOutput` | `RunID`, `SessionID`, `AgentID`, `TeamID`, `WorkflowID`, `Content`, `Status`, `Requirements`, `Tools`, `Metrics`, `Raw`. `Text()` returns the content as text. |
+| `RunEvent` | One SSE event. `NormalizedEvent()` returns the event name, `Text()` its text content. |
+| `ComponentSummary` | `ID`, `Name`, `Description`. |
+
+## RemoteComponent
+
+```go
+remote := agentos.NewRemote(client, component.KindAgent, "assistant")
+if err := remote.Refresh(ctx); err != nil {
+	log.Fatal(err)
+}
+fmt.Println(remote.Name(), remote.Description())
+```
+
+`*RemoteComponent` implements `component.Component`. Pass it in `AgentOSOptions.Protocols.Extra` to re-serve a remote agent, team or workflow over MCP, A2A or AG-UI. It has `Run`, `RunStream`, `ContinueRun` and `CancelRun`.
+
+## See also
+
+- [Remote AgentOS example](/examples/client/remote-agentos)
+- [A2A client](/reference/clients/a2a-client)

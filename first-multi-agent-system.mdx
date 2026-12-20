@@ -1,0 +1,190 @@
+---
+title: First Multi-Agent System
+description: "Build a two-agent research team in Go and serve it over HTTP with AgentOS."
+keywords: [agno, agent, team, quickstart, tutorial]
+mode: "wide"
+---
+
+## What we're building
+
+A research team with two agents and a leader:
+
+| Member | What it does |
+|--------|--------------|
+| **News Agent** | Searches the web with DuckDuckGo |
+| **Finance Agent** | Gets stock prices and company information from Yahoo Finance |
+| **Team leader** | Runs both members and merges their answers into one report |
+
+You'll run it locally, call it over HTTP, then build a binary for production. Prerequisites:
+
+- [Go 1.25+](https://go.dev/)
+- [OpenAI API key](https://platform.openai.com/api-keys)
+
+## 1. Define the Team
+
+Save the following as `main.go`:
+
+```go main.go lines
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/team"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	ctx := context.Background()
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	newsAgent, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Name:         "News Agent",
+		Role:         "Search the web for recent tech news",
+		Model:        model,
+		Tools:        []toolkit.Tool{tools.NewDuckDuckGoTool()},
+		Instructions: "Always include the link of each story.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	financeAgent, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Name:         "Finance Agent",
+		Role:         "Get stock prices and company information",
+		Model:        model,
+		Tools:        []toolkit.Tool{tools.NewYFinanceTool()},
+		Instructions: "Report prices with their currency.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	researchTeam := team.NewTeam(team.TeamConfig{
+		Context:      ctx,
+		Name:         "Research Team",
+		Model:        model,
+		Mode:         team.CoordinateMode,
+		Members:      []*agent.Agent{newsAgent, financeAgent},
+		Instructions: []string{"Combine the news and the market data into one short report."},
+	})
+
+	agentOS, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:   "research-os",
+		Agents: []*agent.Agent{newsAgent, financeAgent},
+		Teams:  []*team.Team{researchTeam},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := agentOS.Serve(); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+Each agent has its own model, role and tools. The team uses the same model as its leader, and `team.CoordinateMode` runs both members before the leader writes the final answer. AgentOS serves the two agents and the team.
+
+## 2. Run It
+
+<Steps>
+  <Step title="Initialize your project">
+    ```bash
+    go mod init research-team
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Export your OpenAI API key">
+    <CodeGroup>
+    ```bash Mac/Linux
+    export OPENAI_API_KEY=sk-***
+    ```
+    ```bash Windows
+    setx OPENAI_API_KEY sk-***
+    ```
+    </CodeGroup>
+  </Step>
+  <Step title="Start AgentOS">
+    ```bash
+    go run main.go
+    ```
+    AgentOS listens on `http://localhost:8080`.
+  </Step>
+</Steps>
+
+## 3. Call the Team
+
+```bash
+curl -X POST "http://localhost:8080/teams/Research%20Team/runs" \
+  -H 'Content-Type: application/json' \
+  -d '{"message": "What are the latest AI headlines and how is NVDA doing?", "stream": false}'
+```
+
+Without `"stream": false`, the endpoint answers with Server-Sent Events (`TeamRunStarted`, `TeamRunContent`, ...). The members are also available on their own at `/agents/News%20Agent/runs` and `/agents/Finance%20Agent/runs`.
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /teams` | List teams and their IDs |
+| `POST /teams/{team_id}/runs` | Run the team |
+| `POST /teams/{team_id}/runs/{run_id}/cancel` | Cancel a running team run |
+
+## 4. Connect to the Control Plane
+
+1. Open [os.agno.com](https://os.agno.com).
+2. Click **Add OS** → **Local**.
+3. Enter `http://localhost:8080`.
+
+Open Chat, select **Research Team**, and ask:
+
+- What are the latest AI headlines?
+- How is NVDA doing compared to AMD?
+
+## 5. Deploy to Production
+
+<Steps>
+  <Step title="Build your binary">
+    ```bash
+    go build -o research-team main.go
+    ```
+  </Step>
+  <Step title="Set environment variables">
+    Set `OPENAI_API_KEY` in your production environment.
+  </Step>
+  <Step title="Connect to the control plane">
+    1. Open [os.agno.com](https://os.agno.com).
+    2. Click **Add OS** → **Live**.
+    3. Enter your production domain.
+  </Step>
+</Steps>
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Team Modes" icon="sitemap" href="/teams/delegation">
+    Route to one member or collect several opinions.
+  </Card>
+  <Card title="Running Teams" icon="play" href="/teams/running-teams">
+    Run, stream and cancel teams from Go.
+  </Card>
+  <Card title="Team Guardrails" icon="shield" href="/teams/guardrails">
+    Block prompt injection and redact PII for the whole team.
+  </Card>
+  <Card title="AgentOS" icon="server" href="/agent-os/introduction">
+    Configure the production runtime.
+  </Card>
+</CardGroup>

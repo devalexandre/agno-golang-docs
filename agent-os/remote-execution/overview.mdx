@@ -1,0 +1,91 @@
+---
+title: "Remote Execution"
+description: "Use agents, teams, and workflows that run on another AgentOS or A2A server: re-serve them through local interfaces or call them as tools."
+---
+
+`agentos.NewRemote` wraps a component of another AgentOS. Add it to `Protocols.Extra` and the local interfaces serve it next to your own agents:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/client/agentos"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/os/a2aserver"
+	"github.com/devalexandre/agno-golang/agno/os/component"
+)
+
+func main() {
+	ctx := context.Background()
+
+	// A component served by another AgentOS.
+	client := agentos.New("http://research.internal:7777", "")
+	research := agentos.NewRemote(client, component.KindAgent, "researcher")
+	if err := research.Refresh(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	local, err := agent.NewAgent(agent.AgentConfig{Context: ctx, Name: "assistant", Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:   "gateway-os",
+		Agents: []*agent.Agent{local},
+		Protocols: agnoos.ProtocolOptions{
+			A2A:   &a2aserver.Config{},
+			Extra: []component.Component{research},
+		},
+		Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(app.Serve())
+}
+```
+
+A2A clients of `gateway-os` now see both `assistant` and `researcher` under `/a2a/agents/...`. Calls to `researcher` are forwarded to `research.internal` over REST.
+
+## Core Components
+
+| Type | Package | Wraps |
+|------|---------|-------|
+| `agentos.RemoteComponent` | `agno/client/agentos` | An agent, team, or workflow on another AgentOS (`NewRemote(client, kind, id)`) |
+| `a2a.RemoteAgent` | `agno/a2a` | Any A2A agent (`NewRemoteAgent(client, id)`) |
+
+Both implement `component.Component`: `Run`, `RunStream`, `ContinueRun`, and `CancelRun`. Call `Refresh(ctx)` to load the remote name and description.
+
+## Ways to Use a Remote Component
+
+| Goal | How |
+|------|-----|
+| Serve it through this AgentOS's A2A, AG-UI, or MCP interfaces | `Protocols.Extra` |
+| Let a local agent delegate to it | `a2a.NewRemoteAgent(...).AsTool("", "")` in the agent's `Tools`. See [A2A client](/agent-os/client/a2a-client#remote-agent-as-a-tool). |
+| Serve it as a standalone MCP server | `mcpserver.New(component.NewRegistry(remote), cfg)`. See the [remote AgentOS cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/client/remote_agentos). |
+| Call it directly | `agentos.Client` or `a2a.Client`. See [Clients](/agent-os/client/overview). |
+
+## Not Yet in the Go Port
+
+| Python feature | Go status |
+|----------------|-----------|
+| Remote agents in `AgentOS(agents=[...])` served under the REST `/agents` routes (gateway) | `Protocols.Extra` reaches the A2A, AG-UI, and MCP interfaces only |
+| `RemoteAgent` and `RemoteTeam` as members of a local team | Use `AsTool` on an A2A remote agent instead |
+| `RemoteWorkflow` as a workflow step | Not available |
+
+## Developer Resources
+
+- [AgentOS client](/agent-os/client/agentos-client)
+- [A2A client](/agent-os/client/a2a-client)
+- [Interfaces](/agent-os/interfaces/overview)

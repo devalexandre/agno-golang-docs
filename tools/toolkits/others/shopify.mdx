@@ -1,0 +1,88 @@
+---
+title: Shopify
+description: Sales, product, inventory and customer analytics from a Shopify store.
+---
+
+Sales, product, inventory and customer analytics from a Shopify store. The toolkit is `shopify.ShopifyTools`, in package `github.com/devalexandre/agno-golang/agno/tools/shopify`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SHOPIFY_ACCESS_TOKEN=***
+export SHOPIFY_SHOP_NAME=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/shopify"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{shopify.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What were my top selling products last month?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `shopify.New(opts ...Option)` | `*ShopifyTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithShopName(v string)` | Sets the store name, e.g. "my-store" (default: SHOPIFY_SHOP_NAME). |
+| `WithAccessToken(v string)` | Sets the Admin API access token (default: SHOPIFY_ACCESS_TOKEN). |
+| `WithAPIVersion(v string)` | Sets the API version (default 2025-10). |
+| `WithBaseURL(v string)` | Overrides the store URL (default https://{shop_name}.myshopify.com). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetShopInfo` | Get basic information about the Shopify store (name, email, currency, domain, plan). |
+| `GetProducts` | Get products from the store with id, title, status, variants, and pricing. |
+| `GetOrders` | Get recent orders from the store with id, total, customer, and line items. |
+| `GetTopSellingProducts` | Get the top selling products by quantity sold, analyzing paid orders. |
+| `GetProductsBoughtTogether` | Find product pairs that are frequently bought together. Useful for cross-selling and bundle recommendations. |
+| `GetSalesByDateRange` | Get sales summary (total revenue, order count, daily breakdown) for a specific date range. |
+| `GetCustomerOrderHistory` | Get customer info and order history for a specific customer email. |
+| `GetInventoryLevels` | Get current inventory levels for all active products. |
+| `GetLowStockProducts` | Get products that are running low on stock, sorted by inventory level. |
+
+The model sees each function as `shopify_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/shopify)

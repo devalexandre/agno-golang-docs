@@ -1,0 +1,50 @@
+---
+title: CSV Row Chunking
+description: "Group rows of CSV or table content into chunks and repeat the header row with chunking.NewRowChunking."
+---
+
+Row chunking splits content by line, drops blank lines and groups `rowsPerChunk` rows per chunk. With `includeHeader` set to `true`, the first line is treated as the header and prepended to every chunk.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+)
+
+func main() {
+	doc := document.NewDocument("name, price, stock\nkeyboard, 49, 120\nmouse, 19, 300\nmonitor, 199, 40\nheadset, 79, 85")
+	doc.ID = "doc-1"
+	doc.Name = "example"
+
+	chunker := chunking.NewRowChunking(2, true)
+	chunks, err := chunker.Chunk(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range chunks {
+		fmt.Printf("%s %q\n", c.ID, c.Content)
+	}
+}
+```
+
+Each chunk holds the header line followed by two data rows. Use it with the [CSV reader](/knowledge/concepts/readers/csv-reader), which writes one row per line.
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `rowsPerChunk` | `1` (when `<= 0`) | Data rows per chunk. |
+| `includeHeader` | none | Treat the first line as the header and repeat it in every chunk. |
+
+`GetChunkSize()` returns `rowsPerChunk` and `GetOverlap()` returns `0`.
+
+## Developer Resources
+
+- [Chunking overview](/knowledge/concepts/chunking/overview)
+- [Readers](/knowledge/concepts/readers/overview)
+- [chunking package source](https://github.com/devalexandre/agno-golang/tree/main/agno/knowledge/chunking)

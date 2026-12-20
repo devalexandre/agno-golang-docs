@@ -1,0 +1,82 @@
+---
+title: DesiVocal
+description: Indian-language text-to-speech with DesiVocal.
+---
+
+Indian-language text-to-speech with DesiVocal. The toolkit is `desivocal.DesiVocalTools`, in package `github.com/devalexandre/agno-golang/agno/tools/desivocal`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export DESI_VOCAL_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/desivocal"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{desivocal.NewDesiVocalTools(desivocal.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Say 'Namaste, welcome' in Hindi", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `desivocal.NewDesiVocalTools(opts ...Option)` | `*DesiVocalTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default DESI_VOCAL_API_KEY). |
+| `WithVoiceID(v string)` | Sets the default voice. |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout (default 30s). |
+| `WithGetVoices(on bool)` | Enables/disables GetVoices (default true). |
+| `WithTextToSpeech(on bool)` | Enables/disables TextToSpeech (default true). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetVoices` | Use this function to get all the voices available. Returns a list of voices that have an ID, name and description. |
+| `TextToSpeech` | Use this function to generate audio from text. |
+
+The model sees each function as `desi_vocal_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/desivocal)

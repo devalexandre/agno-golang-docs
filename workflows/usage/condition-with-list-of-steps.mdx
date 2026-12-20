@@ -1,0 +1,88 @@
+---
+title: Condition with a List of Steps
+sidebarTitle: Condition with Step List
+description: "Run a three-step sequence for tech topics and a two-step sequence otherwise."
+---
+
+`WithThen` and `WithElse` take any number of steps. Each branch runs its steps in order. Runs offline.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"strings"
+
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func step(name string) *v2.Step {
+    	s, err := v2.NewStep(v2.WithName(name), v2.WithMaxRetries(0), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		prev := in.PreviousStepContent
+    		if prev == nil {
+    			prev = in.GetMessageAsString()
+    		}
+    		return &v2.StepOutput{Content: fmt.Sprintf("%v | %s", prev, name)}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	return s
+    }
+
+    func isTechTopic(in *v2.StepInput) bool {
+    	msg := strings.ToLower(in.GetMessageAsString())
+    	return strings.Contains(msg, "ai") || strings.Contains(msg, "software")
+    }
+
+    func main() {
+    	deepTech := []interface{}{step("hackernews_research"), step("tech_trend_analysis"), step("expert_review")}
+    	general := []interface{}{step("web_research"), step("summary")}
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Topic Research"),
+    		v2.WithWorkflowSteps([]interface{}{
+    			step("intake"),
+    			v2.NewCondition(
+    				v2.WithConditionName("tech_or_general"),
+    				v2.WithIf(isTechTopic),
+    				v2.WithThen(deepTech...),
+    				v2.WithElse(general...),
+    			),
+    			step("final_report"),
+    		}),
+    	)
+
+    	for _, topic := range []string{"AI code review tools", "History of tea"} {
+    		resp, err := workflow.Run(context.Background(), topic)
+    		if err != nil {
+    			log.Fatal(err)
+    		}
+    		fmt.Println(resp.Content)
+    	}
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+Output:
+
+```text
+AI code review tools | intake | hackernews_research | tech_trend_analysis | expert_review | final_report
+History of tea | intake | web_research | summary | final_report
+```

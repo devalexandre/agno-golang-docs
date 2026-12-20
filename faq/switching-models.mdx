@@ -1,0 +1,69 @@
+---
+title: How to Switch Between Different Models
+sidebarTitle: Switching Models
+description: "Continue a session with another model by sharing the database and session ID."
+---
+
+```go
+func newAgent(modelID string, db *sqlite.SqliteStorage) *agent.Agent {
+	model, err := chat.NewOpenAIChat(
+		models.WithID(modelID),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              context.Background(),
+		Model:                model,
+		DB:                   db,
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	return ag
+}
+
+func main() {
+	dbFile := "tmp/agent_sessions.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+		TableName: "agno_sessions",
+		DBFile:    &dbFile,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	opts := []interface{}{agent.WithSessionID("session-1"), agent.WithUserID("user-1")}
+
+	if _, err := newAgent("gpt-4o", db).Run("Explain quantum computing basics", opts...); err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := newAgent("gpt-4o-mini", db).Run("Summarize that in one sentence", opts...)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+The second agent loads the history of `session-1` from the database and continues the conversation with a cheaper model.
+
+## Same provider or another provider
+
+| Switch | Risk | Why |
+|:--|:--|:--|
+| Model ID within one provider (`gpt-4o` to `gpt-4o-mini`) | Low | The message format is the same. |
+| Across providers (OpenAI to Anthropic or Gemini) | High | Tool call messages and roles differ between providers, so stored history may not be accepted or understood. |
+
+For a cross-provider switch, start a new session ID, or test the old history against the new model before relying on it. For automatic failover between providers, see the [fallback model example](/examples/models/fallback).
+
+## Next steps
+
+| Task | Guide |
+|:--|:--|
+| Supported providers | [Models](/models/overview) |
+| Set provider keys | [Environment variables](/faq/environment-variables) |

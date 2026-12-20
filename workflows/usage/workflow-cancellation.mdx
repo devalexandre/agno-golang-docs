@@ -1,0 +1,94 @@
+---
+title: Workflow Cancellation
+sidebarTitle: Cancellation
+description: "Cancel a running workflow through its context and inspect what finished."
+---
+
+Cancel the context passed to `Run`. The workflow stops before the next step. Runs offline.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"errors"
+    	"fmt"
+    	"log"
+    	"time"
+
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func slowStep(name string) *v2.Step {
+    	s, err := v2.NewStep(v2.WithName(name), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		fmt.Println("running", name)
+    		time.Sleep(time.Second)
+    		return &v2.StepOutput{Content: name + " done"}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	return s
+    }
+
+    func main() {
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Long Pipeline"),
+    		v2.WithWorkflowSteps([]*v2.Step{slowStep("collect"), slowStep("analyze"), slowStep("report")}),
+    	)
+
+    	ctx, cancel := context.WithCancel(context.Background())
+    	go func() {
+    		time.Sleep(1500 * time.Millisecond)
+    		fmt.Println("cancelling")
+    		cancel()
+    	}()
+
+    	resp, err := workflow.Run(ctx, "quarterly numbers")
+    	switch {
+    	case errors.Is(err, context.Canceled):
+    		fmt.Println("status:", resp.Status, "| steps finished:", resp.Metrics.StepsExecuted)
+    		if out := workflow.GetStepOutput("analyze"); out != nil {
+    			fmt.Println("last finished step:", out.Content)
+    		}
+    	case err != nil:
+    		log.Fatal(err)
+    	default:
+    		fmt.Println(resp.Content)
+    	}
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+Output:
+
+```text
+running collect
+running analyze
+cancelling
+status: failed | steps finished: 2
+last finished step: analyze done
+```
+
+The cancel arrives while `analyze` runs. `analyze` finishes, because function executors do not receive the context, and `report` never starts.
+
+| Mechanism | Use |
+|-----------|-----|
+| `context.WithCancel` | Cancel on demand, for example from an HTTP handler |
+| `context.WithTimeout` | Limit the whole run |
+| `v2.WithTimeout(seconds)` on a step | Limit one step's context |
+| AgentOS `POST /workflows/{id}/runs/{run_id}/cancel` | Cancel a run served by AgentOS |

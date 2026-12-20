@@ -1,0 +1,107 @@
+---
+title: PostgreSQL
+sidebarTitle: Overview
+description: "Store agent sessions, runs and approvals in PostgreSQL with postgres.New."
+---
+
+`postgres.New` stores sessions and runs in PostgreSQL using the `lib/pq` driver.
+
+## Setup
+
+```bash
+docker run -d -p 5432:5432 -e POSTGRES_USER=ai -e POSTGRES_PASSWORD=ai -e POSTGRES_DB=ai postgres:16
+```
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/postgres"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := postgres.New("postgres://ai:ai@localhost:5432/ai?sslmode=disable", "agno")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Config
+
+`postgres.New(conn, tablePrefix string)` opens the connection and pings the server.
+
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `conn` | `DATABASE_URL` | `lib/pq` connection string, for example `postgres://user:pass@host:5432/db?sslmode=disable` |
+| `tablePrefix` | `"agno"` | Prefix of every table |
+
+Use `postgres.NewWithDB(db *sql.DB, tablePrefix string)` to reuse an existing connection pool. `db.DB()` returns the underlying `*sql.DB`.
+
+## Tables
+
+`CreateTables` creates these tables, named from the table prefix (default `agno`):
+
+| Table | Content |
+|-------|---------|
+| `{prefix}_sessions` | Sessions |
+| `{prefix}_runs` | Runs |
+| `{prefix}_approvals` | Approval records |
+| `{prefix}_component_metrics`, `{prefix}_metrics_state` | Metrics |
+| `{prefix}_knowledge` | Knowledge content rows |
+
+The store implements `storage.DB`, `storage.SessionSearcher`, `storage.MetricsStore`, `storage.KnowledgeStorage` and `approval.Store`. See [Session Search](/database/session-search) and [Metrics](/database/metrics).
+
+<Note>
+The package also exports `postgres.NewPostgresStorage`, an older type that implements neither `storage.DB` nor `storage.Storage`. Use `postgres.New`.
+</Note>
+
+## Teams
+
+This backend does not implement `storage.Storage`, so it cannot be used as `TeamConfig.Storage`. Use [SQLite](/database/providers/sqlite/overview) or a document backend for teams.
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Table names](/database/providers/selecting-tables)

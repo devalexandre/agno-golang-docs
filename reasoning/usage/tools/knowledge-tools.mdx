@@ -1,0 +1,95 @@
+---
+title: Knowledge Tools
+sidebarTitle: Knowledge Tools
+description: Think, search a knowledge base and analyze the results with KnowledgeTools.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"log"
+    	"strings"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/document"
+    	"github.com/devalexandre/agno-golang/agno/knowledge"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools/knowledgetools"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    // recipes stands in for a knowledge.Knowledge backed by a vector database.
+    type recipes []string
+
+    func (kb recipes) Search(_ context.Context, query string, n int) ([]*knowledge.SearchResult, error) {
+    	var out []*knowledge.SearchResult
+    	for _, text := range kb {
+    		for _, w := range strings.Fields(strings.ToLower(query)) {
+    			if len(w) > 3 && strings.Contains(strings.ToLower(text), w) {
+    				out = append(out, &knowledge.SearchResult{Document: &document.Document{Content: text}, Score: 1})
+    				break
+    			}
+    		}
+    		if len(out) >= n {
+    			break
+    		}
+    	}
+    	return out, nil
+    }
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	kb := recipes{
+    		"Pad Thai is a stir-fried rice noodle dish with tamarind, fish sauce, peanuts and egg.",
+    		"Tom Yum is a hot and sour Thai soup flavoured with lemongrass, galangal and lime leaves.",
+    		"Green curry uses green chillies, coconut milk and Thai basil.",
+    	}
+    	kt, err := knowledgetools.NewKnowledgeTools(kb, knowledgetools.WithNumDocuments(3))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:       context.Background(),
+    		Name:          "Thai Recipes",
+    		Model:         model,
+    		Instructions:  kt.Instructions,
+    		Tools:         []toolkit.Tool{kt},
+    		ShowToolsCall: true,
+    		Markdown:      true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag.PrintResponse("Which Thai dish uses lemongrass, and what else goes into it?", false, true)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+Replace `recipes` with your `knowledge.Knowledge`. Any type with `Search(ctx, query, numDocuments)` works.

@@ -1,0 +1,53 @@
+---
+title: llms.txt Reader
+description: Read an llms.txt file and the documentation pages it links to with reader.LLMsTxtReader.
+keywords: [llms.txt, documentation, reader]
+---
+
+`LLMsTxtReader` reads an [llms.txt](https://llmstxt.org) file, then fetches every page it links to.
+
+```go llms_txt_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewLLMsTxtReader().WithPublicOnly(true)
+	r.MaxURLs = 50
+	r.SkipOptional = true
+
+	docs, err := r.Read(ctx, "https://docs.agno.com/llms.txt")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Metadata["type"], d.Metadata["url"])
+	}
+}
+```
+
+The text before the first `## Section` becomes an overview document (`type` `llms_txt_overview`). Each linked entry becomes a document (`type` `llms_txt_linked_doc`) with `url`, `section` and `description` metadata. HTML pages are reduced to their main content.
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `MaxURLs` | `20` | Maximum linked pages fetched |
+| `SkipOptional` | `false` | Ignore the `## Optional` section |
+| `Concurrency` | `8` | Parallel page fetches |
+| `PublicOnly` | `false` | Refuse non-public addresses. Set with `WithPublicOnly(true)` |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [llms.txt reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/llms_txt)
+- [Readers overview](/knowledge/concepts/readers/overview)

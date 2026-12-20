@@ -1,0 +1,62 @@
+---
+title: Cohere Embedder
+description: "Embed text with Cohere using embedder.NewCohereEmbedder."
+---
+
+`embedder.NewCohereEmbedder` calls the Cohere embeddings API at `https://api.cohere.ai/v1`. Empty arguments use the defaults below.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewCohereEmbedder("", "embed-english-v3.0", 1024)
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "cohere_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `apiKey` | `COHERE_API_KEY` | API key. Empty reads the environment variable. |
+| `model` | `embed-english-v3.0` | Embedding model. |
+| `dimensions` | `1024` | Vector size. Must match the model output and the vector table. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `COHERE_API_KEY` | API key when `apiKey` is empty |
+
+## Input Type
+
+`InputType` defaults to `search_document` and is used for documents and queries alike. Set `emb.InputType` to `search_query`, `classification` or `clustering` when needed.
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

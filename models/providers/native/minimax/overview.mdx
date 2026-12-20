@@ -1,0 +1,78 @@
+---
+title: MiniMax
+sidebarTitle: MiniMax
+description: Use MiniMax models with Agno-Go agents.
+---
+
+`minimax.NewMiniMaxChat` connects an agent to MiniMax through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/minimax"
+)
+
+func main() {
+	model, err := minimax.NewMiniMaxChat(
+		models.WithID("MiniMax-M3"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `MINIMAX_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export MINIMAX_API_KEY=***
+```
+
+```bash Windows
+setx MINIMAX_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `MiniMax-M3` |
+| API key | `models.WithAPIKey` | `MINIMAX_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.minimax.io/v1` |
+| Factory string | `factory.GetModel` | `minimax:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

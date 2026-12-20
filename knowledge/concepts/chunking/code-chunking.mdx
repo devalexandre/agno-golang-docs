@@ -1,0 +1,54 @@
+---
+title: Code Chunking
+description: "Split source code on blank lines and definition boundaries with chunking.NewCodeChunking."
+---
+
+Code chunking starts a new block at blank lines and at lines that begin with a definition keyword, then packs blocks into chunks of at most `chunkSize` characters.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+)
+
+func main() {
+	doc := document.NewDocument("package main\n\nimport \"fmt\"\n\nfunc add(a, b int) int {\n\treturn a + b\n}\n\nfunc main() {\n\tfmt.Println(add(1, 2))\n}")
+	doc.ID = "doc-1"
+	doc.Name = "example"
+
+	chunker := chunking.NewCodeChunking(60, 0)
+	chunks, err := chunker.Chunk(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range chunks {
+		fmt.Printf("%s %q\n", c.ID, c.Content)
+	}
+}
+```
+
+## Boundary Keywords
+
+A trimmed line that starts with one of these prefixes opens a new block:
+
+`func`, `function`, `def`, `class`, `type`, `struct`, `interface`, `public`, `private`, `protected`, `static`, `async`, `export`, `package`.
+
+The split is text based. It does not parse the language, so a function longer than `chunkSize` is split at the character limit.
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `chunkSize` | `1000` (when `<= 0`) | Maximum characters per chunk. |
+| `overlap` | `100` | Characters carried from the previous chunk. |
+
+## Developer Resources
+
+- [Chunking overview](/knowledge/concepts/chunking/overview)
+- [Readers](/knowledge/concepts/readers/overview)
+- [chunking package source](https://github.com/devalexandre/agno-golang/tree/main/agno/knowledge/chunking)

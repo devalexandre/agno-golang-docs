@@ -1,0 +1,108 @@
+---
+title: Loading Skills
+sidebarTitle: Loading Skills
+description: Load skill folders with LocalSkills, choose the active skills with SkillsToUse, and combine several sources with skill.NewSkills.
+---
+
+`skill.NewLocalSkills(path)` loads one skill folder, or a directory of skill folders. Pass it to the agent as `CustomSkillsLoader`.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/skill"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:            context.Background(),
+		Model:              model,
+		CustomSkillsLoader: skill.NewLocalSkills("./my-skills"),
+		SkillsToUse:        []string{"code-review", "git-workflow"},
+		ShowToolsCall:      true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Write a commit message for a fix to the login timeout.", false, true)
+}
+```
+
+## Where skills come from
+
+| Source | How |
+|---|---|
+| `./skills` in the working directory | Loaded automatically when it exists, without validation |
+| `AgentConfig.CustomSkillsLoader` | Any `skill.SkillLoader`. Loaded together with `./skills` |
+| `AgentConfig.Skills` | A `*skill.Skills` you built. Replaces both sources above. Deprecated in favor of `CustomSkillsLoader` |
+
+When two sources have a skill with the same name, the later one replaces the earlier one.
+
+## Choosing active skills
+
+| Configuration | Active skills |
+|---|---|
+| `SkillsToUse` empty | Every loaded skill |
+| `SkillsToUse: []string{"a", "b"}` | Only `a` and `b`, whatever source they come from |
+| `SkillsUseAll: true` | Every loaded skill. Leave `SkillsToUse` empty with it: a non-empty `SkillsToUse` still filters unless `Debug` is also set |
+
+Inactive skills are left out of the system prompt and the `Skills` tools refuse them.
+
+## LocalSkills options
+
+| Option | Default | Effect |
+|---|---|---|
+| `skill.WithValidation(bool)` | `true` | Validate each skill. An invalid skill makes `skill.NewSkills` fail, and `NewAgent` then logs a warning and loads no skills. A missing path is logged and skipped |
+| `skill.WithFilter(names)` | All | Load only the folders with these names |
+
+## Several sources
+
+`skill.NewSkills` combines loaders. Implement `skill.SkillLoader` (`Load() ([]skill.Skill, error)`) to load skills from another place.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/skill"
+)
+
+func main() {
+	skills, err := skill.NewSkills(
+		skill.NewLocalSkills("./team-skills"),
+		skill.NewLocalSkills("./project-skills", skill.WithFilter([]string{"code-review"})),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, name := range skills.GetSkillNames() {
+		s, _ := skills.GetSkill(name)
+		fmt.Printf("%s: %s (scripts=%v, references=%v)\n", s.Name, s.Description, s.Scripts, s.References)
+	}
+
+	skills.SetActiveSkills([]string{"code-review"})
+	fmt.Println(skills.GetSystemPromptSnippet())
+}
+```
+
+Pass the result as `AgentConfig.Skills`. `skills.Reload()` reads every loader again.
+
+## Developer Resources
+
+- [Creating skills](/skills/creating-skills)
+- [Skills cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/skills)

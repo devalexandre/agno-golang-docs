@@ -1,0 +1,118 @@
+---
+title: Model Context Protocol (MCP)
+sidebarTitle: Overview
+description: Connect agents to MCP servers with MCPTool. Each tool of the server becomes a tool of the agent.
+---
+
+`MCPTool` connects to an [MCP](https://modelcontextprotocol.io) server, lists its tools, and exposes them to an agent.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/mcp"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	ctx := context.Background()
+
+	git, err := mcp.NewMCPTool("git", "uvx mcp-server-git")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := git.Connect(ctx); err != nil {
+		log.Fatal(err)
+	}
+	defer git.Close()
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	assistant, err := agent.NewAgent(agent.AgentConfig{
+		Context: ctx,
+		Model:   model,
+		Tools:   []toolkit.Tool{git},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	assistant.PrintResponse("What changed in the last commit?", true, true)
+}
+```
+
+## Connection Lifecycle
+
+| Step | Method | Notes |
+|------|--------|-------|
+| Create | `mcp.NewMCPTool(name, command)` | Starts `command` and talks to it over stdio |
+| Create | `mcp.NewMCPToolWithTransport(name, transport)` | Any transport of the Go MCP SDK: streamable HTTP, SSE, a custom `exec.Cmd` |
+| Configure | `OnElicitation`, `OnURLElicitation`, `EnableTasks` | Must be called before `Connect` |
+| Connect | `Connect(ctx)` | Opens the session and lists the tools once |
+| Close | `Close()` | Ends the session. Use `defer` |
+
+Connect before creating the agent. The tool list is read once: if the server changes its tools, create and connect a new `MCPTool`.
+
+Call a tool without a model with `Execute`:
+
+```go
+out, err := git.Execute("git_status", json.RawMessage(`{"repo_path":"."}`))
+```
+
+## Transports
+
+| Transport | Constructor | Use for |
+|-----------|-------------|---------|
+| [stdio](/tools/mcp/transports/stdio) | `NewMCPTool(name, "uvx mcp-server-git")` | Local servers started as a process |
+| [Streamable HTTP](/tools/mcp/transports/streamable_http) | `NewMCPToolWithTransport(name, &sdk.StreamableClientTransport{Endpoint: url})` | Remote servers, AgentOS |
+| [SSE](/tools/mcp/transports/sse) | `NewMCPToolWithTransport(name, &sdk.SSEClientTransport{Endpoint: url})` | Servers on the older HTTP+SSE transport |
+
+`sdk` is `github.com/modelcontextprotocol/go-sdk/mcp`.
+
+## Elicitation
+
+A server can ask the user a question while its tool runs. Register a handler before `Connect`; without one, the server is told this client cannot ask.
+
+```go
+hotel.OnElicitation(askForm) // forms
+hotel.OnURLElicitation(askURL) // pages to open, such as a sign-in
+```
+
+See [Elicitation](/tools/mcp/elicitation).
+
+## MCP Tasks
+
+```go
+shop.EnableTasks(10 * time.Minute)
+shop.OnElicitation(confirm)
+if err := shop.Connect(ctx); err != nil {
+	log.Fatal(err)
+}
+```
+
+With `EnableTasks`, a server that supports the `io.modelcontextprotocol/tasks` extension can answer a tool call with a task. The call waits for the task, polling at the pace the server asks, and answers its questions with the `OnElicitation` handler. When the timeout passes, the client sends `tasks/cancel`. `0` uses `mcp.DefaultTaskTimeout` (30 minutes). Servers without tasks are not affected. See [MCP Tasks on the AgentOS server](/agent-os/mcp/tasks).
+
+## MCP Skills
+
+```go
+loader := billing.Skills(mcp.WithSkillApproval(func(entry *skills.Skill) bool {
+	return true
+}))
+```
+
+`Skills` returns a `skill.SkillLoader` with the skills the server publishes through the `io.modelcontextprotocol/skills` extension, named `<MCPTool name>:<skill name>`. Pass it as `AgentConfig.CustomSkillsLoader`. See [MCP Skills](/agent-os/mcp/skills).
+
+## Developer Resources
+
+- [Multiple MCP servers](/tools/mcp/multiple-servers)
+- [MCP tools in AgentOS](/agent-os/mcp/tools)
+- [AgentOS as MCP server](/agent-os/mcp/mcp)
+- [MCP server collection](https://github.com/modelcontextprotocol/servers)
+- Cookbooks: `cookbook/mcp`, `cookbook/mcp/elicitation`

@@ -1,0 +1,95 @@
+---
+title: Daytona
+description: Run code and shell commands and manage files in a Daytona sandbox.
+---
+
+Run code and shell commands and manage files in a Daytona sandbox. The toolkit is `daytona.DaytonaTools`, in package `github.com/devalexandre/agno-golang/agno/tools/daytona`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export DAYTONA_API_KEY=***
+export DAYTONA_API_URL=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/daytona"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{daytona.NewDaytonaTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Write a Python script that prints the first 10 primes and run it", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `daytona.NewDaytonaTools(opts ...Option)` | `*DaytonaTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithDaytonaAPIKey(k string)` | Sets the API key (default DAYTONA_API_KEY). |
+| `WithDaytonaAPIURL(u string)` | Sets the API URL (default DAYTONA_API_URL, else DefaultAPIURL). |
+| `WithDaytonaOrganizationID(id string)` | Sets the organisation ID header. |
+| `WithDaytonaSandboxID(id string)` | Reuses an existing sandbox. |
+| `WithDaytonaLanguage(l string)` | Sets the sandbox language: python (default), javascript, typescript. |
+| `WithDaytonaTarget(t string)` | Sets the sandbox target region. |
+| `WithDaytonaAutoStopInterval(m int)` | Sets the auto-stop interval in minutes (default 60). |
+| `WithDaytonaOSUser(u string)` | Sets the sandbox OS user. |
+| `WithDaytonaEnvVars(env map[string]string)` | Sets sandbox environment variables. |
+| `WithDaytonaLabels(l map[string]string)` | Sets sandbox labels. |
+| `WithDaytonaPublic(b bool)` | Sets whether the sandbox is public. |
+| `WithDaytonaTimeout(t time.Duration)` | Sets the per-request timeout (default 300s). |
+| `WithDaytonaVerifySSL(b bool)` | Toggles TLS certificate verification (default true). |
+| `WithDaytonaInstructions(s string)` | Overrides the toolkit instructions. |
+| `WithDaytonaHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `RunCode` | Execute code in the Daytona sandbox (Python by default). |
+| `RunShellCommand` | Execute a shell command in the sandbox. 'cd <dir>' changes the persistent working directory. |
+| `CreateFile` | Create or update a file in the sandbox. |
+| `ReadFile` | Read a file from the sandbox. |
+| `ListFiles` | List files in a directory. |
+| `DeleteFile` | Delete a file or directory from the sandbox. Requires confirmation. |
+| `ChangeDirectory` | Change the current working directory. |
+
+The model sees each function as `daytona_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/daytona)

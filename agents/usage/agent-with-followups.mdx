@@ -1,0 +1,80 @@
+---
+title: Agent with Follow-up Suggestions
+description: "Generate suggested next prompts after each run with FollowupConfig."
+mode: wide
+---
+
+Set `Followups` to have the agent suggest short next prompts after each successful run. The suggestions land in `resp.Followups`.
+
+<Steps>
+  <Step title="Create the file">
+    ```go followups.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    )
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	cheap, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:      context.Background(),
+    		Model:        model,
+    		Instructions: "You are a concise travel assistant.",
+    		Followups: &agent.FollowupConfig{
+    			Model:        cheap,
+    			MaxFollowups: 4,
+    			Instructions: "Suggestions must be about travelling in Portugal.",
+    		},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("What is the best time to visit Lisbon?")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    	for i, f := range resp.Followups {
+    		fmt.Printf("%d. %s\n", i+1, f)
+    	}
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run followups.go
+    ```
+  </Step>
+</Steps>
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Model` | Agent model | Model that writes the suggestions. Use a cheaper model here. |
+| `Instructions` | `""` | Domain or style constraints added to the default prompt |
+| `NumFollowups` | `3` | Exact number of suggestions |
+| `MinFollowups`, `MaxFollowups` | | A range instead of an exact number. `MaxFollowups` is enforced; `MinFollowups` is only requested. |
+
+Set either `NumFollowups` or `MinFollowups`/`MaxFollowups`. `NewAgent` returns an error when both are set or the range is invalid. Suggestions are generated only for runs that complete; a failure to generate them does not fail the run.

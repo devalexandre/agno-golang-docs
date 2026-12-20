@@ -1,0 +1,116 @@
+---
+title: Basic Setup
+description: Create an OTelTracer or Recorder, install it as the global tracer, and flush it on shutdown.
+keywords: [tracing, setup, configuration, opentelemetry, otlp, sampling]
+---
+
+```go tracing_setup.go
+package main
+
+import (
+	"context"
+	"log"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/tracing"
+)
+
+func main() {
+	ctx := context.Background()
+
+	tracer, err := tracing.NewOTelTracer(ctx, tracing.OTelConfig{
+		ServiceName:    "research-service",
+		ServiceVersion: "1.0.0",
+		Environment:    "production",
+		Endpoint:       "localhost:4318",
+		Insecure:       true,
+		Batch:          true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	tracing.SetGlobalTracer(tracer)
+
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := tracing.Shutdown(shutdownCtx); err != nil {
+			log.Printf("tracing shutdown: %v", err)
+		}
+	}()
+
+	_, span := tracing.StartSpan(ctx, "startup", map[string]any{"component": "api"})
+	span.End()
+}
+```
+
+`NewOTelTracer` creates an OTLP/HTTP exporter, a resource with the service name, and a tracer provider. `tracing.Shutdown` flushes pending spans, shuts the provider down, and resets the global tracer to `NoopTracer`. Call it before the program exits, or batched spans are lost.
+
+To try it locally, run Jaeger with OTLP enabled and open `http://localhost:16686`:
+
+```bash
+docker run -d --name jaeger -e COLLECTOR_OTLP_ENABLED=true \
+  -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one:latest
+```
+
+## OTelConfig
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `ServiceName` | `agno-golang` | Resource `service.name`. |
+| `ServiceVersion` | - | Resource `service.version`. |
+| `Environment` | - | Resource `deployment.environment`. |
+| `ResourceAttributes` | - | Extra resource attributes. |
+| `Endpoint` | `OTEL_EXPORTER_OTLP_ENDPOINT` | Collector host and port, e.g. `localhost:4318`. |
+| `URLPath` | `/v1/traces` | OTLP traces path. |
+| `Insecure` | `false` | Use HTTP instead of HTTPS. |
+| `Headers` | - | Headers sent with every export, e.g. auth tokens. |
+| `ExportTimeout` | `10s` | Timeout of one export. |
+| `SampleRatio` | `0` (sample all) | Head sampling ratio between 0 and 1. |
+| `Batch` | `false` | Batch spans before export. Use it in production. When false, each span is exported when it ends. |
+| `BatchTimeout`, `MaxQueueSize`, `MaxExportBatchSize` | `5s`, `2048`, `512` | Batch processor tuning. |
+| `Exporter` | OTLP/HTTP | Any `sdktrace.SpanExporter`, such as an in-memory exporter in tests. |
+| `TracerProvider` | - | Use an existing provider as-is. `Shutdown` does not shut it down. |
+| `SetGlobalProvider` | `false` | Also install the provider and a W3C trace-context propagator as OpenTelemetry globals. |
+
+If your application already configures OpenTelemetry, wrap its provider with `tracing.NewOTelTracerFromProvider(tp)`. Passing `nil` uses `otel.GetTracerProvider()`.
+
+## Record Spans in Tests
+
+`tracing.Recorder` keeps every span in memory with its parent, attributes, metrics, errors, and timing:
+
+```go
+recorder := tracing.NewRecorder()
+tracing.SetGlobalTracer(recorder)
+defer tracing.Shutdown(context.Background())
+
+ctx, runSpan := tracing.StartAgentRun(context.Background(), nil, tracing.AgentRun{
+	AgentName: "Research Agent",
+	RunID:     "run-1",
+})
+_, toolSpan := tracing.StartToolCall(ctx, nil, tracing.ToolCall{Name: "web_search"})
+tracing.EndToolCall(toolSpan, "", 20*time.Millisecond, errors.New("timeout"))
+tracing.EndAgentRun(runSpan, tracing.Metrics{RunID: "run-1"}, "done", nil)
+
+tools := recorder.SpansByName(tracing.SpanToolCall)
+fmt.Println(tools[0].Parent.Name, tools[0].Failed()) // agent.run true
+if v, ok := tools[0].Attribute(tracing.AttrErrorMessage); ok {
+	fmt.Println(v) // timeout
+}
+```
+
+| Method | Returns |
+|--------|---------|
+| `Spans()` | Every span, in start order. |
+| `SpansByName(name)` | Spans with that name. |
+| `Reset()` | Drops recorded spans. |
+| `IsShutdown()` | Whether `Shutdown` was called. |
+
+`tracing.Enabled()` reports whether a tracer other than `NoopTracer` is installed.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Trace an agent run | [Trace an agent run](/tracing/usage/basic-agent-tracing) |
+| Export to a hosted backend | [OpenTelemetry backends](/observability/overview) |

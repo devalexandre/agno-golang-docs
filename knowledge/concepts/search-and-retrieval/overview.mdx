@@ -1,0 +1,135 @@
+---
+title: Search & Retrieval
+sidebarTitle: Overview
+description: How a knowledge base search runs in Agno Go, the vector, keyword and hybrid search types, and the hooks that shape the results.
+keywords: [search, retrieval, vector search, keyword search, hybrid search, rag]
+---
+
+A knowledge base search turns a query into a list of `*vectordb.SearchResult`, each with a document and a score.
+
+```go search.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "recipes",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+		SearchType:       vectordb.SearchTypeHybrid,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+
+	results, err := kb.Search(ctx, "coconut soup", 5)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+
+	// Run another search type directly on the store
+	keyword, err := db.KeywordSearch(ctx, "galangal", 3, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(keyword), "keyword matches")
+}
+```
+
+## Retrieval Pipeline
+
+`BaseKnowledge.Search`, `SearchWithFilters` and the search of every typed knowledge base run these steps:
+
+1. **Query transformation** (optional): `QueryTransformer` rewrites the query, for example with [HyDE](/knowledge/concepts/search-and-retrieval/query-transformation). A failure keeps the original query.
+2. **Search**: the vector database runs the search type it is configured with. With a reranker, it returns more candidates than requested (3x by default, capped at 100).
+3. **Reranking** (optional): `Reranker` reorders the candidates against the original query. See [Reranking](/knowledge/concepts/search-and-retrieval/reranking).
+4. **Trim**: the results are cut to the requested number.
+
+## Search Types
+
+| Type | Finds | Use when |
+|------|-------|----------|
+| Vector | Semantically similar text, even with different words | Natural-language questions |
+| Keyword | Exact terms (names, codes, error messages) | Lookups of identifiers and rare words |
+| Hybrid | Both, with combined scores | Mixed queries. A good default where supported |
+
+Set the type with `SearchType` in the store config (PgVector, Qdrant, Elasticsearch, OpenSearch, Couchbase, Valkey). Every store also exposes `VectorSearch`, `KeywordSearch` and `HybridSearch`; unsupported ones return an error. See the [support table](/knowledge/vector-stores).
+
+## Search Methods
+
+| Method | Filters |
+|--------|---------|
+| `kb.Search(ctx, query, n)` | `kb.Filters.Include` |
+| `kb.SearchWithFilters(ctx, query, n, filters)` | `kb.Filters.Include` merged with `filters` |
+| `kb.SearchWithFilterExpr(ctx, query, n, expr)` | `kb.Filters.Include` in the store, then `expr` applied in Go to 4x candidates |
+| `knowledge.NewRAGPipeline(kb, n).Query(ctx, query)` | Returns the results plus a formatted context string |
+
+`n <= 0` uses `kb.NumDocuments` (5).
+
+## RAG Pipeline
+
+```go rag_pipeline.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/knowledge/reranker"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "recipes",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+
+	pipeline := knowledge.NewRAGPipeline(kb, 3)
+	pipeline.SetRetrievalReranker(reranker.NewLexicalReranker(0))
+	pipeline.SetMaxContextLength(1000)
+
+	result, err := pipeline.Query(ctx, "coconut soup")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(result.Context)
+}
+```
+
+`RAGPipeline` builds a `Context` string ("Document 1 (Score: 0.82): ...") from the results, truncating each document to `MaxContextLength` characters (default 2000). Use it to build prompts yourself instead of `AgentConfig.Knowledge`.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Let the agent decide when to search | [Agentic RAG](/knowledge/concepts/search-and-retrieval/agentic-rag) |
+| Improve ranking | [Reranking](/knowledge/concepts/search-and-retrieval/reranking) |
+| Rewrite queries | [Query transformation](/knowledge/concepts/search-and-retrieval/query-transformation) |
+| Plug in your own retrieval | [Custom retriever](/knowledge/concepts/search-and-retrieval/custom-retriever) |
+| Restrict by metadata | [Filtering](/knowledge/concepts/filters/overview) |

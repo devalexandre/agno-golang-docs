@@ -1,0 +1,85 @@
+---
+title: AWS Bedrock Embedder
+description: "Embed text with Cohere and Titan models on Amazon Bedrock using embedder.NewAwsBedrockEmbedder."
+---
+
+`embedder.NewAwsBedrockEmbedder` invokes Bedrock embedding models with the AWS SDK. Credentials come from the options, the `AWS_*` environment variables, then the default AWS chain (profile, SSO, IAM role).
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb, err := embedder.NewAwsBedrockEmbedder(embedder.AwsBedrockOptions{
+		Model:  embedder.BedrockTitanEmbedTextV2,
+		Region: "us-east-1",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "bedrock_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `Model` | `cohere.embed-multilingual-v3` | Model ID. See the table below. |
+| `Region` | `AWS_REGION`, then `AWS_DEFAULT_REGION` | AWS region. |
+| `AccessKeyID`, `SecretAccessKey`, `SessionToken` | `AWS_*` variables | Static credentials. |
+| `Config` | none | A full `aws.Config`, used as-is. |
+| `Client` | none | Custom `BedrockInvoker`, for tests. |
+| `InputType` | `search_query` | Cohere input type. |
+| `OutputDimension` | model default | Vector size for Cohere v4 and Titan v2. |
+| `Normalize` | `true` | Titan v2 normalization. |
+| `Truncate`, `EmbeddingTypes`, `MaxTokens`, `RequestParams` | none | Extra request fields. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `AWS_REGION` | Region |
+| `AWS_ACCESS_KEY_ID` | Access key |
+| `AWS_SECRET_ACCESS_KEY` | Secret key |
+| `AWS_SESSION_TOKEN` | Session token |
+
+## Models
+
+| Constant | Model ID | Default dimensions |
+|----------|----------|--------------------|
+| `BedrockCohereEmbedMultilingualV3` | `cohere.embed-multilingual-v3` | `1024` |
+| `BedrockCohereEmbedEnglishV3` | `cohere.embed-english-v3` | `1024` |
+| `BedrockCohereEmbedV4` | `cohere.embed-v4:0` | `1536` |
+| `BedrockTitanEmbedTextV2` | `amazon.titan-embed-text-v2:0` | `1024` |
+| `BedrockTitanEmbedTextV1` | `amazon.titan-embed-text-v1` | `1536` |
+
+`GetEmbeddingWithContext(ctx, text)` accepts a context for cancellation.
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

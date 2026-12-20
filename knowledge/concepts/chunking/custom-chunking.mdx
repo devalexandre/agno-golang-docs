@@ -1,0 +1,84 @@
+---
+title: Custom Chunking
+description: "Implement document.ChunkingStrategy to split documents your own way."
+---
+
+Any type with `Chunk`, `GetChunkSize` and `GetOverlap` is a chunking strategy.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+)
+
+// SeparatorChunking splits on a fixed marker.
+type SeparatorChunking struct {
+	Separator string
+}
+
+func (c *SeparatorChunking) GetChunkSize() int { return 0 }
+func (c *SeparatorChunking) GetOverlap() int   { return 0 }
+
+func (c *SeparatorChunking) Chunk(doc *document.Document) ([]*document.Document, error) {
+	parts := strings.Split(doc.Content, c.Separator)
+	var out []*document.Document
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		chunk := doc.Clone()
+		chunk.Content = p
+		chunk.ParentID = doc.ID
+		out = append(out, chunk)
+	}
+	for i, chunk := range out {
+		chunk.ChunkIndex = i
+		chunk.ChunkTotal = len(out)
+		chunk.ID = fmt.Sprintf("%s_chunk_%d", doc.ID, i)
+	}
+	return out, nil
+}
+
+var _ document.ChunkingStrategy = (*SeparatorChunking)(nil)
+
+func main() {
+	doc := document.NewDocument("Q: Opening hours?\nA: 9 to 5.\n===\nQ: Parking?\nA: Free on site.")
+	doc.ID = "faq"
+
+	chunks, err := (&SeparatorChunking{Separator: "==="}).Chunk(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range chunks {
+		fmt.Printf("%s %q\n", c.ID, c.Content)
+	}
+}
+```
+
+## Interface
+
+```go
+type ChunkingStrategy interface {
+	Chunk(doc *Document) ([]*Document, error)
+	GetChunkSize() int
+	GetOverlap() int
+}
+```
+
+| Rule | Reason |
+|------|--------|
+| Start each chunk from `doc.Clone()` | Keeps `Metadata`, `Source` and `ContentType` from the parent. |
+| Set a unique `ID` per chunk | Vector stores upsert by ID. Chunks without an ID can collide or fail on insert. |
+| Set `ParentID`, `ChunkIndex`, `ChunkTotal` | Lets search results point back to the source document. |
+
+## Developer Resources
+
+- [Chunking overview](/knowledge/concepts/chunking/overview)
+- [Readers](/knowledge/concepts/readers/overview)
+- [chunking package source](https://github.com/devalexandre/agno-golang/tree/main/agno/knowledge/chunking)

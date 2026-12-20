@@ -1,0 +1,78 @@
+---
+title: Inception
+sidebarTitle: Inception
+description: Use Inception Labs Mercury models with Agno-Go agents.
+---
+
+`inception.NewInceptionChat` connects an agent to Inception Labs (Mercury models) through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/inception"
+)
+
+func main() {
+	model, err := inception.NewInceptionChat(
+		models.WithID("mercury-2"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `INCEPTION_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export INCEPTION_API_KEY=***
+```
+
+```bash Windows
+setx INCEPTION_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `mercury-2` |
+| API key | `models.WithAPIKey` | `INCEPTION_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.inceptionlabs.ai/v1` |
+| Factory string | `factory.GetModel` | `inception:<model-id>`, `inceptionlabs:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

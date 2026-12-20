@@ -1,0 +1,65 @@
+---
+title: DeepSeek Reasoner
+sidebarTitle: DeepSeek Reasoner
+description: Run deepseek-reasoner and print its thinking and its answer.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/deepseek"
+    )
+
+    func main() {
+    	model, err := deepseek.NewDeepSeekChat(models.WithID(deepseek.ModelDeepSeekReasoner))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:  context.Background(),
+    		Model:    model,
+    		Markdown: true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("9.11 and 9.9 -- which is bigger?")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	if len(resp.Messages) > 0 && resp.Messages[0].Thinking != "" {
+    		fmt.Println("Thinking:\n" + resp.Messages[0].Thinking)
+    	}
+    	fmt.Println("\nAnswer:\n" + resp.TextContent)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export DEEPSEEK_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+The thinking comes from the `reasoning_content` field of the DeepSeek API.

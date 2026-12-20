@@ -1,0 +1,66 @@
+---
+title: LangDB Embedder
+description: "Embed text through the LangDB gateway using embedder.NewLangDBEmbedder."
+---
+
+`embedder.NewLangDBEmbedder` calls `https://api.us-east-1.langdb.ai/<projectID>/v1`. It returns an error when neither a project ID nor a base URL is available.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb, err := embedder.NewLangDBEmbedder("", "", "text-embedding-3-small", 1536, "")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "langdb_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `apiKey` | `LANGDB_API_KEY` | API key. |
+| `projectID` | `LANGDB_PROJECT_ID` | Project ID used to build the URL. |
+| `model` | `text-embedding-ada-002` | Embedding model. |
+| `dimensions` | `1536` | Vector size. |
+| `baseURL` | Built from `projectID` | Override the gateway URL. |
+
+## Environment Variables
+
+| Variable | Used for |
+|----------|----------|
+| `LANGDB_API_KEY` | API key when `apiKey` is empty |
+| `LANGDB_PROJECT_ID` | Project ID when `projectID` is empty |
+
+The constructor returns `embedder.ErrLangDBProjectMissing` when both `projectID` and `baseURL` are empty.
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

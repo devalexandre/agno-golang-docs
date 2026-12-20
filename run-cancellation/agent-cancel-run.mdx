@@ -1,0 +1,105 @@
+---
+title: "Agent Run Cancellation"
+sidebarTitle: Cancel Agent Run
+description: Cancel a running agent with Agent.CancelRun, a context, or the AgentOS cancel endpoint.
+keywords: [agent run cancellation, cancel agent run, cancel agent run example]
+---
+
+Start the run with a known ID and cancel it from another goroutine.
+
+```go agent_cancel_run.go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	writer, err := agent.NewAgent(agent.AgentConfig{
+		Context: context.Background(),
+		Name:    "Storyteller",
+		Model:   model,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	go func() {
+		time.Sleep(3 * time.Second)
+		fmt.Println("cancel found the run:", writer.CancelRun("story-1"))
+	}()
+
+	resp, err := writer.Run("Write a 2000-word story about a dragon who learns to code.",
+		agent.WithRunID("story-1"))
+	if errors.Is(err, context.Canceled) {
+		fmt.Println("run cancelled")
+	}
+	fmt.Println(resp.RunID, resp.Status, resp.CancellationStage)
+}
+```
+
+`CancelRun` returns `true` when it found the running run. The response carries `RunID`, `Status` `CANCELLED`, and `CancellationStage` `EXECUTING`. The error matches `context.Canceled`.
+
+## Cancel with a Context
+
+`agent.WithContext` stops the run when the context is done. Use it for timeouts:
+
+```go
+ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+defer cancel()
+
+resp, err := writer.Run("Summarize the report.", agent.WithContext(ctx))
+if resp.IsCancelled() {
+	fmt.Println("stopped at stage", resp.CancellationStage, err)
+}
+```
+
+The run keeps the values of the agent's own context (`AgentConfig.Context`). Only the cancellation of `ctx` is used. A run whose context is already done never calls the model and returns stage `PENDING`.
+
+## Streaming Runs
+
+`RunStreamWithResponse` takes the same run options. Cancelling stops the stream and returns the `CANCELLED` response:
+
+```go
+resp, err = writer.RunStreamWithResponse("Write a long story.", func(chunk []byte) error {
+	fmt.Print(string(chunk))
+	return nil
+}, agent.WithRunID("story-2"))
+fmt.Println("\n", resp.Status, err)
+```
+
+## Paused Runs
+
+A run paused for [human-in-the-loop](/hitl/overview) is not running, so `CancelRun` returns `false`. `ContinueRun(ctx, run)` resumes it under the same run ID: while it runs, `CancelRun` with that ID or cancelling `ctx` stops it.
+
+## API Endpoint
+
+Agent runs served by AgentOS are cancelled with:
+
+```bash
+POST /agents/{agent_id}/runs/{run_id}/cancel
+```
+
+```bash
+curl --request POST 'http://localhost:7777/agents/story-writer-agent/runs/123/cancel'
+```
+
+The endpoint answers `200 {}` and records the cancellation even if the run has not started yet; it then ends at stage `PENDING`. An unknown agent, or a run that belongs to another agent, answers 404. A streaming request (`stream=true`) is also cancelled when the client disconnects, unless it runs in the background.
+
+Over MCP, call `cancel_run` with `run_id` and `agent_id`. See [AgentOS as MCP server](/agent-os/mcp/mcp).
+
+**Reference:** [Cancel Agent Run API](/reference-api/schema/agents/cancel-agent-run)
+
+Cookbook: `cookbook/agents/run_status`

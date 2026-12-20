@@ -1,0 +1,50 @@
+---
+title: CSV Reader
+description: Read CSV and TSV files with reader.CSVReader, one labeled document per row.
+keywords: [csv, tsv, reader]
+---
+
+`CSVReader` turns each row into a document whose content labels every value with its header (`name: alice | age: 30`).
+
+```go csv_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewCSVReader()
+	r.Delimiter = ','
+	r.RowPerDocument = true
+
+	docs, err := r.Read(ctx, "data/employees.csv")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Content)
+	}
+}
+```
+
+Set `RowPerDocument = false` to get the whole file as one document, then split it with [row chunking](/knowledge/concepts/chunking/csv-row-chunking).
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Delimiter` | `','` | Field separator. Use `'\t'` for TSV |
+| `RowPerDocument` | `true` | One document per data row. `false` returns one document for the file |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Readers overview](/knowledge/concepts/readers/overview)

@@ -1,0 +1,83 @@
+---
+title: Oxylabs
+description: Google search, Amazon product lookup and website scraping through the Oxylabs Web Scraper API.
+---
+
+Google search, Amazon product lookup and website scraping through the Oxylabs Web Scraper API. The toolkit is `oxylabs.OxylabsTools`, in package `github.com/devalexandre/agno-golang/agno/tools/oxylabs`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export OXYLABS_PASSWORD=***
+export OXYLABS_USERNAME=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/oxylabs"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{oxylabs.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Search Amazon for mechanical keyboards and list the top three", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `oxylabs.New(opts ...Option)` | `*OxylabsTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithUsername(u string)` | Sets the Oxylabs username (default: OXYLABS_USERNAME). |
+| `WithPassword(p string)` | Sets the Oxylabs password (default: OXYLABS_PASSWORD). |
+| `WithMarkdown(v bool)` | Makes ScrapeWebsite return Markdown by default. |
+| `WithBaseURL(u string)` | Overrides the realtime endpoint URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 180s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchGoogle` | Search Google for a query. Returns JSON of search results. |
+| `GetAmazonProduct` | Get detailed information about an Amazon product by ASIN. Returns JSON of product details. |
+| `SearchAmazonProducts` | Search Amazon for products and return search results as JSON. |
+| `ScrapeWebsite` | Scrape content from any website URL. Returns JSON containing scraped content (Markdown if markdown=True, otherwise parsed HTML). |
+
+The model sees each function as `oxylabs_web_scraping_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/oxylabs)

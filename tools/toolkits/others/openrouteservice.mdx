@@ -1,0 +1,83 @@
+---
+title: OpenRouteService
+description: Geocoding, directions and distance matrices with OpenRouteService.
+---
+
+Geocoding, directions and distance matrices with OpenRouteService. The toolkit is `openrouteservice.OpenRouteServiceTools`, in package `github.com/devalexandre/agno-golang/agno/tools/openrouteservice`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export ORS_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/openrouteservice"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{openrouteservice.NewOpenRouteServiceTools(openrouteservice.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("How long does it take to drive from Porto to Lisbon?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `openrouteservice.NewOpenRouteServiceTools(opts ...Option)` | `*OpenRouteServiceTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API token (default ORS_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the base URL. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the per-request timeout. |
+| `WithDirections(b bool)` | Toggles GetDirections (default true). |
+| `WithDistanceMatrix(b bool)` | Toggles GetDistanceMatrix (default true). |
+| `WithGeocoding(b bool)` | Toggles GeocodeLocation (default true). |
+| `WithAll()` | Enables every method. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GeocodeLocation` | Convert a place name or address into geographic coordinates. |
+| `GetDirections` | Get the accurate routed distance and travel time between two locations. Place names are geocoded automatically. |
+| `GetDistanceMatrix` | Compute a matrix of routed distances (km) and travel times (seconds) between many locations. |
+
+The model sees each function as `openrouteservice_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/openrouteservice)

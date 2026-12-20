@@ -1,0 +1,83 @@
+---
+title: Luma Labs
+description: Generate videos from text or images with Luma Dream Machine.
+---
+
+Generate videos from text or images with Luma Dream Machine. The toolkit is `lumalabs.LumaLabTools`, in package `github.com/devalexandre/agno-golang/agno/tools/lumalabs`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export LUMAAI_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/lumalabs"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{lumalabs.NewLumaLabTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Generate a 5 second video of waves on a beach", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `lumalabs.NewLumaLabTools(opts ...Option)` | `*LumaLabTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default LUMAAI_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Sets a custom HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the per-request timeout. |
+| `WithWaitForCompletion(b bool)` | Toggles waiting for the generation (default true). |
+| `WithPollInterval(d time.Duration)` | Sets the polling interval (default 3s). |
+| `WithMaxWaitTime(d time.Duration)` | Sets the maximum wait (default 5 minutes). |
+| `WithGenerateVideo(b bool)` | Toggles GenerateVideo (default true). |
+| `WithImageToVideo(b bool)` | Toggles ImageToVideo (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GenerateVideo` | Use this function to generate a video given a prompt. |
+| `ImageToVideo` | Generate a video from one or two images with a prompt. |
+
+The model sees each function as `luma_lab_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/lumalabs)

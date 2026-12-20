@@ -1,0 +1,115 @@
+---
+title: Sequential Workflow
+sidebarTitle: Sequential
+description: "A team researches a topic, then a function step sends the research to a planning agent."
+---
+
+A team step and a function step run in order. The function step reads the team output with `GetStepContent("research")` and builds the planner prompt.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/team"
+    	"github.com/devalexandre/agno-golang/agno/tools"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func main() {
+    	ctx := context.Background()
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	hnAgent, err := agent.NewAgent(agent.AgentConfig{
+    		Context: ctx, Name: "Wikipedia Agent", Model: model,
+    		Instructions: "Look up background facts on Wikipedia.",
+    		Tools:        []toolkit.Tool{tools.NewWikipediaTool()},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	webAgent, err := agent.NewAgent(agent.AgentConfig{
+    		Context: ctx, Name: "Web Agent", Model: model,
+    		Instructions: "Search the web for the latest news and trends.",
+    		Tools:        []toolkit.Tool{tools.NewDuckDuckGoTool()},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	planner, err := agent.NewAgent(agent.AgentConfig{
+    		Context: ctx, Name: "Content Planner", Model: model,
+    		Instructions: "Plan a four-week content schedule from the research you are given.",
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	researchTeam := team.NewTeam(team.TeamConfig{
+    		Context:      ctx,
+    		Name:         "Research Team",
+    		Model:        model,
+    		Members:      []*agent.Agent{hnAgent, webAgent},
+    		Instructions: []string{"Research the topic on Wikipedia and the web."},
+    	})
+
+    	research, err := v2.NewStep(v2.WithName("research"), v2.WithTeam(researchTeam))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	plan, err := v2.NewStep(v2.WithName("content_planning"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		resp, err := planner.Run(fmt.Sprintf("Topic: %s\n\nResearch:\n%v", in.GetMessageAsString(), in.GetStepContent("research")))
+    		if err != nil {
+    			return nil, err
+    		}
+    		return &v2.StepOutput{Content: resp.TextContent}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Content Creation Workflow"),
+    		v2.WithWorkflowSteps([]*v2.Step{research, plan}),
+    	)
+    	resp, err := workflow.Run(ctx, "AI trends in 2026")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.Content)
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+| Step | Executor | Input |
+|------|----------|-------|
+| `research` | Team of a Wikipedia agent and a web agent | The workflow input |
+| `content_planning` | Function that calls the planner agent | Workflow input and the `research` output |

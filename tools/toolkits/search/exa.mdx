@@ -1,0 +1,73 @@
+---
+title: Exa
+description: Search the web, fetch page contents and find similar pages with Exa.
+---
+
+Search the web, fetch page contents and find similar pages with Exa. The toolkit is `exa.ExaTool`, in package `github.com/devalexandre/agno-golang/agno/tools/exa`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export EXA_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/exa"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{exa.NewExaTool("")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find articles about vector databases published this year", true, true)
+}
+```
+
+`NewExaTool(apiKey)` reads `EXA_API_KEY` when `apiKey` is empty.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `exa.NewExaTool(apiKey string)` | `toolkit.Tool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchExa` | Search Exa API for documents. |
+| `GetContents` | Get contents from URLs. |
+| `FindSimilar` | Find similar documents. |
+| `ExaAnswer` | Generate answers using Exa. |
+
+The model sees each function as `ExaTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/exa)

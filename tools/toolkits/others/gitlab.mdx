@@ -1,0 +1,87 @@
+---
+title: GitLab
+description: Read GitLab projects, merge requests and issues.
+---
+
+Read GitLab projects, merge requests and issues. The toolkit is `gitlab.GitlabTools`, in package `github.com/devalexandre/agno-golang/agno/tools/gitlab`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export GITLAB_ACCESS_TOKEN=***
+export GITLAB_BASE_URL=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/gitlab"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{gitlab.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the open merge requests of project 12345", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `gitlab.New(opts ...Option)` | `*GitlabTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAccessToken(token string)` | Sets the personal access token (default: GITLAB_ACCESS_TOKEN). |
+| `WithBaseURL(u string)` | Sets the GitLab instance URL (default: GITLAB_BASE_URL or https://gitlab.com). |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableListProjects(b bool)` | Toggles ListProjects (default true). |
+| `WithEnableGetProjects(b bool)` | Toggles GetProject (default true). |
+| `WithEnableListMergeRequests(b bool)` | Toggles ListMergeRequests (default true). |
+| `WithEnableGetMergeRequest(b bool)` | Toggles GetMergeRequest (default true). |
+| `WithEnableListIssues(b bool)` | Toggles ListIssues (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListProjects` | List projects visible to the authenticated user. Returns JSON with data and pagination metadata. |
+| `GetProject` | Get details for a single GitLab project. |
+| `ListMergeRequests` | List merge requests for a GitLab project. Returns JSON with data and pagination metadata. |
+| `GetMergeRequest` | Get details for a single merge request in a GitLab project. |
+| `ListIssues` | List issues for a GitLab project. Returns JSON with data and pagination metadata. |
+
+The model sees each function as `gitlab_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/gitlab)

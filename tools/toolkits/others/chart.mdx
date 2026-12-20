@@ -1,0 +1,67 @@
+---
+title: Chart
+description: Return validated chart specs that AgentOS renders inline.
+---
+
+Return validated chart specs that AgentOS renders inline. The toolkit is `chart.ChartTools`, in package `github.com/devalexandre/agno-golang/agno/tools/chart`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/chart"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{chart.NewChartTools("")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Chart the monthly revenue: Jan 10, Feb 14, Mar 9", true, true)
+}
+```
+
+`CreateChart` validates the data and returns a fenced ```` ```chart ```` block with a JSON chart spec, which AgentOS renders inline. `NewChartTools(instructions)` replaces the default instructions when non-empty.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `chart.NewChartTools(instructions string)` | `*ChartTools` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `CreateChart` | Build a chart block that Agno OS renders inline in the chat. Include the returned fenced block verbatim in your markdown response. Returns a fenced ```chart block, or an error message starting with "Chart validation failed". |
+
+The model sees each function as `chart_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/chart)

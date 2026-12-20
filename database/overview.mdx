@@ -1,0 +1,163 @@
+---
+title: Database
+sidebarTitle: Overview
+description: "Persist agent sessions, runs, approvals and metrics with the agno/storage backends."
+keywords: [database, storage, sessions, persistence]
+---
+
+Give an agent a database and its sessions and runs survive restarts. With history enabled, every run of a session sees the previous turns.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	ctx := context.Background()
+
+	dbFile := "agent.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+		DBFile:    &dbFile,
+		TableName: "agno_sessions",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "dev-session",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+		NumHistoryRuns:       3,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if _, err := ag.Run("I'm working on a Go API project."); err != nil {
+		log.Fatal(err)
+	}
+	resp, err := ag.Run("What testing package should I use?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+The agent creates the session on its first run, saves every run, and replays the last 3 runs of `dev-session` on each request. Run the program again and the history is still there.
+
+<Note>
+Set `AgentConfig.DB`. The older `AgentConfig.Storage` field is not read by the agent.
+</Note>
+
+## What Gets Stored
+
+| Data | Where | Written by |
+|------|-------|------------|
+| Session (`storage.AgentSession`) | sessions table or collection | First run of a session ID |
+| Runs (`storage.AgentRun`) | runs table or collection | Every completed run |
+| Session state | `SessionData["session_state"]` | Agents with `EnableAgenticState: true` |
+| Approvals | approvals table or collection | Tools registered with `toolkit.WithApproval` |
+| Team sessions (`storage.TeamSession`) | team sessions table or collection | Teams with `TeamConfig.Storage` |
+
+## Storage Contracts
+
+Each backend implements a set of interfaces from `agno/storage`. The one you need depends on what consumes it.
+
+| Interface | Used by | Purpose |
+|-----------|---------|---------|
+| `storage.DB` | `AgentConfig.DB` | Sessions and runs of agents |
+| `storage.Storage` | `TeamConfig.Storage` | Team sessions (mode-based) |
+| `storage.SessionSearcher` | Your code | [Search sessions](/database/session-search) with a filter tree |
+| `storage.MetricsStore` | Your code | [Daily usage metrics](/database/metrics) |
+| `storage.KnowledgeStorage` | Your code | Knowledge content rows |
+| `approval.Store` | `AgentConfig.ApprovalStore` (falls back to `DB`) | Durable approval records |
+
+See [Supported Databases](/database/providers/overview) for which backend implements which interface.
+
+## Choosing a Backend
+
+| Situation | Backend |
+|-----------|---------|
+| Tests, prototypes | [In-Memory](/database/providers/in-memory/overview) |
+| Single process, a local file | [SQLite](/database/providers/sqlite/overview) or [JSON](/database/providers/json/overview) |
+| Production with SQL | [PostgreSQL](/database/providers/postgres/overview), [MySQL](/database/providers/mysql/overview), [SingleStore](/database/providers/singlestore/overview) |
+| Already running a document or key-value store | [Redis](/database/providers/redis/overview), [Valkey](/database/providers/valkey/overview), [MongoDB](/database/providers/mongo/overview), [DynamoDB](/database/providers/dynamodb/overview), [Firestore](/database/providers/firestore/overview), [SurrealDB](/database/providers/surrealdb/overview), [ClickHouse](/database/providers/clickhouse/overview), [GCS](/database/providers/gcs/overview) |
+| Your own store | [Custom backend](/database/custom-backend) |
+
+## Concurrency
+
+Agents are safe for concurrent use. Every run executes on its own copy, so runs of different sessions or users can share one agent and one database from many goroutines.
+
+```go
+var wg sync.WaitGroup
+for _, user := range []string{"alice", "bob"} {
+	wg.Add(1)
+	go func(user string) {
+		defer wg.Done()
+		resp, err := ag.Run("Summarize my last request.",
+			agent.WithUserID(user),
+			agent.WithSessionID(user+"-session"),
+		)
+		if err != nil {
+			log.Println(err)
+			return
+		}
+		fmt.Println(user, resp.TextContent)
+	}(user)
+}
+wg.Wait()
+```
+
+## Guides
+
+<CardGroup cols={2}>
+  <Card title="Chat History" icon="clock-rotate-left" href="/database/chat-history">
+    Replay previous runs of a session in every request.
+  </Card>
+  <Card title="Session Storage" icon="database" href="/database/session-storage">
+    Read, list and delete stored sessions and runs.
+  </Card>
+  <Card title="Session Search" icon="magnifying-glass" href="/database/session-search">
+    Query sessions with AND/OR/NOT filters.
+  </Card>
+  <Card title="Metrics" icon="chart-line" href="/database/metrics">
+    Aggregate runs, tokens and cost per day.
+  </Card>
+</CardGroup>
+
+## Troubleshooting
+
+<Accordion title="SQLite: no such table, or a syntax error near WHERE">
+`SqliteStorage` needs a `TableName` and a call to `CreateTables(ctx)` before the first run. Without them the agent logs `failed to load session` and nothing is persisted.
+</Accordion>
+
+<Accordion title="SQLite file in a missing directory">
+`SqliteStorage` does not create parent directories. Create the directory with `os.MkdirAll` before opening the file.
+</Accordion>

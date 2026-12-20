@@ -1,0 +1,54 @@
+---
+title: Document Chunking
+description: "Split on blank lines and pack whole paragraphs into chunks with chunking.NewDocumentChunking."
+---
+
+Document chunking treats each blank-line separated block as a paragraph and packs consecutive paragraphs into a chunk until the next one would exceed `chunkSize`. A paragraph longer than `chunkSize` is split at the character limit.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+)
+
+func main() {
+	doc := document.NewDocument("Refund policy.\n\nCustomers can request a refund within 30 days.\n\nShipping policy.\n\nOrders ship within two business days.")
+	doc.ID = "doc-1"
+	doc.Name = "example"
+
+	chunker := chunking.NewDocumentChunking(120, 0)
+	chunks, err := chunker.Chunk(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range chunks {
+		fmt.Printf("%s %q\n", c.ID, c.Content)
+	}
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `chunkSize` | `1000` (when `<= 0`) | Maximum characters per chunk. |
+| `overlap` | `100` | Characters carried from the previous chunk. |
+
+## When to Use
+
+| Content | Strategy |
+|---------|----------|
+| Articles, reports, policies with clear paragraphs | Document chunking |
+| Text without blank lines | [Recursive chunking](/knowledge/concepts/chunking/recursive-chunking) |
+| Markdown with headings | [Markdown chunking](/knowledge/concepts/chunking/markdown-chunking) |
+
+## Developer Resources
+
+- [Chunking overview](/knowledge/concepts/chunking/overview)
+- [Readers](/knowledge/concepts/readers/overview)
+- [chunking package source](https://github.com/devalexandre/agno-golang/tree/main/agno/knowledge/chunking)

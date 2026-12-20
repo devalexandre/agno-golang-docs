@@ -1,0 +1,95 @@
+---
+title: Model Providers
+sidebarTitle: Overview
+description: Every model provider package in Agno-Go, with its constructor and credentials.
+keywords: [models, model index, providers]
+---
+
+Each provider has a package under `github.com/devalexandre/agno-golang/agno/models`. The constructor returns a `models.AgnoModelInterface` you pass to `agent.AgentConfig.Model`.
+
+## Model vendors
+
+| Provider | Constructor | Credentials |
+| -------- | ----------- | ----------- |
+| [Anthropic](/models/providers/native/anthropic/overview) | `anthropic.NewAnthropic` | `ANTHROPIC_API_KEY` |
+| [Cohere](/models/providers/native/cohere/overview) | `cohere.NewCohereChat` | `COHERE_API_KEY` |
+| [DashScope](/models/providers/native/dashscope/overview) | `dashscope.NewDashScopeChat` | `DASHSCOPE_API_KEY` |
+| [DeepSeek](/models/providers/native/deepseek/overview) | `deepseek.NewDeepSeekChat` | `DEEPSEEK_API_KEY` |
+| [Google Gemini](/models/providers/native/google/overview) | `gemini.NewGemini` | `GEMINI_API_KEY` |
+| [Inception](/models/providers/native/inception/overview) | `inception.NewInceptionChat` | `INCEPTION_API_KEY` |
+| [InternLM](/models/providers/native/internlm/overview) | `internlm.NewInternLMChat` | `INTERNLM_API_KEY` |
+| [Maritaca](/models/providers/native/maritaca/overview) | `maritaca.NewMaritacaChat` | `MARITACA_API_KEY` |
+| [Meta](/models/providers/native/meta/overview) | `meta.NewMetaChat` | `LLAMA_API_KEY` |
+| [MiniMax](/models/providers/native/minimax/overview) | `minimax.NewMiniMaxChat` | `MINIMAX_API_KEY` |
+| [Mistral](/models/providers/native/mistral/overview) | `mistral.NewMistralChat` | `MISTRAL_API_KEY` |
+| [Moonshot](/models/providers/native/moonshot/overview) | `moonshot.NewMoonShotChat` | `MOONSHOT_API_KEY` |
+| [OpenAI](/models/providers/native/openai/completion/overview) | `chat.NewOpenAIChat` | `OPENAI_API_KEY` |
+| [OpenAI Responses](/models/providers/native/openai/responses/overview) | `responses.NewOpenAIResponses` | `OPENAI_API_KEY` |
+| [Perplexity](/models/providers/native/perplexity/overview) | `perplexity.NewPerplexityChat` | `PERPLEXITY_API_KEY` |
+| [Vercel v0](/models/providers/native/vercel/overview) | `vercel.NewV0Chat` | `V0_API_KEY` |
+| [xAI](/models/providers/native/xai/overview) | `xai.NewXaiChat` | `XAI_API_KEY` |
+| [Xiaomi MiMo](/models/providers/native/xiaomi/overview) | `xiaomi.NewMiMoChat` | `MIMO_API_KEY` |
+
+## Cloud platforms
+
+| Provider | Constructor | Credentials |
+| -------- | ----------- | ----------- |
+| [AWS Bedrock](/models/providers/cloud/aws-bedrock/overview) | `bedrock.NewBedrock` | AWS credential chain |
+| [Azure OpenAI](/models/providers/cloud/azure-openai/overview) | `azure.NewAzureChat` | `AZURE_OPENAI_API_KEY` |
+| [Cloudflare AI Gateway](/models/providers/cloud/cloudflare/overview) | `cloudflare.NewCloudflareChat` | `CLOUDFLARE_API_TOKEN` |
+| [IBM watsonx](/models/providers/cloud/ibm-watsonx/overview) | `ibm.NewWatsonXChat` | `IBM_WATSONX_API_KEY` |
+| [Vertex AI](/models/providers/cloud/vertexai/overview) | `vertexai.NewVertexAI` | Application Default Credentials |
+
+## Gateways and inference platforms
+
+| Provider | Constructor | Credentials |
+| -------- | ----------- | ----------- |
+| [AI/ML API](/models/providers/gateways/aimlapi/overview) | `aimlapi.NewAIMLAPIChat` | `AIMLAPI_API_KEY` |
+| [Cerebras](/models/providers/gateways/cerebras/overview) | `cerebras.NewCerebrasChat` | `CEREBRAS_API_KEY` |
+| [CometAPI](/models/providers/gateways/cometapi/overview) | `cometapi.NewCometAPIChat` | `COMETAPI_KEY` |
+| [DeepInfra](/models/providers/gateways/deepinfra/overview) | `deepinfra.NewDeepInfraChat` | `DEEPINFRA_API_KEY` |
+| [Fireworks](/models/providers/gateways/fireworks/overview) | `fireworks.NewFireworksChat` | `FIREWORKS_API_KEY` |
+| [FlexAI](/models/providers/gateways/flexai/overview) | `flexai.NewFlexAIChat` | `FLEXAI_API_KEY` |
+| [Groq](/models/providers/gateways/groq/overview) | `groq.NewGroqChat` | `GROQ_API_KEY` |
+| [Heabsy](/models/providers/gateways/heabsy/overview) | `heabsy.NewHeabsyChat` | `HEABSY_API_KEY` |
+| [Hugging Face](/models/providers/gateways/huggingface/overview) | `huggingface.NewHuggingFaceChat` | `HF_TOKEN` |
+| [LangDB](/models/providers/gateways/langdb/overview) | `langdb.NewLangDBChat` | `LANGDB_API_KEY` |
+| [LiteLLM](/models/providers/gateways/litellm/overview) | `litellm.NewLiteLLMChat` | `LITELLM_API_KEY` |
+| [N1N](/models/providers/gateways/n1n/overview) | `n1n.NewN1NChat` | `N1N_API_KEY` |
+| [Nebius Token Factory](/models/providers/gateways/nebius/overview) | `nebius.NewNebiusChat` | `NEBIUS_API_KEY` |
+| [Neosantara](/models/providers/gateways/neosantara/overview) | `neosantara.NewNeosantaraChat` | `NEOSANTARA_API_KEY` |
+| [Nexus](/models/providers/gateways/nexus/overview) | `nexus.NewNexusChat` | none |
+| [NVIDIA](/models/providers/gateways/nvidia/overview) | `nvidia.NewNvidiaChat` | `NVIDIA_API_KEY` |
+| [OpenRouter](/models/providers/gateways/openrouter/overview) | `openrouter.NewOpenRouterChat` | `OPENROUTER_API_KEY` |
+| [Portkey](/models/providers/gateways/portkey/overview) | `portkey.NewPortkeyChat` | `PORTKEY_API_KEY` |
+| [Ramp Router](/models/providers/gateways/ramp/overview) | `ramp.NewRampRouter` | `RAMP_ROUTER_API_KEY` |
+| [Requesty](/models/providers/gateways/requesty/overview) | `requesty.NewRequestyChat` | `REQUESTY_API_KEY` |
+| [SambaNova](/models/providers/gateways/sambanova/overview) | `sambanova.NewSambanovaChat` | `SAMBANOVA_API_KEY` |
+| [SiliconFlow](/models/providers/gateways/siliconflow/overview) | `siliconflow.NewSiliconflowChat` | `SILICONFLOW_API_KEY` |
+| [Synthorai](/models/providers/gateways/synthorai/overview) | `synthorai.NewSynthoraiChat` | `SYNTHORAI_API_KEY` |
+| [Together](/models/providers/gateways/together/overview) | `together.NewTogetherChat` | `TOGETHER_API_KEY` |
+| [TokenLab](/models/providers/gateways/tokenlab/overview) | `tokenlab.NewTokenLabChat` | `TOKENLAB_API_KEY` |
+| [TrustedRouter](/models/providers/gateways/trustedrouter/overview) | `trustedrouter.NewTrustedRouterChat` | `TRUSTEDROUTER_API_KEY` |
+| [Tuning Engines](/models/providers/gateways/tuning-engines/overview) | `tuningengines.NewTuningEnginesChat` | `TUNING_ENGINES_API_KEY` |
+| [Y-API](/models/providers/gateways/yapi/overview) | `yapi.NewYAPIChat` | `YAPI_API_KEY` |
+
+## Local servers
+
+| Provider | Constructor | Credentials |
+| -------- | ----------- | ----------- |
+| [llama.cpp](/models/providers/local/llama-cpp/overview) | `llamacpp.NewLlamaCppChat` | none |
+| [llamafile](/models/providers/local/llamafile/overview) | `llamafile.NewLlamafileChat` | `LLAMAFILE_API_KEY` |
+| [Llmman](/models/providers/local/llmman/overview) | `llmman.NewLlmmanChat` | none |
+| [LM Studio](/models/providers/local/lmstudio/overview) | `lmstudio.NewLMStudioChat` | none |
+| [Ollama](/models/providers/local/ollama/overview) | `ollama.NewOllamaChat` | none |
+| [vLLM](/models/providers/local/vllm/overview) | `vllm.NewVLLMProvider` | `VLLM_API_KEY` |
+
+## Any other endpoint
+
+For an OpenAI-compatible endpoint without its own package, use [OpenAI-compatible models](/models/providers/openai-like).
+
+## Next steps
+
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)
+- [Fallback models](/models/fallback)

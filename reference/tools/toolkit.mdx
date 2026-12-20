@@ -1,0 +1,104 @@
+---
+title: Toolkit
+sidebarTitle: Toolkit
+description: "toolkit.Toolkit, the toolkit.Tool interface and method options for custom tools."
+mode: wide
+---
+
+```go
+import "github.com/devalexandre/agno-golang/agno/tools/toolkit"
+
+type TextTool struct {
+	toolkit.Toolkit
+}
+
+type UpperParams struct {
+	Text string `json:"text" description:"Text to convert" required:"true"`
+}
+
+func (t *TextTool) Upper(p UpperParams) (string, error) {
+	return strings.ToUpper(p.Text), nil
+}
+
+func NewTextTool() *TextTool {
+	t := &TextTool{Toolkit: toolkit.NewToolkit()}
+	t.Name = "text"
+	t.Description = "Text utilities"
+	t.Register("Upper", "Convert text to upper case", t, t.Upper, UpperParams{})
+	return t
+}
+```
+
+Pass the toolkit to an agent with `Tools: []toolkit.Tool{NewTextTool()}`. The model sees the method as `text_Upper`.
+
+## Register
+
+```go
+func (tk *Toolkit) Register(methodName, description string, receiver interface{}, fn interface{}, paramExample interface{})
+func (tk *Toolkit) RegisterWithOptions(methodName, description string, receiver interface{}, fn interface{}, paramExample interface{}, opts ...MethodOption)
+```
+
+| Argument | Description |
+|:--|:--|
+| `methodName` | Method name. The registered name is `<toolkit name>_<methodName>`. |
+| `description` | Description sent to the model. Required. |
+| `receiver` | The toolkit value. Required. |
+| `fn` | `func([context.Context,] params) (result, error)`. `params` is the `paramExample` struct type or `map[string]interface{}`. |
+| `paramExample` | Struct used to build the JSON schema. |
+
+`Register` panics on an empty name or description, a nil receiver or function, a duplicate name, or a non-struct `paramExample`.
+
+### Struct tags
+
+| Tag | Effect |
+|:--|:--|
+| `json:"name"` | Parameter name. |
+| `description:"..."` | Parameter description. |
+| `required:"true"` | Marks the parameter as required. |
+
+## Method options
+
+| Option | Effect |
+|:--|:--|
+| `WithConfirmation()` | Pause the run until a human confirms the call. |
+| `WithUserInput(fields...)` | Pause until the user provides these parameters. They are hidden from the model. |
+| `WithUserInputFromArgs(build)` | Build the user-input fields from the call arguments. |
+| `WithUserFeedback(build)` | Ask the user structured questions built from the call arguments. |
+| `WithExternalExecution()` | Pause the run. The call runs outside the agent and its result comes back through `ContinueRun`. |
+| `WithExternalExecutionSilent()` | Same, without the paused message. |
+| `WithApproval(approvalType)` | Record an approval: required (blocking) or audit. |
+| `WithStopAfterCall()` | Stop the tool loop after this call. |
+| `WithShowResult()` | Add the result to the run content. |
+| `WithMethodPreHook(hook)` / `WithMethodPostHook(hook)` | Hooks for this method only. |
+
+## Toolkit methods
+
+| Method | Description |
+|:--|:--|
+| `NewToolkit() Toolkit` | Empty toolkit. Set `Name` and `Description` after. |
+| `AddPreHook(HookFunc)` / `AddPostHook(PostHookFunc)` | Hooks for every method. |
+| `IncludeTools(names...)` / `ExcludeTools(names...)` | Filter the methods exposed to the model. |
+| `SetTimeout(d)` / `HTTPClient()` | Timeout and HTTP client for I/O. |
+| `ClearCache()` | Clear cached results (`Cache` field: `Enabled`, `TTL`). |
+| `Execute(methodName, input json.RawMessage) (interface{}, error)` | Call a method by its registered name. |
+
+## Tool interface
+
+```go
+type Tool interface {
+	GetName() string
+	GetDescription() string
+	GetParameterStruct(methodName string) map[string]interface{}
+	GetMethods() map[string]Method
+	GetFunction(methodName string) interface{}
+	GetDescriptionOfMethod(methodName string) string
+	Execute(methodName string, input json.RawMessage) (interface{}, error)
+}
+```
+
+Tools that hold a connection also implement `toolkit.ConnectableTool` with `Connect() error` and `Close() error`.
+
+## See also
+
+- [Write your own tool](/examples/getting-started/04-write-your-own-tool)
+- [Agent reference](/reference/agents/agent)

@@ -1,0 +1,101 @@
+---
+title: Docker
+description: Manage containers, images, volumes and networks through the Docker Engine API.
+---
+
+Manage containers, images, volumes and networks through the Docker Engine API. The toolkit is `dockertools.DockerTools`, in package `github.com/devalexandre/agno-golang/agno/tools/dockertools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export DOCKER_HOST=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/dockertools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{dockertools.NewDockerTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the running containers", true, true)
+}
+```
+
+The toolkit talks to the Docker Engine API over the unix socket (or `DOCKER_HOST=tcp://...`). The docker CLI is not required.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `dockertools.NewDockerTools(opts ...Option)` | `*DockerTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithDockerSocket(path string)` | Uses the given unix socket path. |
+| `WithDockerBaseURL(u string)` | Talks to an HTTP endpoint instead of a unix socket (e.g. "http://localhost:2375" or a test server). |
+| `WithDockerHTTPClient(c *http.Client)` | Replaces the HTTP client (used with WithDockerBaseURL). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListContainers` | List Docker containers. |
+| `StartContainer` | Start a Docker container. |
+| `StopContainer` | Stop a Docker container. |
+| `RemoveContainer` | Remove a Docker container. Requires confirmation. |
+| `GetContainerLogs` | Get logs from a Docker container. |
+| `InspectContainer` | Inspect a Docker container. |
+| `RunContainer` | Run a Docker container. |
+| `ExecInContainer` | Execute a command in a running container. |
+| `ListImages` | List Docker images. |
+| `PullImage` | Pull a Docker image. |
+| `RemoveImage` | Remove a Docker image. Requires confirmation. |
+| `BuildImage` | Build a Docker image from a Dockerfile. |
+| `TagImage` | Tag a Docker image. |
+| `InspectImage` | Inspect a Docker image. |
+| `ListVolumes` | List Docker volumes. |
+| `CreateVolume` | Create a Docker volume. |
+| `RemoveVolume` | Remove a Docker volume. Requires confirmation. |
+| `InspectVolume` | Inspect a Docker volume. |
+| `ListNetworks` | List Docker networks. |
+| `CreateNetwork` | Create a Docker network. |
+| `RemoveNetwork` | Remove a Docker network. Requires confirmation. |
+| `InspectNetwork` | Inspect a Docker network. |
+| `ConnectContainerToNetwork` | Connect a container to a network. |
+| `DisconnectContainerFromNetwork` | Disconnect a container from a network. |
+
+The model sees each function as `docker_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/dockertools)

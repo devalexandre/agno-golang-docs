@@ -1,0 +1,88 @@
+---
+title: "Custom Routes"
+sidebarTitle: "Custom Routes"
+description: "Add your own Gin routes to the AgentOS router with GetApp() and serve it yourself."
+---
+
+`GetApp()` returns the AgentOS `*gin.Engine` with every route mounted. Add your routes and serve the engine:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+)
+
+func main() {
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	assistant, err := agent.NewAgent(agent.AgentConfig{Context: context.Background(), Name: "assistant", Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:     "custom-routes-os",
+		Agents:   []*agent.Agent{assistant},
+		Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	router := app.GetApp()
+	router.GET("/customers", func(c *gin.Context) {
+		c.JSON(http.StatusOK, []gin.H{{"id": "c-1", "name": "Acme"}})
+	})
+
+	srv := &http.Server{Addr: ":7777", Handler: router, ReadTimeout: time.Minute, WriteTimeout: 5 * time.Minute}
+	log.Fatal(srv.ListenAndServe())
+}
+```
+
+Custom routes go through the same CORS, authentication, and middleware chain as the AgentOS routes. With JWT RBAC on, give them scopes with `JWTConfig.ScopeMappings` (see [RBAC](/agent-os/security/rbac)).
+
+<Warning>
+Do not call `app.Serve()` after adding routes. `Serve()` builds a new router, so your routes would not be served. Serve the engine from `GetApp()` with `http.Server`, `router.Run`, or `http.ListenAndServeTLS`.
+</Warning>
+
+## Route Groups and Per-Route Middleware
+
+```go
+router := app.GetApp()
+internal := router.Group("/internal", gin.BasicAuth(gin.Accounts{"ops": os.Getenv("OPS_PASSWORD")}))
+internal.GET("/stats", statsHandler)
+```
+
+## Mounting Other Agno Routers
+
+The scheduler and job queue ship Gin route registrars. Mount them on the AgentOS router:
+
+```go
+router := app.GetApp()
+scheduler.RegisterRoutes(router.Group("/"), scheduler.NewManager(store), scheduler.RouterOptions{Scheduler: sched})
+jobqueue.RegisterRoutes(router.Group("/"), queueStore, worker)
+```
+
+See [Scheduler](/agent-os/scheduler/overview) and [Job queue](/agent-os/background-tasks/job-queue).
+
+## Overriding Built-in Routes
+
+Gin panics when the same method and path are registered twice, so a custom route cannot replace an AgentOS route. Serve your version under a different path, or put the AgentOS router behind your own `http.ServeMux` and route the path there first.
+
+## Developer Resources
+
+- [Custom middleware](/agent-os/middleware/custom)
+- [Startup and shutdown](/agent-os/lifespan)

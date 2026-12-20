@@ -1,0 +1,62 @@
+---
+title: Firecrawl Reader
+description: Scrape or crawl websites as Markdown through the Firecrawl API with reader.FirecrawlReader.
+keywords: [firecrawl, scrape, crawl, reader]
+---
+
+`FirecrawlReader` scrapes one page, or crawls a site, through the Firecrawl REST API.
+
+```go firecrawl_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewFirecrawlReader("") // FIRECRAWL_API_KEY
+	r.Mode = reader.FirecrawlCrawl
+	r.Params = map[string]any{"limit": 10}
+
+	docs, err := r.Read(ctx, "https://docs.agno.com")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.ID, len(d.Content))
+	}
+}
+```
+
+Scrape mode calls `POST /v1/scrape`. Crawl mode starts `POST /v1/crawl` and polls until the job completes.
+
+## Setup
+
+```bash
+export FIRECRAWL_API_KEY=your-api-key
+```
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `APIKey` | `FIRECRAWL_API_KEY` | API key |
+| `Mode` | `FirecrawlScrape` | `FirecrawlScrape` or `FirecrawlCrawl` |
+| `Params` | `nil` | Merged into the request body, e.g. `{"onlyMainContent": true}` or `{"limit": 10}` |
+| `AllowedHosts` | `nil` | When set, refuse URLs on other hosts |
+| `PollInterval` | 2s | Crawl status poll interval |
+| `CrawlTimeout` | 10m | Maximum wait for a crawl |
+| `BaseURL` | `https://api.firecrawl.dev` | API URL |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Firecrawl reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/firecrawl)
+- [Readers overview](/knowledge/concepts/readers/overview)

@@ -1,0 +1,88 @@
+---
+title: Unsplash
+description: Search and retrieve photos from Unsplash.
+---
+
+Search and retrieve photos from Unsplash. The toolkit is `unsplash.UnsplashTools`, in package `github.com/devalexandre/agno-golang/agno/tools/unsplash`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export UNSPLASH_ACCESS_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/unsplash"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{unsplash.NewUnsplashTools(unsplash.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find three photos of mountains at sunrise", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `unsplash.NewUnsplashTools(opts ...Option)` | `*UnsplashTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAccessKey(k string)` | Sets the access key (default UNSPLASH_ACCESS_KEY). |
+| `WithAPIKey(k string)` | Is an alias of WithAccessKey. |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Sets a custom HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout (default 30s). |
+| `WithSearchPhotos(b bool)` | Toggles SearchPhotos (default true). |
+| `WithGetPhoto(b bool)` | Toggles GetPhoto (default true). |
+| `WithGetRandomPhoto(b bool)` | Toggles GetRandomPhoto (default true). |
+| `WithDownloadPhoto(b bool)` | Toggles DownloadPhoto (default false). |
+| `WithAll()` | Enables every method. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchPhotos` | Search for photos on Unsplash by keyword. Returns JSON with photo details including URLs, author information, and metadata. |
+| `GetPhoto` | Get detailed information about a specific photo, including URLs, author, metadata, EXIF data, and location if available. |
+| `GetRandomPhoto` | Get random photo(s) from Unsplash. |
+| `DownloadPhoto` | Trigger a download event for a photo (required by the Unsplash API guidelines when a photo is used). Returns the download URL. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `unsplash_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/unsplash)

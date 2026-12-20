@@ -1,0 +1,39 @@
+---
+title: Context Engineering
+sidebarTitle: Overview
+description: "What an agent sends to the model: system message, history, and user message."
+keywords: [context, context engineering, system message, user message, prompts, prompt engineering]
+---
+
+Context engineering is choosing what information the model receives on each run. An agent builds that context from its `AgentConfig` and the run options.
+
+| Part | Built from |
+|------|------------|
+| System message | `Description`, `Goal`, `Instructions`, `ExpectedOutput`, `ContextData`, `AdditionalContext`, date and time, memories, knowledge, output schema |
+| Extra system messages | Run dependencies and session state, when enabled for the run |
+| Chat history | Earlier runs of the session, when `AddHistoryToMessages` is set |
+| User message | The input passed to `Run`, with any attached media |
+
+## Context Caching
+
+Most providers cache a repeated prompt prefix. The agent puts the most static parts first: name, date, goal, description, and instructions, then memories and knowledge results that change per run. `AddDatetimeToContext` changes the prefix on every run; leave it off when caching matters, or set `SystemMessage` to control the whole prompt.
+
+Provider guides:
+
+- [OpenAI prompt caching](https://platform.openai.com/docs/guides/prompt-caching)
+- [Anthropic prompt caching](https://docs.claude.com/en/docs/build-with-claude/prompt-caching)
+- [OpenRouter prompt caching](https://openrouter.ai/docs/features/prompt-caching)
+
+## Learn More
+
+<CardGroup cols={3}>
+  <Card title="Agent Context" icon="robot" iconType="duotone" href="/context/agent/overview">
+    How the system message is built and how to replace it.
+  </Card>
+  <Card title="Instructions" icon="list-check" iconType="duotone" href="/context/agent/instructions">
+    Description, goal, instructions, and expected output.
+  </Card>
+  <Card title="Chat History" icon="history" iconType="duotone" href="/history/overview">
+    Replay earlier runs of a session.
+  </Card>
+</CardGroup>

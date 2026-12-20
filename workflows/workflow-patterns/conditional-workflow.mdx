@@ -1,0 +1,109 @@
+---
+title: Conditional Workflows
+description: "Run steps only when a check on the step input passes, with optional else steps."
+---
+
+A `Condition` evaluates `func(*v2.StepInput) bool` and runs its `Then` steps when it returns true, its `Else` steps otherwise.
+
+<img
+  className="block dark:hidden"
+  src="/images/workflows-condition-steps-light.png"
+  alt="Workflows condition steps diagram"
+/>
+
+<img
+  className="hidden dark:block"
+  src="/images/workflows-condition-steps.png"
+  alt="Workflows condition steps diagram"
+/>
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func step(name string, fn v2.ExecutorFunc) *v2.Step {
+	s, err := v2.NewStep(v2.WithName(name), v2.WithExecutor(fn))
+	if err != nil {
+		log.Fatal(err)
+	}
+	return s
+}
+
+func main() {
+	research := step("research", func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: "Studies show 40% of teams use AI. Statistics from 2025."}, nil
+	})
+
+	needsFactCheck := func(in *v2.StepInput) bool {
+		content := strings.ToLower(fmt.Sprint(in.PreviousStepContent))
+		return strings.Contains(content, "%") || strings.Contains(content, "studies show")
+	}
+
+	factCheck := v2.NewCondition(
+		v2.WithConditionName("fact_check"),
+		v2.WithIf(needsFactCheck),
+		v2.WithThen(step("verify", func(in *v2.StepInput) (*v2.StepOutput, error) {
+			return &v2.StepOutput{Content: fmt.Sprintf("%v [claims verified]", in.PreviousStepContent)}, nil
+		})),
+		v2.WithElse(step("pass_through", func(in *v2.StepInput) (*v2.StepOutput, error) {
+			return &v2.StepOutput{Content: in.PreviousStepContent}, nil
+		})),
+	)
+
+	write := step("write", func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: fmt.Sprintf("Article based on: %v", in.PreviousStepContent)}, nil
+	})
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Fact-checked Article"),
+		v2.WithWorkflowSteps([]interface{}{research, factCheck, write}),
+	)
+	resp, err := workflow.Run(context.Background(), "AI adoption")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+## How It Works
+
+1. The condition function receives the same `*v2.StepInput` as a step: input, previous content, earlier outputs, additional data.
+2. The chosen branch runs its steps in order. Each step in the branch sees the previous one's content.
+3. The condition's output has the last branch step's `Content`, and `Metadata["condition_result"]` and `Metadata["executed_branch"]` (`"then"` or `"else"`).
+4. With no steps for the chosen branch, the condition outputs no content and the workflow continues.
+
+## Options
+
+| Option | Description |
+|--------|-------------|
+| `WithConditionName(name)` | Name used for the output in later steps |
+| `WithIf(fn)` | The check. Required |
+| `WithThen(steps...)` | Steps when the check is true |
+| `WithElse(steps...)` | Steps when the check is false |
+
+`v2.SimpleIf(check, thenStep, elseStep)` builds an unnamed condition with one step per branch.
+
+## Ready-made Checks
+
+| Function | True when |
+|----------|-----------|
+| `v2.IfContentContains(s)` | `PreviousStepContent` is a string containing `s` |
+| `v2.IfContentEquals(s)` | `PreviousStepContent` equals `s` |
+| `v2.IfHasOutput(name)` | The named step has an output |
+| `v2.IfMetadataExists(key)` | `AdditionalData` has `key` |
+| `v2.IfMetadataEquals(key, value)` | `AdditionalData[key] == value` |
+| `v2.IfAnd(...)`, `v2.IfOr(...)`, `v2.IfNot(c)` | Combine checks |
+
+## Developer Resources
+
+- [Condition steps example](/workflows/usage/condition-steps-workflow-stream)
+- [Condition with a list of steps](/workflows/usage/condition-with-list-of-steps)

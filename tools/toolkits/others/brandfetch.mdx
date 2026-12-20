@@ -1,0 +1,85 @@
+---
+title: Brandfetch
+description: Look up brand logos, colors and data with Brandfetch.
+---
+
+Look up brand logos, colors and data with Brandfetch. The toolkit is `brandfetch.BrandfetchTools`, in package `github.com/devalexandre/agno-golang/agno/tools/brandfetch`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export BRANDFETCH_API_KEY=***
+export BRANDFETCH_CLIENT_ID=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/brandfetch"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{brandfetch.NewBrandfetchTools(brandfetch.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Get the brand colors of github.com", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `brandfetch.NewBrandfetchTools(opts ...Option)` | `*BrandfetchTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the Brand API key (default BRANDFETCH_API_KEY). |
+| `WithClientID(id string)` | Sets the Brand Search client id (default BRANDFETCH_CLIENT_ID). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout (default 20s). |
+| `WithSearchByIdentifier(on bool)` | Enables/disables SearchByIdentifier (default true). |
+| `WithSearchByBrand(on bool)` | Enables/disables SearchByBrand (default false). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchByIdentifier` | Search for brand data by identifier (domain, brand id, isin, stock ticker). Returns brand data including logos, colors, fonts, and other brand assets. |
+| `SearchByBrand` | Search for brands by name using the Brand Search API - can give you the right brand id to use for the brand api. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `brandfetch_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/brandfetch)

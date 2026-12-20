@@ -1,0 +1,95 @@
+---
+title: Agentic RAG with PgVector
+description: An agent that decides when and what to search in a PgVector knowledge base, using the knowledgetools toolkit.
+keywords: [agentic rag, pgvector, knowledge tools, agent]
+---
+
+The agent gets `Think`, `SearchKnowledge` and `Analyze` tools and runs as many searches as it needs. `Knowledge` is left unset, so nothing is injected automatically.
+
+<Steps>
+  <Step title="Create the file">
+    ```go agentic_rag_pgvector.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/embedder"
+    	"github.com/devalexandre/agno-golang/agno/knowledge"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools/knowledgetools"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+    )
+
+    func main() {
+    	ctx := context.Background()
+
+    	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+    		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+    		TableName:        "recipes",
+    		Embedder:         embedder.NewOpenAIEmbedder(),
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	defer db.Close()
+
+    	kb := knowledge.NewPDFKnowledgeBase("recipes", db)
+    	kb.URLs = []string{"https://agno-public.s3.amazonaws.com/recipes/ThaiRecipes.pdf"}
+    	if err := kb.Load(ctx, true); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	searchTools, err := knowledgetools.NewKnowledgeTools(kb, knowledgetools.WithNumDocuments(5))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	chef, err := agent.NewAgent(agent.AgentConfig{
+    		Context:      ctx,
+    		Model:        model,
+    		Tools:        []toolkit.Tool{searchTools},
+    		Instructions: searchTools.Instructions,
+    		Markdown:     true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := chef.Run("Compare the ingredients of Tom Kha Gai and Massaman curry.")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+  <Step title="Start PgVector">
+    ```bash
+    docker run -d -e POSTGRES_DB=ai -e POSTGRES_USER=ai -e POSTGRES_PASSWORD=ai \
+      -p 5532:5432 --name pgvector agnohq/pgvector:16
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    export OPENAI_API_KEY=your-openai-api-key
+    go run agentic_rag_pgvector.go
+    ```
+  </Step>
+</Steps>
+
+`SearchKnowledge` returns the full content of each match as JSON. Remove tools with `knowledgetools.WithThink(false)` or `knowledgetools.WithAnalyze(false)`.
+
+## Developer Resources
+
+- [Agentic RAG](/knowledge/concepts/search-and-retrieval/agentic-rag)
+- [Agents with knowledge](/knowledge/agents/overview)

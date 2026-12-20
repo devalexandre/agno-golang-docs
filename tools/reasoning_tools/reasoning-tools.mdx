@@ -1,0 +1,76 @@
+---
+title: Reasoning Tools
+description: Give an agent Think and Analyze scratchpad tools for step-by-step reasoning.
+---
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/reasoning"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	rt := reasoning.NewReasoningTools(reasoning.WithFewShot(""))
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:         model,
+		Instructions:  rt.Instructions,
+		Tools:         []toolkit.Tool{rt},
+		ShowToolsCall: true,
+		Markdown:      true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?", true, true)
+
+	for i, s := range rt.Steps() {
+		fmt.Printf("step %d: %s (next=%s, confidence=%.1f)\n", i+1, s.Title, s.NextAction, s.Confidence)
+	}
+}
+```
+
+The model calls `Think` to plan and `Analyze` to check each result, then answers. Each call is recorded as a `reasoning.ReasoningStep` (title, action, result, reasoning, next action, confidence).
+
+The steps live on the toolkit value: `Steps()` returns them, `Reset()` clears them, and `SessionState()` returns them as a map. Use one toolkit per run, or call `Reset()` between runs.
+
+<Note>
+The agent does not read `AddInstructions`. Pass `rt.Instructions` (or append it to your own) in `AgentConfig.Instructions`, as in the example.
+</Note>
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithThink(enabled bool)` | Enables or disables Think (default true). |
+| `WithAnalyze(enabled bool)` | Enables or disables Analyze (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithInstructions(s string)` | Replaces the default instructions. |
+| `WithAddInstructions(add bool)` | Controls whether instructions are added to the prompt. |
+| `WithFewShot(examples string)` | Appends few-shot examples (examples == "" uses the defaults). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Think` | Use this tool as a scratchpad to reason about the question and work through it step-by-step. This tool will help you break down complex problems into logical steps and track the reasoning process. You can call it as many times as needed. These internal thoughts are never revealed to the user. Returns a list of previous thoughts and the new thought. |
+| `Analyze` | Use this tool to analyze results from a reasoning step and determine next actions. Returns a list of previous thoughts and the new analysis. |
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/reasoning)
+- [Custom Toolkits](/tools/creating-tools/toolkits)

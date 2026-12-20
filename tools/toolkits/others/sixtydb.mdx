@@ -1,0 +1,89 @@
+---
+title: 60db
+description: Text-to-speech and voice listing with 60db.
+---
+
+Text-to-speech and voice listing with 60db. The toolkit is `sixtydb.SixtyDBTools`, in package `github.com/devalexandre/agno-golang/agno/tools/sixtydb`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SIXTYDB_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/sixtydb"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk, err := sixtydb.NewSixtyDBTools(sixtydb.WithAll())
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Say 'Your order has shipped'", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `sixtydb.NewSixtyDBTools(opts ...Option)` | `(*SixtyDBTools, error)` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default SIXTYDB_API_KEY). |
+| `WithDefaultVoiceID(v string)` | Sets the voice used when TextToSpeech gets none. |
+| `WithSpeed(s float64)` | Sets the speaking speed, 0.5..2.0 (default 1.0). |
+| `WithBaseURL(u string)` | Overrides the API base URL (https, or http on loopback). |
+| `WithTimeout(d time.Duration)` | Sets the per-operation timeout (default 60s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTargetDirectory(d string)` | Saves generated WAV files there (default: OS temp dir). |
+| `WithTextToSpeech(on bool)` | Enables/disables TextToSpeech (default true). |
+| `WithGetVoices(on bool)` | Enables/disables GetVoices (default true). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `TextToSpeech` | Convert text to a WAV audio artifact (mono PCM16, 24 kHz) using a workspace voice. |
+| `GetVoices` | List voices available in the authenticated workspace. Returns JSON voice objects, or a sanitized error object. |
+
+The model sees each function as `sixtydb_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/sixtydb)

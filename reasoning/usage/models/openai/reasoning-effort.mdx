@@ -1,0 +1,62 @@
+---
+title: OpenAI Reasoning Effort
+sidebarTitle: Reasoning Effort
+description: Run o4-mini through the Responses API with reasoning_effort set to high.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/responses"
+    )
+
+    func main() {
+    	model, err := responses.NewOpenAIResponses(
+    		models.WithID("o4-mini"),
+    		models.WithClientParams(map[string]interface{}{
+    			"reasoning_effort": "high",
+    		}),
+    	)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:  context.Background(),
+    		Model:    model,
+    		Markdown: true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag.PrintResponse("Write a report comparing NVDA to TSLA", false, true)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+`reasoning_effort` accepts `low`, `medium` and `high`. Add `"reasoning_summary": "auto"` to receive a summary, readable from `MessageResponse.ReasoningContent` when calling the model directly. See [Reasoning Models](/reasoning/reasoning-models).

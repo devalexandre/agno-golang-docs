@@ -1,0 +1,93 @@
+---
+title: Workspace
+description: Read, write, edit, search and run commands inside one directory tree.
+---
+
+Read, write, edit, search and run commands inside one directory tree. The toolkit is `tools.Workspace`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk, err := tools.NewWorkspace(".")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find the TODO comments in this project and list them by file", true, true)
+}
+```
+
+Every path is resolved against the root and rejected if it escapes it (`..`, absolute paths, symlinks). By default every operation is registered, the destructive ones (`write_file`, `edit_file`, `move_file`, `delete_file`, `run_command`) require confirmation, and writes to an existing file are blocked until the file was read in the session. `run_command` runs with the privileges of the process: it is a path boundary, not a sandbox.
+
+Use `tools.NewWorkspaceWithConfig(tools.WorkspaceConfig{...})` to change the defaults, for example `tools.WorkspaceConfig{Root: "./project", Allowed: []string{"read_file", "list_files", "search_content"}}` for a read-only workspace.
+
+| `WorkspaceConfig` field | Description |
+| :--- | :--- |
+| `Root` | Directory every operation is scoped to. Defaults to the working directory. |
+| `Allowed` | Operations to register. Nil registers all of them. |
+| `Confirm` | Operations that require confirmation. Nil means the destructive ones. |
+| `AllowBlindWrites` | Allow writing a file that was not read first. |
+| `ExcludePatterns` | Path segment patterns to skip. An empty non-nil slice disables exclusions. |
+| `MaxFileSize` | Largest file read or written, in bytes (default 10 MiB). |
+| `MaxFileLines` | Lines returned by one `read_file` call (default 2000). |
+| `CommandTimeout` | Default limit for `run_command` (default 120s). |
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewWorkspace(root string)` | `(*Workspace, error)` |
+| `tools.NewWorkspaceWithConfig(cfg WorkspaceConfig)` | `(*Workspace, error)` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `read_file` | Read a file from the workspace. The content is returned with line numbers. |
+| `list_files` | List the files and directories of a workspace directory. |
+| `search_content` | Search the workspace files for a text query and return matching snippets. |
+| `write_file` | Create a file, or overwrite one that was read first. |
+| `edit_file` | Replace a piece of text inside a file that was read first. |
+| `move_file` | Move or rename a file inside the workspace. |
+| `delete_file` | Delete a file from the workspace. |
+| `run_command` | Run a command with the workspace root as working directory. |
+
+The model sees each function as `Workspace_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/workspace.go)

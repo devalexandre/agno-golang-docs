@@ -1,0 +1,503 @@
+---
+title: Toolkit Index
+sidebarTitle: Overview
+description: Index of the toolkits that ship with agno-go under agno/tools.
+keywords: [toolkits, tools, toolkit index]
+---
+
+A toolkit is a set of related tools that share configuration and state. Every toolkit below implements `toolkit.Tool` and goes in `AgentConfig.Tools`.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/serply"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model: model,
+		Tools: []toolkit.Tool{
+			serply.New(serply.WithAll()),
+			tools.NewWikipediaTool(),
+			tools.NewCalculatorTool(),
+		},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find the population of Lisbon and Porto and add them up", true, true)
+}
+```
+
+Toolkits in the `agno/tools` package are created with `tools.NewXxx(...)`. The others live in their own package (`agno/tools/serply`, `agno/tools/e2b`, ...) and use functional options (`WithAPIKey`, `WithAll`, ...). Most read their API key from an environment variable when the option is not set.
+
+## Search
+
+<CardGroup cols={3}>
+  <Card title="Arxiv" icon="magnifying-glass" href="/tools/toolkits/search/arxiv">
+    Search arXiv for scientific papers.
+  </Card>
+  <Card title="Baidu Search" icon="magnifying-glass" href="/tools/toolkits/search/baidusearch">
+    Search the web with Baidu.
+  </Card>
+  <Card title="Brave Search" icon="magnifying-glass" href="/tools/toolkits/search/bravesearch">
+    Search the web with the Brave Search API.
+  </Card>
+  <Card title="DuckDuckGo" icon="magnifying-glass" href="/tools/toolkits/search/duckduckgo">
+    Query DuckDuckGo's autocomplete endpoint for search suggestions.
+  </Card>
+  <Card title="Exa" icon="magnifying-glass" href="/tools/toolkits/search/exa">
+    Search the web, fetch page contents and find similar pages with Exa.
+  </Card>
+  <Card title="Google Search" icon="magnifying-glass" href="/tools/toolkits/search/google-search">
+    Search Google with the Custom Search JSON API.
+  </Card>
+  <Card title="Keenable" icon="magnifying-glass" href="/tools/toolkits/search/keenable">
+    Web search and page fetching with the Keenable API.
+  </Card>
+  <Card title="Linkup" icon="magnifying-glass" href="/tools/toolkits/search/linkup">
+    Real-time web search with the Linkup API.
+  </Card>
+  <Card title="Parallel" icon="magnifying-glass" href="/tools/toolkits/search/parallel">
+    Web search, extraction, research tasks and monitors with the Parallel API.
+  </Card>
+  <Card title="Perplexity Search" icon="magnifying-glass" href="/tools/toolkits/search/perplexity">
+    Ranked web search results from the Perplexity Search API.
+  </Card>
+  <Card title="PubMed" icon="magnifying-glass" href="/tools/toolkits/search/pubmed">
+    Search PubMed for biomedical articles.
+  </Card>
+  <Card title="Scavio" icon="magnifying-glass" href="/tools/toolkits/search/scavio">
+    Search Google, Amazon, Walmart, YouTube and Reddit through the Scavio API.
+  </Card>
+  <Card title="SearchApi" icon="magnifying-glass" href="/tools/toolkits/search/searchapi">
+    Google, News, Images and YouTube search through SearchApi.io.
+  </Card>
+  <Card title="SearXNG" icon="magnifying-glass" href="/tools/toolkits/search/searxng">
+    Search the web through a self-hosted SearXNG instance.
+  </Card>
+  <Card title="Seltz" icon="magnifying-glass" href="/tools/toolkits/search/seltz">
+    Web search with the Seltz API.
+  </Card>
+  <Card title="SerpAPI" icon="magnifying-glass" href="/tools/toolkits/search/serpapi">
+    Search Google through SerpAPI.
+  </Card>
+  <Card title="Serper" icon="magnifying-glass" href="/tools/toolkits/search/serper">
+    Search Google web, news and images through Serper.
+  </Card>
+  <Card title="Serply" icon="magnifying-glass" href="/tools/toolkits/search/serply">
+    Google web, News and Scholar search through the Serply API.
+  </Card>
+  <Card title="Sofya" icon="magnifying-glass" href="/tools/toolkits/search/sofya">
+    Web search, URL extraction and cited research with the Sofya API.
+  </Card>
+  <Card title="Tavily" icon="magnifying-glass" href="/tools/toolkits/search/tavily">
+    Search the web and extract page content with Tavily.
+  </Card>
+  <Card title="Valyu" icon="magnifying-glass" href="/tools/toolkits/search/valyu">
+    Academic, web and in-paper search with the Valyu DeepSearch API.
+  </Card>
+  <Card title="Wikipedia" icon="magnifying-glass" href="/tools/toolkits/search/wikipedia">
+    Search Wikipedia and return article summaries.
+  </Card>
+  <Card title="You.com" icon="magnifying-glass" href="/tools/toolkits/search/youcom">
+    Web search with the You.com Search API.
+  </Card>
+</CardGroup>
+
+## Social and Messaging
+
+<CardGroup cols={3}>
+  <Card title="Discord" icon="comments" href="/tools/toolkits/social/discord">
+    Send messages, read channels and add reactions with a Discord bot.
+  </Card>
+  <Card title="Email (SMTP and IMAP)" icon="comments" href="/tools/toolkits/social/email">
+    Send email over SMTP and read, search and organize mailboxes over IMAP.
+  </Card>
+  <Card title="Gmail" icon="comments" href="/tools/toolkits/social/gmail">
+    Send, search and draft Gmail messages.
+  </Card>
+  <Card title="Plivo" icon="comments" href="/tools/toolkits/social/plivo">
+    Send SMS, place calls and look up numbers with Plivo.
+  </Card>
+  <Card title="Reddit" icon="comments" href="/tools/toolkits/social/reddit">
+    Search Reddit posts and read top posts from a subreddit.
+  </Card>
+  <Card title="Slack" icon="comments" href="/tools/toolkits/social/slack">
+    Send messages and manage channels, users, files, reactions and pins in Slack.
+  </Card>
+  <Card title="Telegram" icon="comments" href="/tools/toolkits/social/telegram">
+    Send messages and photos and read updates with a Telegram bot.
+  </Card>
+  <Card title="Twilio" icon="comments" href="/tools/toolkits/social/twilio">
+    Send SMS and look up calls and messages with Twilio.
+  </Card>
+  <Card title="Webex" icon="comments" href="/tools/toolkits/social/webex">
+    Send messages and list rooms in Webex.
+  </Card>
+  <Card title="X (Twitter)" icon="comments" href="/tools/toolkits/social/x">
+    Post, reply, send direct messages and search on X.
+  </Card>
+  <Card title="Zoom" icon="comments" href="/tools/toolkits/social/zoom">
+    Schedule, list and delete Zoom meetings and fetch recordings.
+  </Card>
+</CardGroup>
+
+## Web Scraping
+
+<CardGroup cols={3}>
+  <Card title="AgentQL" icon="spider" href="/tools/toolkits/web-scrape/agentql">
+    Scrape web pages with AgentQL queries.
+  </Card>
+  <Card title="Anakin" icon="spider" href="/tools/toolkits/web-scrape/anakin">
+    Scrape, crawl, map and search websites through the Anakin API.
+  </Card>
+  <Card title="Bright Data" icon="spider" href="/tools/toolkits/web-scrape/brightdata">
+    Scrape pages as markdown, take screenshots and query search engines through Bright Data.
+  </Card>
+  <Card title="Browserbase" icon="spider" href="/tools/toolkits/web-scrape/browserbase">
+    Create, list, inspect and close Browserbase cloud browser sessions.
+  </Card>
+  <Card title="Crawl4AI" icon="spider" href="/tools/toolkits/web-scrape/crawl4ai">
+    Fetch a URL and extract its main text, following same-site links.
+  </Card>
+  <Card title="Firecrawl" icon="spider" href="/tools/toolkits/web-scrape/firecrawl">
+    Scrape, crawl and map websites with Firecrawl.
+  </Card>
+  <Card title="Jina Reader" icon="spider" href="/tools/toolkits/web-scrape/jina-reader">
+    Read URLs and search the web through Jina Reader.
+  </Card>
+  <Card title="llms.txt" icon="spider" href="/tools/toolkits/web-scrape/llmstxt">
+    Read an llms.txt index and fetch the documentation pages it links to.
+  </Card>
+  <Card title="Newspaper" icon="spider" href="/tools/toolkits/web-scrape/newspaper">
+    Extract the title, authors and text of a news article from its URL.
+  </Card>
+  <Card title="Oxylabs" icon="spider" href="/tools/toolkits/web-scrape/oxylabs">
+    Google search, Amazon product lookup and website scraping through the Oxylabs Web Scraper API.
+  </Card>
+  <Card title="ScrapeGraph" icon="spider" href="/tools/toolkits/web-scrape/scrapegraph">
+    AI extraction, markdown conversion, search and crawling with ScrapeGraphAI.
+  </Card>
+  <Card title="Spider" icon="spider" href="/tools/toolkits/web-scrape/spider">
+    Search, scrape and crawl the web with the Spider API.
+  </Card>
+  <Card title="Trafilatura" icon="spider" href="/tools/toolkits/web-scrape/trafilatura">
+    Extract the main text and metadata of web pages.
+  </Card>
+  <Card title="Web (HTTP and scraping)" icon="spider" href="/tools/toolkits/web-scrape/web">
+    Make HTTP requests and extract text, titles or CSS-selected content from web pages.
+  </Card>
+  <Card title="Website" icon="spider" href="/tools/toolkits/web-scrape/website">
+    Read a website, or add its pages to a knowledge base.
+  </Card>
+</CardGroup>
+
+## Data
+
+<CardGroup cols={3}>
+  <Card title="CSV" icon="database" href="/tools/toolkits/database/csv">
+    List, read, inspect and query CSV files with SQL.
+  </Card>
+  <Card title="Database" icon="database" href="/tools/toolkits/database/database">
+    List and describe tables and run queries or transactions on PostgreSQL, MySQL or SQLite.
+  </Card>
+  <Card title="DuckDB" icon="database" href="/tools/toolkits/database/duckdb">
+    Run analytical SQL, load CSV files and export results with DuckDB.
+  </Card>
+  <Card title="Neo4j" icon="database" href="/tools/toolkits/database/neo4j">
+    Inspect a Neo4j graph and run Cypher queries.
+  </Card>
+  <Card title="PostgreSQL" icon="database" href="/tools/toolkits/database/postgres">
+    List tables, describe them and run read-only queries on PostgreSQL.
+  </Card>
+  <Card title="Redshift" icon="database" href="/tools/toolkits/database/redshift">
+    Inspect and query an Amazon Redshift database.
+  </Card>
+  <Card title="SQL" icon="database" href="/tools/toolkits/database/sql">
+    List tables, describe them and run SQL on any database/sql connection.
+  </Card>
+  <Card title="Zep" icon="database" href="/tools/toolkits/database/zep">
+    Store conversation messages and search user memory in Zep.
+  </Card>
+</CardGroup>
+
+## Local
+
+<CardGroup cols={3}>
+  <Card title="Calculator" icon="computer" href="/tools/toolkits/local/calculator">
+    Evaluate mathematical expressions.
+  </Card>
+  <Card title="Docker" icon="computer" href="/tools/toolkits/local/docker">
+    Manage containers, images, volumes and networks through the Docker Engine API.
+  </Card>
+  <Card title="File" icon="computer" href="/tools/toolkits/local/file">
+    Read, write, list, search and delete local files.
+  </Card>
+  <Card title="Git" icon="computer" href="/tools/toolkits/local/git">
+    Run git status, log, commit, branch, pull and push.
+  </Card>
+  <Card title="Kubernetes" icon="computer" href="/tools/toolkits/local/kubernetes">
+    Inspect a Kubernetes cluster and apply or delete resources with kubectl.
+  </Card>
+  <Card title="Local File System" icon="computer" href="/tools/toolkits/local/local-file-system">
+    Write and read text files inside a target directory.
+  </Card>
+  <Card title="Math" icon="computer" href="/tools/toolkits/local/math">
+    Basic arithmetic, statistics, trigonometry and random numbers.
+  </Card>
+  <Card title="Shell" icon="computer" href="/tools/toolkits/local/shell">
+    Run commands and read system, process and directory information.
+  </Card>
+  <Card title="Sleep" icon="computer" href="/tools/toolkits/local/sleep">
+    Pause execution for a number of seconds.
+  </Card>
+  <Card title="System" icon="computer" href="/tools/toolkits/local/system">
+    Read CPU, memory, disk, host and process information.
+  </Card>
+  <Card title="Workspace" icon="computer" href="/tools/toolkits/local/workspace">
+    Read, write, edit, search and run commands inside one directory tree.
+  </Card>
+</CardGroup>
+
+## File Generation
+
+<CardGroup cols={3}>
+  <Card title="File Generation" icon="file" href="/tools/toolkits/file-generation/file-generation">
+    Generate JSON, CSV, PDF, DOCX, text, HTML and source files.
+  </Card>
+</CardGroup>
+
+## Model Toolkits
+
+<CardGroup cols={3}>
+  <Card title="AI/ML API" icon="brain" href="/tools/toolkits/models/aimlapi">
+    Image, video, speech and transcription models behind the AI/ML API gateway.
+  </Card>
+  <Card title="OpenAI" icon="brain" href="/tools/toolkits/models/openai">
+    Transcribe audio, generate images and generate speech with the OpenAI API.
+  </Card>
+</CardGroup>
+
+## Additional Toolkits
+
+<CardGroup cols={3}>
+  <Card title="60db" icon="toolbox" href="/tools/toolkits/others/sixtydb">
+    Text-to-speech and voice listing with 60db.
+  </Card>
+  <Card title="Airflow" icon="toolbox" href="/tools/toolkits/others/airflow">
+    Save and read Apache Airflow DAG files.
+  </Card>
+  <Card title="API Client" icon="toolbox" href="/tools/toolkits/others/custom-api">
+    Make HTTP requests to any REST API.
+  </Card>
+  <Card title="Apify" icon="toolbox" href="/tools/toolkits/others/apify">
+    Run Apify Actors as tools.
+  </Card>
+  <Card title="AWS (S3 and EC2)" icon="toolbox" href="/tools/toolkits/others/aws">
+    List, upload, download and delete S3 objects and list, start and stop EC2 instances.
+  </Card>
+  <Card title="AWS Lambda" icon="toolbox" href="/tools/toolkits/others/aws-lambda">
+    List and invoke AWS Lambda functions.
+  </Card>
+  <Card title="AWS SES" icon="toolbox" href="/tools/toolkits/others/aws-ses">
+    Send email through Amazon SES.
+  </Card>
+  <Card title="Azure (Blob Storage and VMs)" icon="toolbox" href="/tools/toolkits/others/azure">
+    Manage Azure Blob Storage containers and blobs and list, start and stop virtual machines.
+  </Card>
+  <Card title="Bitbucket" icon="toolbox" href="/tools/toolkits/others/bitbucket">
+    Read repositories, commits, pull requests and issues of a Bitbucket Cloud workspace.
+  </Card>
+  <Card title="Brandfetch" icon="toolbox" href="/tools/toolkits/others/brandfetch">
+    Look up brand logos, colors and data with Brandfetch.
+  </Card>
+  <Card title="Cal.com" icon="toolbox" href="/tools/toolkits/others/calcom">
+    Find slots and create, reschedule and cancel Cal.com bookings.
+  </Card>
+  <Card title="Cartesia" icon="toolbox" href="/tools/toolkits/others/cartesia">
+    Text-to-speech, voice listing and voice localization with Cartesia.
+  </Card>
+  <Card title="Chart" icon="toolbox" href="/tools/toolkits/others/chart">
+    Return validated chart specs that AgentOS renders inline.
+  </Card>
+  <Card title="ClickUp" icon="toolbox" href="/tools/toolkits/others/clickup">
+    Manage ClickUp spaces, lists and tasks.
+  </Card>
+  <Card title="Confluence" icon="toolbox" href="/tools/toolkits/others/confluence">
+    Search Confluence and read page content.
+  </Card>
+  <Card title="DALL-E" icon="toolbox" href="/tools/toolkits/others/dalle">
+    Generate images with OpenAI DALL-E.
+  </Card>
+  <Card title="Daytona" icon="toolbox" href="/tools/toolkits/others/daytona">
+    Run code and shell commands and manage files in a Daytona sandbox.
+  </Card>
+  <Card title="DesiVocal" icon="toolbox" href="/tools/toolkits/others/desi-vocal">
+    Indian-language text-to-speech with DesiVocal.
+  </Card>
+  <Card title="E2B" icon="toolbox" href="/tools/toolkits/others/e2b">
+    Run code and shell commands and manage files in an E2B cloud sandbox.
+  </Card>
+  <Card title="ElevenLabs" icon="toolbox" href="/tools/toolkits/others/eleven-labs">
+    Text-to-speech, sound effects and voice listing with ElevenLabs.
+  </Card>
+  <Card title="EVM" icon="toolbox" href="/tools/toolkits/others/evm">
+    Read balances and transactions and send ETH on an EVM chain.
+  </Card>
+  <Card title="Fal" icon="toolbox" href="/tools/toolkits/others/fal">
+    Generate images and videos with fal.ai models.
+  </Card>
+  <Card title="Financial Datasets" icon="toolbox" href="/tools/toolkits/others/financial-datasets">
+    Financial statements, prices, filings and news from Financial Datasets.
+  </Card>
+  <Card title="Giphy" icon="toolbox" href="/tools/toolkits/others/giphy">
+    Search GIFs on GIPHY.
+  </Card>
+  <Card title="GitLab" icon="toolbox" href="/tools/toolkits/others/gitlab">
+    Read GitLab projects, merge requests and issues.
+  </Card>
+  <Card title="Google Cloud (Storage and Compute)" icon="toolbox" href="/tools/toolkits/others/gcp">
+    Manage Cloud Storage objects and list, start and stop Compute Engine instances.
+  </Card>
+  <Card title="Google Drive" icon="toolbox" href="/tools/toolkits/others/google-drive">
+    List files, read metadata, create folders and delete files in Google Drive.
+  </Card>
+  <Card title="Google Sheets" icon="toolbox" href="/tools/toolkits/others/google-sheets">
+    Read, write, append and create Google Sheets.
+  </Card>
+  <Card title="Jira" icon="toolbox" href="/tools/toolkits/others/jira">
+    Create, read, search and comment on Jira issues.
+  </Card>
+  <Card title="Linear" icon="toolbox" href="/tools/toolkits/others/linear">
+    Read and create Linear issues, users and teams.
+  </Card>
+  <Card title="Luma Labs" icon="toolbox" href="/tools/toolkits/others/lumalabs">
+    Generate videos from text or images with Luma Dream Machine.
+  </Card>
+  <Card title="Mem0" icon="toolbox" href="/tools/toolkits/others/mem0">
+    Store and search user memories with the Mem0 Platform.
+  </Card>
+  <Card title="MiniMax" icon="toolbox" href="/tools/toolkits/others/minimax">
+    Generate videos from text with MiniMax.
+  </Card>
+  <Card title="ModelsLab" icon="toolbox" href="/tools/toolkits/others/models-labs">
+    Generate video, images and audio with ModelsLab.
+  </Card>
+  <Card title="Nano Banana" icon="toolbox" href="/tools/toolkits/others/nano-banana">
+    Generate images with Gemini image models.
+  </Card>
+  <Card title="Notion" icon="toolbox" href="/tools/toolkits/others/notion">
+    Search, read and create Notion pages and query databases.
+  </Card>
+  <Card title="OpenBB" icon="toolbox" href="/tools/toolkits/others/openbb">
+    Stock prices, company news, profiles and price targets through the OpenBB Platform API.
+  </Card>
+  <Card title="OpenRouteService" icon="toolbox" href="/tools/toolkits/others/openrouteservice">
+    Geocoding, directions and distance matrices with OpenRouteService.
+  </Card>
+  <Card title="OpenWeather" icon="toolbox" href="/tools/toolkits/others/openweather">
+    Current weather, forecasts, air pollution and geocoding from OpenWeatherMap.
+  </Card>
+  <Card title="Redmine" icon="toolbox" href="/tools/toolkits/others/redmine">
+    Read, create and update Redmine issues, log time and list projects.
+  </Card>
+  <Card title="Replicate" icon="toolbox" href="/tools/toolkits/others/replicate">
+    Generate images and videos with Replicate models.
+  </Card>
+  <Card title="Resend" icon="toolbox" href="/tools/toolkits/others/resend">
+    Send email with Resend.
+  </Card>
+  <Card title="Salesforce" icon="toolbox" href="/tools/toolkits/others/salesforce">
+    Query, search and edit Salesforce records.
+  </Card>
+  <Card title="Shopify" icon="toolbox" href="/tools/toolkits/others/shopify">
+    Sales, product, inventory and customer analytics from a Shopify store.
+  </Card>
+  <Card title="Smallest AI" icon="toolbox" href="/tools/toolkits/others/smallest">
+    Text-to-speech and voice listing with Smallest AI.
+  </Card>
+  <Card title="Spotify" icon="toolbox" href="/tools/toolkits/others/spotify">
+    Search music, manage playlists and control playback on Spotify.
+  </Card>
+  <Card title="Todoist" icon="toolbox" href="/tools/toolkits/others/todoist">
+    Create, update, close and list Todoist tasks and projects.
+  </Card>
+  <Card title="Trello" icon="toolbox" href="/tools/toolkits/others/trello">
+    Manage Trello boards, lists and cards.
+  </Card>
+  <Card title="TwelveLabs" icon="toolbox" href="/tools/toolkits/others/twelvelabs">
+    Analyze videos and create text and video embeddings with TwelveLabs.
+  </Card>
+  <Card title="Unsplash" icon="toolbox" href="/tools/toolkits/others/unsplash">
+    Search and retrieve photos from Unsplash.
+  </Card>
+  <Card title="User Control Flow" icon="toolbox" href="/tools/toolkits/others/user-control-flow">
+    Let the agent pause the run and ask the user to fill in fields.
+  </Card>
+  <Card title="User Feedback" icon="toolbox" href="/tools/toolkits/others/user-feedback">
+    Let the agent ask the user structured questions with predefined options.
+  </Card>
+  <Card title="Visualization" icon="toolbox" href="/tools/toolkits/others/visualization">
+    Create bar, line, pie, scatter and histogram charts as image files.
+  </Card>
+  <Card title="WaveSpeed" icon="toolbox" href="/tools/toolkits/others/wavespeed">
+    Generate images and videos with WaveSpeed AI.
+  </Card>
+  <Card title="Weather (Open-Meteo)" icon="toolbox" href="/tools/toolkits/others/weather">
+    Current temperature and conditions for a latitude and longitude.
+  </Card>
+  <Card title="Web Browser" icon="toolbox" href="/tools/toolkits/others/web-browser">
+    Open a URL in the user's default web browser.
+  </Card>
+  <Card title="Web Tools" icon="toolbox" href="/tools/toolkits/others/webtools">
+    Expand shortened URLs to their final destination.
+  </Card>
+  <Card title="Yahoo Finance" icon="toolbox" href="/tools/toolkits/others/yfinance">
+    Get stock prices from Yahoo Finance.
+  </Card>
+  <Card title="YouTube" icon="toolbox" href="/tools/toolkits/others/youtube">
+    Search YouTube videos.
+  </Card>
+  <Card title="Zendesk" icon="toolbox" href="/tools/toolkits/others/zendesk">
+    Search Zendesk Help Center articles.
+  </Card>
+</CardGroup>
+
+## Reasoning and Agent Toolkits
+
+<CardGroup cols={3}>
+  <Card title="Reasoning" icon="lightbulb" href="/tools/reasoning_tools/reasoning-tools">
+    Think and Analyze scratchpad tools.
+  </Card>
+  <Card title="Knowledge" icon="lightbulb" href="/tools/reasoning_tools/knowledge-tools">
+    Think, search a knowledge base and analyze.
+  </Card>
+  <Card title="Memory" icon="lightbulb" href="/tools/reasoning_tools/memory-tools">
+    Read and edit user memories.
+  </Card>
+  <Card title="Workflow" icon="lightbulb" href="/tools/reasoning_tools/workflow-tools">
+    Run a workflow as a tool.
+  </Card>
+</CardGroup>
+
+## Developer Resources
+
+- [Creating your own tools](/tools/creating-tools/overview)
+- [MCP tools](/tools/mcp/overview)
+- [Toolkits source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools)

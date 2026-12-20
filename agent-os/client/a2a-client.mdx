@@ -1,0 +1,147 @@
+---
+title: "A2A Client"
+description: "a2a.Client: discover an A2A agent's card, send and stream messages, continue paused tasks, and use the agent as a tool."
+---
+
+`a2a.NewClient` points at one A2A agent. It reads the agent card and negotiates the protocol version (v1.0 or v0.3).
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/a2a"
+)
+
+func main() {
+	ctx := context.Background()
+	client := a2a.NewClient("http://localhost:7777/a2a/agents/<agent-id>")
+
+	card, err := client.GetAgentCard(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(card.Name, "-", card.Description)
+
+	res, err := client.SendMessage(ctx, "Tell me a joke about Go.", a2a.SendOptions{UserID: "alice"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("[%s] %s\n", res.Status, res.Content)
+
+	_, err = client.StreamMessage(ctx, "Another one, shorter.", a2a.SendOptions{ContextID: res.ContextID},
+		func(ev a2a.StreamEvent) error {
+			if ev.EventType == "content" {
+				fmt.Print(ev.Content)
+			}
+			return nil
+		})
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+`ContextID` from the first answer keeps the second message in the same conversation.
+
+## Methods
+
+| Method | Description |
+|--------|-------------|
+| `GetAgentCard(ctx)` | Fetch and cache `{BaseURL}/.well-known/agent-card.json` |
+| `SendMessage(ctx, text, SendOptions)` | Send and wait for the task result |
+| `StreamMessage(ctx, text, SendOptions, fn)` | Stream events to `fn`, return the final result |
+| `GetTask(ctx, taskID)` | Read a task |
+| `CancelTask(ctx, taskID)` | Cancel a task |
+
+## SendOptions
+
+| Field | Description |
+|-------|-------------|
+| `ContextID` | Continue a conversation |
+| `TaskID` | Continue a task waiting for input |
+| `UserID` | Attribute the run to a user |
+| `Data` | Structured data, such as resolved requirements |
+| `Metadata` | Message metadata |
+| `Parts` | Extra message parts (files, data) |
+| `Headers` | Extra HTTP headers for this call |
+
+Set `client.Headers` for headers on every call, for example `client.Headers = map[string]string{"Authorization": "Bearer " + key}`.
+
+## TaskResult
+
+| Field | Description |
+|-------|-------------|
+| `TaskID`, `ContextID` | Task and conversation IDs |
+| `Status` | `completed`, `failed`, `canceled`, `input-required`, `working`, ... |
+| `Content` | Text output |
+| `Artifacts`, `Metadata`, `Data` | Raw artifacts, metadata, and structured content |
+
+`IsCompleted()`, `IsFailed()`, `IsCanceled()`, and `IsInputRequired()` check the status.
+
+`StreamEvent.EventType` is one of `started`, `working`, `content`, `reasoning`, `artifact`, `tool_call_started`, `tool_call_completed`, `completed`, `failed`, `canceled`, `input-required`, or `message`.
+
+## Continue a Paused Task
+
+An Agno agent that pauses for human input returns `input-required` with `Data` holding `{"requirements": [...]}`. Resolve each requirement and send them back with the same task ID:
+
+```go
+if res.IsInputRequired() {
+	data, _ := res.Data.(map[string]any)
+	reqs, _ := data["requirements"].([]any)
+	for _, r := range reqs {
+		m, _ := r.(map[string]any)
+		m["confirmation"] = true
+	}
+	cont, err := client.SendMessage(ctx, "", a2a.SendOptions{TaskID: res.TaskID, Data: map[string]any{"requirements": reqs}})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(cont.Status, cont.Content)
+}
+```
+
+## Remote Agent as a Tool
+
+`a2a.NewRemoteAgent` wraps the client as a component. `AsTool` turns it into a toolkit with one `ask` function, so a local agent can delegate to it:
+
+```go
+func main() {
+	ctx := context.Background()
+	remote := a2a.NewRemoteAgent(a2a.NewClient("http://localhost:7777/a2a/agents/<agent-id>"), "")
+	if err := remote.Refresh(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	host, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Name:         "Host",
+		Model:        model,
+		Instructions: "When asked for jokes, delegate to the remote joke agent tool.",
+		Tools:        []toolkit.Tool{remote.AsTool("", "")},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	out, err := host.Run("Get me a joke from the joke agent and explain why it is funny.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(out.TextContent)
+}
+```
+
+`AsTool("", "")` names the toolkit `a2a_<id>` and uses the card description.
+
+## Developer Resources
+
+- [A2A client cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/a2a/client)
+- [A2A interface](/agent-os/interfaces/a2a/introduction)

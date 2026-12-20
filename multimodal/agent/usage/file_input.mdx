@@ -1,0 +1,61 @@
+---
+title: File Input
+description: Summarize a PDF with agent.WithFiles.
+keywords: [file input, pdf, document input, WithFiles]
+---
+
+<Steps>
+  <Step title="Create the file">
+```go file_input.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	reader, err := agent.NewAgent(agent.AgentConfig{Context: context.Background(), Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	data, err := os.ReadFile("report.pdf")
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp, err := reader.Run("Summarize the key findings of this report.",
+		agent.WithFiles(agent.File{Name: "report.pdf", Data: data, MimeType: "application/pdf"}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+  </Step>
+  <Step title="Run">
+```bash
+export OPENAI_API_KEY=sk-...
+go run file_input.go
+```
+  </Step>
+</Steps>
+
+| Client | Accepted files |
+|--------|----------------|
+| OpenAI Chat | Bytes or URL (downloaded), sent with `Name` as the filename |
+| Anthropic | PDF only, by URL or bytes |
+| Gemini | Any type Gemini supports, inline or by file URI |
+
+When `Name` is empty, a name like `file.pdf` is derived from the MIME type.

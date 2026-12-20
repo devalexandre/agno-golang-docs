@@ -1,0 +1,87 @@
+---
+title: Upstash
+sidebarTitle: Overview
+description: Store knowledge in Upstash Vector through its REST API, with client-side or Upstash-hosted embeddings.
+keywords: [upstash, serverless, vector database]
+---
+
+```go upstash_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/upstash"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := upstash.New(upstash.Config{
+		Namespace: "recipes",
+		Embedder:  embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "pad-thai", Name: "Pad Thai", Content: "Stir-fried rice noodles with tamarind, peanuts and lime.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "tom-yum", Name: "Tom Yum", Content: "Hot and sour Thai soup with lemongrass and shrimp.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "carbonara", Name: "Carbonara", Content: "Roman pasta with eggs, pecorino and guanciale.", Metadata: map[string]interface{}{"category": "italian"}},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.SearchWithFilters(ctx, "spicy soup", 2, map[string]interface{}{"category": "thai"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Name)
+	}
+}
+```
+
+## Setup
+
+Create an index in the [Upstash console](https://console.upstash.com) with the dimension of your embedder and the cosine metric, then export its credentials:
+
+```bash
+export UPSTASH_VECTOR_REST_URL=https://your-index.upstash.io
+export UPSTASH_VECTOR_REST_TOKEN=your-token
+```
+
+Indexes are managed in the console: `Create` is a no-op and `Drop` empties the namespace.
+
+## Search
+
+| Mode | How | Behavior |
+|------|-----|----------|
+| Client-side embeddings | Set `Embedder` | Vectors are computed in Go and sent to `/upsert` and `/query` |
+| Upstash-hosted embeddings | Leave `Embedder` nil or set `UseUpstashEmbeddings` | Raw text is sent to `/upsert-data` and `/query-data` |
+
+`Search` runs vector search. `HybridSearch` works only with hosted embeddings on a hybrid index. `KeywordSearch` returns an error. Metadata filters are converted to an Upstash filter string (see `upstash.BuildFilter`). `DeleteByIDs`, `DeleteByFilter` and `Info` are also available.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `URL` | `string` | `UPSTASH_VECTOR_REST_URL` | Index REST URL |
+| `Token` | `string` | `UPSTASH_VECTOR_REST_TOKEN` | REST token |
+| `Namespace` | `string` | default namespace | Namespace for all operations |
+| `Embedder` | `embedder.Embedder` | `nil` | Client-side embedder |
+| `UseUpstashEmbeddings` | `bool` | `true` when `Embedder` is nil | Use the index's embedding model |
+| `HTTPClient` / `Timeout` | | 30s | HTTP client |
+
+## Developer Resources
+
+- [Upstash cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/upstash)
+- [Vector stores](/knowledge/vector-stores)

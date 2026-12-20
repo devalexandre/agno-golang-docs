@@ -1,0 +1,153 @@
+---
+title: Output Validation Post-Hook
+description: "Reject answers that fail your checks before they are returned or stored."
+---
+
+A post-run hook returns a `*guardrails.CheckError` to reject the answer. A rejected answer is not stored and does not enter the history.
+
+<Steps>
+  <Step title="Create the file">
+    ```go output_validation.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"strings"
+    	"time"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/guardrails"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    )
+
+    func requireSources(ctx context.Context, args *agent.HookArgs) error {
+    	if !strings.Contains(args.Output.TextContent, "http") {
+    		return guardrails.NewOutputCheckError("answer has no source links", guardrails.TriggerValidationFailed, nil)
+    	}
+    	return nil
+    }
+
+    func auditLog(ctx context.Context, args *agent.HookArgs) error {
+    	fmt.Printf("[audit] run=%s session=%s chars=%d\n", args.RunID, args.SessionID, len(args.Output.TextContent))
+    	return nil
+    }
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:      context.Background(),
+    		Model:        model,
+    		Instructions: "Always include links to your sources.",
+    		PreRunHooks: []agent.Hook{
+    			agent.GuardrailHook(guardrails.NewPromptInjectionGuardrail()),
+    		},
+    		PostRunHooks: []agent.Hook{
+    			agent.HookFunc(requireSources),
+    			agent.BackgroundHook(agent.HookFunc(auditLog)),
+    		},
+    		PreHooks: []func(ctx context.Context, input interface{}) error{
+    			func(ctx context.Context, input interface{}) error {
+    				fmt.Printf("input type: %T\n", input)
+    				return nil
+    			},
+    		},
+    		PostHooks: []func(ctx context.Context, output *models.RunResponse) error{
+    			func(ctx context.Context, output *models.RunResponse) error {
+    				output.TextContent = strings.TrimSpace(output.TextContent)
+    				return nil
+    			},
+    		},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("What is the latest stable Go version?")
+    	if ce, ok := guardrails.AsCheckError(err); ok {
+    		fmt.Println("rejected:", ce.Message)
+    		return
+    	}
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    	time.Sleep(100 * time.Millisecond)
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run output_validation.go
+    ```
+  </Step>
+</Steps>
+
+This example also shows a prompt injection guardrail as a pre-run hook, a background audit hook, and the plain `PreHooks` and `PostHooks` functions.
+
+## Validating Streamed Answers
+
+With `RunStream`, a post-run hook runs after the text has already been streamed. Wrap the check as a guardrail with `agent.GuardrailHook` so the stream is held until the check approves the whole answer:
+
+```go stream_validation.go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/guardrails"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	noInternalURLs := guardrails.NewFunc("no-internal-urls", "Blocks links to internal hosts",
+		func(ctx context.Context, data interface{}) error {
+			out, ok := data.(*guardrails.Output)
+			if ok && strings.Contains(out.Content, ".internal.example.com") {
+				return errors.New("answer links to an internal host")
+			}
+			return nil
+		})
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		PostRunHooks: []agent.Hook{agent.GuardrailHook(noInternalURLs)},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	err = ag.RunStream("Where can I find the deployment runbook?", func(chunk []byte) error {
+		fmt.Print(string(chunk))
+		return nil
+	})
+	if ce, ok := guardrails.AsCheckError(err); ok {
+		fmt.Println("blocked by", ce.Guardrail+":", ce.Message)
+	}
+}
+```
+
+`guardrails.NewFunc` receives a `*guardrails.Output` for output checks. Any error it returns blocks the run.

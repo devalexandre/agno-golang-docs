@@ -1,0 +1,53 @@
+---
+title: Markdown Chunking
+description: "Split Markdown on headings, keep each heading with its section, then pack sections up to the chunk size."
+---
+
+Markdown chunking starts a new section at every heading line, keeps the heading with its body, and packs consecutive sections into chunks of at most `chunkSize` characters.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+)
+
+func main() {
+	doc := document.NewDocument("# Handbook\n\nWelcome.\n\n## Vacation\n\nNew employees get 20 days.\n\n## Remote work\n\nTeams decide their own schedule.")
+	doc.ID = "doc-1"
+	doc.Name = "example"
+
+	chunker := chunking.NewMarkdownChunking(200, 0)
+	chunks, err := chunker.Chunk(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range chunks {
+		fmt.Printf("%s %q\n", c.ID, c.Content)
+	}
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `chunkSize` | `1000` (when `<= 0`) | Maximum characters per chunk. |
+| `overlap` | `100` | Characters carried from the previous chunk. Values below `0` become `0`. |
+
+## Markdown Chunking vs Page Chunking
+
+| Need | Strategy |
+|------|----------|
+| Pack small sections together, overlap between chunks | Markdown chunking |
+| One chunk per H1/H2 section, breadcrumbs, intact code fences | [Page chunking](/knowledge/concepts/chunking/page-chunking) |
+
+## Developer Resources
+
+- [Chunking overview](/knowledge/concepts/chunking/overview)
+- [Readers](/knowledge/concepts/readers/overview)
+- [chunking package source](https://github.com/devalexandre/agno-golang/tree/main/agno/knowledge/chunking)

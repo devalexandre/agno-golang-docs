@@ -1,0 +1,78 @@
+---
+title: Metrics
+description: "Aggregate sessions, runs, tokens and cost per day from stored runs with storage.MetricsStore."
+keywords: [metrics, usage, tokens, cost, database]
+---
+
+`CalculateMetrics` reads stored sessions and runs and writes one row per day, user and component (agent, team or workflow). The readers aggregate those rows.
+
+```go
+if _, err := db.CalculateMetrics(ctx, nil); err != nil {
+	log.Fatal(err)
+}
+
+end := time.Now().UTC()
+start := end.Add(-7 * 24 * time.Hour)
+
+days, _, err := db.GetMetricsByDate(ctx, &start, &end)
+if err != nil {
+	log.Fatal(err)
+}
+for _, d := range days {
+	fmt.Printf("%s users=%d agent_runs=%d input_tokens=%d\n",
+		d.Date, d.UsersCount, d.AgentRunsCount, d.TokenMetrics["input_tokens"])
+}
+```
+
+`MetricsStore` is available on the in-memory store, the SQL stores (`postgres.New`, `mysql.New`, `singlestore.New`) and every document backend. `SqliteStorage` and the JSON store do not implement it.
+
+## Methods
+
+| Method | Returns |
+|--------|---------|
+| `CalculateMetrics(ctx, rebuildFrom)` | Recalculates every day changed since the last call. Pass a time to rebuild from that day |
+| `GetMetricsByDate(ctx, start, end)` | One `MetricsRow` per day for everyone |
+| `GetMetrics(ctx, start, end, userID)` | One `MetricsRow` per day and owner. Pass a user ID to restrict |
+| `GetComponentMetrics(ctx, start, end, userID)` | Raw rows per day, user and component |
+| `GetMetricsTotals(ctx, start, end, userID)` | `MetricsTotals` over the range |
+| `GetMetricsRefreshStatus(ctx)` | `MetricsState` with `Status` (`running`, `completed`, `failed`) and timestamps |
+
+Each reader also returns the Unix time of the latest update.
+
+## What Is Counted
+
+| Source | Read from |
+|--------|-----------|
+| Tokens | `AgentRun.Metrics` keys such as `input_tokens`, `output_tokens`, `total_tokens` |
+| Cost | `AgentRun.Metrics["cost"]` |
+| Model usage | `AgentRun.Metrics["model"]` and `["model_provider"]` |
+| Component | `AgentRun.RunData` keys `agent_id`, `team_id`, `workflow_id`, or the session of the run |
+
+Runs you write yourself with `CreateRun` are counted with the metrics you put in `Metrics`:
+
+```go
+run := &storage.AgentRun{
+	ID:        "run-1",
+	SessionID: "s1",
+	UserID:    "alice",
+	RunData:   map[string]interface{}{"agent_id": "support-agent"},
+	Metrics: map[string]interface{}{
+		"input_tokens": 120, "output_tokens": 40, "total_tokens": 160,
+		"cost": 0.002, "model": "gpt-4o-mini", "model_provider": "openai",
+	},
+	CreatedAt: time.Now(),
+	UpdatedAt: time.Now(),
+}
+if err := db.CreateRun(ctx, run); err != nil {
+	log.Fatal(err)
+}
+```
+
+<Note>
+Runs saved by an agent currently store an empty `Metrics` map, so they are counted as runs with zero tokens and no cost.
+</Note>
+
+## Developer Resources
+
+- [Session Storage](/database/session-storage)
+- [Cookbook: metrics](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/metrics)

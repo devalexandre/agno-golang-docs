@@ -1,0 +1,68 @@
+---
+title: Yahoo Finance
+description: Get stock prices from Yahoo Finance.
+---
+
+Get stock prices from Yahoo Finance. The toolkit is `tools.YFinanceTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewYFinanceTool()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What is the current price of AAPL?", true, true)
+}
+```
+
+`GetCompanyInfo` returns the same quote data as `GetStockPrice` (symbol, currency, exchange and price); it does not return company fundamentals.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewYFinanceTool()` | `*YFinanceTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetStockPrice` | Get the current stock price for a symbol. |
+| `GetCompanyInfo` | Get company information. |
+
+The model sees each function as `YFinance_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/yfinance.go)

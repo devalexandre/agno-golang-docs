@@ -1,0 +1,144 @@
+---
+title: OpenAI
+sidebarTitle: OpenAI Chat
+description: Use OpenAI GPT and reasoning models with Agno-Go agents.
+---
+
+`chat.NewOpenAIChat` connects an agent to the [OpenAI Chat Completions API](https://platform.openai.com/docs/api-reference/chat/create). It uses the official `openai-go` SDK.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `OPENAI_API_KEY` or pass `models.WithAPIKey`. Get a key from [platform.openai.com](https://platform.openai.com/account/api-keys).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export OPENAI_API_KEY=***
+```
+
+```bash Windows
+setx OPENAI_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `gpt-4o` |
+| API key | `models.WithAPIKey` | `OPENAI_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.openai.com/v1` |
+| Max tokens for every call | `models.WithClientMaxTokens` | provider default |
+| Headers / query | `models.WithDefaultHeaders`, `models.WithDefaultQuery` | none |
+| Factory string | `factory.GetModel` | `openai:<model-id>`, `gpt:<model-id>`, `oai:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files (PDF). |
+
+## Request parameters
+
+Constructor options configure the client. Per-request parameters (temperature, reasoning effort, stop sequences, seed, ...) are `models.Option` values. Set them once on the agent with `ModelOptions`:
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("o4-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model: model,
+		// Sent with every model call this agent makes.
+		ModelOptions: []models.Option{
+			models.WithReasoningEffort("high"),
+			models.WithMaxCompletionTokens(4096),
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Solve 3x + 7 = 22 and show each step.", true, true)
+}
+```
+
+## Call options
+
+| Option | Request field |
+| ------ | ------------- |
+| `models.WithTemperature(float32)` | `temperature` |
+| `models.WithTopP(float32)` | `top_p` |
+| `models.WithMaxTokens(int)` | `max_tokens` |
+| `models.WithMaxCompletionTokens(int)` | `max_completion_tokens` |
+| `models.WithReasoningEffort(string)` | `reasoning_effort` |
+| `models.WithFrequencyPenalty(float32)`, `models.WithPresencePenalty(float32)` | penalties |
+| `models.WithSeed(int)` | `seed` |
+| `models.WithStop(interface{})` | `stop` |
+| `models.WithResponseFormat(interface{})` | `response_format` |
+| `models.WithRequestParams(map[string]interface{})` | extra body fields |
+| `models.WithExtraHeaders(http.Header)` | per-request headers |
+
+For the Responses API, see [OpenAI Responses](/models/providers/native/openai/responses/overview).
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- Audio responses (`modalities=["text", "audio"]` output). `MessageResponse.AudioOutput` is declared but never filled.
+- Image generation through the chat model.
+- Response caching (`cache_response`).
+
+## Next steps
+
+- [OpenAI Responses](/models/providers/native/openai/responses/overview)
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

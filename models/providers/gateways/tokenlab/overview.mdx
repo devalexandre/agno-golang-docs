@@ -1,0 +1,78 @@
+---
+title: TokenLab
+sidebarTitle: TokenLab
+description: Use TokenLab models with Agno-Go agents.
+---
+
+`tokenlab.NewTokenLabChat` connects an agent to TokenLab through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/tokenlab"
+)
+
+func main() {
+	model, err := tokenlab.NewTokenLabChat(
+		models.WithID("gpt-5.4-mini"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `TOKENLAB_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export TOKENLAB_API_KEY=***
+```
+
+```bash Windows
+setx TOKENLAB_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `gpt-5.4-mini` |
+| API key | `models.WithAPIKey` | `TOKENLAB_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.tokenlab.sh/v1` |
+| Factory string | `factory.GetModel` | `tokenlab:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

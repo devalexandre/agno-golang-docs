@@ -1,0 +1,155 @@
+---
+title: Job Queue
+sidebarTitle: Job Queue
+description: "agno/jobqueue: durable background jobs in SQLite or Postgres with retries, per-session ordering, cancellation, and HTTP routes."
+keywords: [job queue, background runs, durable, retries, worker, AgentOS]
+---
+
+`agno/jobqueue` commits each job to a database before it runs. A worker claims jobs, retries transient failures with backoff, and picks up jobs left behind by a crashed process.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	_ "modernc.org/sqlite"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/jobqueue"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := sql.Open("sqlite", "jobqueue.db?_pragma=busy_timeout(5000)")
+	if err != nil {
+		log.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	store, err := jobqueue.NewSQLStore(db, jobqueue.SQLite, "")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := store.Migrate(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	writer, err := agent.NewAgent(agent.AgentConfig{Context: ctx, Name: "writer", Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	handler := func(ctx context.Context, job *jobqueue.Job) (jobqueue.Outcome, error) {
+		message, _ := job.Payload["message"].(string)
+		if message == "" {
+			return jobqueue.Outcome{}, jobqueue.Permanent(errors.New("message is required"))
+		}
+		_, err := writer.Run(message, agent.WithSessionID(job.SessionID))
+		return jobqueue.Outcome{}, err
+	}
+
+	worker := jobqueue.NewWorker(store, handler, jobqueue.Config{
+		MaxConcurrency: 4,
+		MaxAttempts:    3,
+	})
+	worker.Start(ctx)
+	defer worker.Stop(ctx) //nolint:errcheck
+
+	res, err := worker.Enqueue(ctx, jobqueue.EnqueueOptions{
+		ComponentType:    "agent",
+		ComponentID:      "writer",
+		SessionID:        "s-1",
+		Payload:          map[string]any{"message": "Write a haiku about queues."},
+		SerializeSession: true,
+		IdempotencyKey:   "haiku-s-1",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Println("accepted:", res.Accepted, "job:", res.Job.ID)
+
+	r := gin.Default()
+	jobqueue.RegisterRoutes(r.Group("/"), store, worker)
+	log.Fatal(http.ListenAndServe(":8091", r))
+}
+```
+
+The queue is a standalone package. AgentOS background runs (`background=true`) do not use it. Mount its routes on the AgentOS router with `GetApp()` (see [Custom routes](/agent-os/custom-fastapi/overview)).
+
+## Stores
+
+| Store | Constructor | Use |
+|-------|-------------|-----|
+| In memory | `jobqueue.NewMemoryStore()` | Tests, single process, no durability |
+| SQLite | `jobqueue.NewSQLStore(db, jobqueue.SQLite, "")` | Single node. Call `db.SetMaxOpenConns(1)`. |
+| Postgres | `jobqueue.NewSQLStore(db, jobqueue.Postgres, "")` | Several replicas. Claims use `FOR UPDATE SKIP LOCKED`. |
+
+The third argument is the table name. Call `store.Migrate(ctx)` once at startup to create it.
+
+## Handler Results
+
+| Handler returns | Job status |
+|-----------------|------------|
+| `Outcome{}`, `nil` | `completed` |
+| `Outcome{Status: jobqueue.StatusPaused}`, `nil` | `paused`. Resume with `worker.Continue(ctx, id, input)`. |
+| an error | Retried after a backoff while attempts remain, then `failed` |
+| `jobqueue.Permanent(err)` | `failed` at once |
+| `ctx.Err()` after `worker.Cancel` | `cancelled` |
+
+## EnqueueOptions
+
+| Field | Description |
+|-------|-------------|
+| `ComponentType`, `ComponentID` | What the job runs. Free-form, read by your handler. |
+| `SessionID`, `UserID` | Session and owner |
+| `Payload` | Input for the handler |
+| `SerializeSession` | Run jobs of the same session one at a time, in order |
+| `IdempotencyKey` | A second enqueue with the same key is rejected (`Reason: "duplicate"`) |
+| `Delay` | Postpone the first attempt |
+| `JobType` | Default `run` |
+
+`Enqueue` returns `Accepted: false` with `Reason: "queue_full"` when `MaxQueueDepth` is reached.
+
+## Config
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `MaxConcurrency` | 32 | Jobs running at once on this worker |
+| `MaxQueueDepth` | 1000 | Queued jobs before `Enqueue` rejects. Negative is unbounded. |
+| `MaxAttempts` | 1 | Attempts per job |
+| `RetryDelay` | 30s | Base backoff. Attempt N waits up to `RetryDelay * 2^(N-1)` with jitter, capped at 10x. |
+| `Timeout` | 1h | Per execution. The handler's context is cancelled after it. |
+| `LockGrace` | 60s | Time without a heartbeat before another worker reclaims a job |
+| `PollInterval` | 1s | Idle poll interval. A local `Enqueue` wakes the worker at once. |
+| `Retention` | 24h | How long finished jobs are kept |
+| `DeploymentID` | none | Only claim jobs stamped with this deployment |
+
+## HTTP Routes
+
+`jobqueue.RegisterRoutes(group, store, worker)` mounts:
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/jobs` | List (`status`, `session_id`, `user_id`, `limit`, `page`, `sort_by`, `sort_order`) |
+| GET | `/jobs/{job_id}` | Get a job |
+| POST | `/jobs/{job_id}/requeue` | Give a failed or cancelled job one more attempt |
+| POST | `/jobs/{job_id}/cancel` | Cancel a queued, paused, or locally running job |
+| GET | `/stats` | Counts per status and the age of the oldest queued job |
+
+## Developer Resources
+
+- [Job queue worker cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/jobqueue/worker)
+- [Per-session ordering cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/jobqueue/per_session)
+- [Background hooks](/agent-os/background-tasks/overview)

@@ -1,0 +1,79 @@
+---
+title: Shell
+description: Run commands and read system, process and directory information.
+---
+
+Run commands and read system, process and directory information. The toolkit is `tools.ShellTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewShellTool(tools.WithAllowedCommands("ls", "git", "go"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Show the last three git commits in this repository", true, true)
+}
+```
+
+By default commands run without a shell: the command line is split into arguments and executed directly, and unquoted shell operators (`;`, `|`, `&`, `<`, `>`, backticks, `$(`) are rejected. `WithShellMode()` allows `sh -c` / `cmd /C` when the model sets `shell: true`; it cannot be combined with `WithAllowedCommands`. The allowlist reduces harm but is not a sandbox: run untrusted workloads in a container.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewShellTool(opts ...ShellOption)` | `*ShellTool` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithShellMode()` | Opts in to executing commands through the system shell when the caller sets shell=true. This restores the legacy (pre-hardening) behaviour and should only be used for trusted, supervised workloads. Shell mode cannot be combined with WithAllowedCommands, since an allowlist cannot be enforced once a shell interprets the string. |
+| `WithAllowedCommands(commands ...string)` | Restricts executable names (e.g. "ls", "git"). Matching is done on the basename, so "/usr/bin/ls" matches "ls". |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Execute` | Execute shell commands. |
+| `SystemInfo` | Get system information. |
+| `ListFiles` | List files in current directory. |
+| `ListProcesses` | List running processes. |
+| `GetCurrentDirectory` | Get current working directory. |
+| `ChangeDirectory` | Change current directory. |
+
+The model sees each function as `ShellTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/shell_tool.go)

@@ -1,0 +1,169 @@
+---
+title: Dynamic User Input
+sidebarTitle: Dynamic User Input
+description: Let the model decide at run time which fields or multiple-choice questions to ask the user.
+keywords: [dynamic user input, HITL, human-in-the-loop, agentic input, UserControlFlowTools, UserFeedbackTools]
+mode: wide
+---
+
+With `usercontrolflow.NewUserControlFlowTools()`, the model calls `GetUserInput` with the fields it needs. The run pauses with those fields as a user-input requirement.
+
+```go main.go
+package main
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/usercontrolflow"
+)
+
+func main() {
+	ctx := context.Background()
+	uc := usercontrolflow.NewUserControlFlowTools()
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Name:         "Email Drafter",
+		Model:        model,
+		Instructions: "You draft emails. Ask the user for anything you are missing.\n" + uc.Instructions,
+		Tools:        []toolkit.Tool{uc},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Draft an email inviting someone to a meeting.")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	reader := bufio.NewReader(os.Stdin)
+	for resp.IsPaused() {
+		for _, req := range resp.RequirementsNeedingUserInput() {
+			values := map[string]interface{}{}
+			for _, f := range req.UserInputSchema() {
+				fmt.Printf("%s (%s): ", f.Name, f.Description)
+				answer, _ := reader.ReadString('\n')
+				values[f.Name] = strings.TrimSpace(answer)
+			}
+			if err := req.ProvideUserInput(values); err != nil {
+				log.Fatal(err)
+			}
+		}
+		if resp, err = ag.ContinueRun(ctx, &resp); err != nil {
+			log.Fatal(err)
+		}
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+The loop keeps answering until the model has what it needs. On `ContinueRun` the tool is not executed: the model receives the values as the tool result.
+
+The toolkit instructions are not added to the system prompt automatically. Append `uc.Instructions` to the agent instructions, as above.
+
+## Multiple-choice questions
+
+`userfeedback.NewUserFeedbackTools()` adds `AskUser`. The model sends questions with predefined options, and the user answers by selecting labels.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/userfeedback"
+)
+
+func main() {
+	ctx := context.Background()
+	uf := userfeedback.NewUserFeedbackTools()
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Name:         "Trip Planner",
+		Model:        model,
+		Instructions: "Help plan trips. Ask the user to choose before planning.\n" + uf.Instructions,
+		Tools:        []toolkit.Tool{uf},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Plan a weekend trip for me in Europe.")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, req := range resp.RequirementsNeedingUserFeedback() {
+		selections := map[string][]string{}
+		for _, q := range req.UserFeedbackSchema() {
+			fmt.Printf("[%s] %s (multi_select=%v)\n", q.Header, q.Question, q.MultiSelect)
+			for _, o := range q.Options {
+				fmt.Printf("  - %s: %s\n", o.Label, o.Description)
+			}
+			if len(q.Options) > 0 {
+				selections[q.Question] = []string{q.Options[0].Label} // read from the user
+			}
+		}
+		if err := req.ProvideUserFeedback(selections); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	out, err := ag.ContinueRun(ctx, &resp)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(out.TextContent)
+}
+```
+
+`ProvideUserFeedback` maps each question text to the selected labels. An empty list is a valid "none selected" answer.
+
+## Building the pause from your own tool
+
+The two toolkits use method options that are available to any toolkit:
+
+| Option | Pause type | Requirement method |
+|---|---|---|
+| `toolkit.WithUserInputFromArgs(build)` | `user_input` | `ProvideUserInput` |
+| `toolkit.WithUserFeedback(build)` | `user_feedback` | `ProvideUserFeedback` |
+
+`build` receives the call arguments and returns the fields (`[]toolkit.UserInputFieldSpec`) or questions (`[]toolkit.UserFeedbackQuestionSpec`). When it returns none, the call runs normally.
+
+## When to use which
+
+| Pattern | Use when |
+|---|---|
+| [User input](/hitl/user-input) | The fields are known when you register the tool |
+| `UserControlFlowTools` | The model decides which free-form fields it needs |
+| `UserFeedbackTools` | The user picks from options the model proposes |
+
+## Developer Resources
+
+- [Agentic user input example](/hitl/usage/agentic-user-input)
+- [User feedback example](/hitl/usage/user-feedback)

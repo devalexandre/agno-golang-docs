@@ -1,0 +1,83 @@
+---
+title: Local File System
+description: Write and read text files inside a target directory.
+---
+
+Write and read text files inside a target directory. The toolkit is `localfs.LocalFileSystemTools`, in package `github.com/devalexandre/agno-golang/agno/tools/localfs`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/localfs"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk, err := localfs.NewLocalFileSystemTools(localfs.WithTargetDirectory("./output"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Write a haiku about Go to haiku.txt", true, true)
+}
+```
+
+With the default `WithRestrictToBaseDir(true)`, absolute paths, `..` traversal and symlink escapes are rejected.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `localfs.NewLocalFileSystemTools(opts ...Option)` | `(*LocalFileSystemTools, error)` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithTargetDirectory(d string)` | Sets the base directory (default: current directory). Created if missing. |
+| `WithDefaultExtension(e string)` | Sets the default extension (default "txt"). |
+| `WithRestrictToBaseDir(b bool)` | Toggles confinement to the target directory (default true). |
+| `WithWriteFile(b bool)` | Toggles WriteFile (default true). |
+| `WithReadFile(b bool)` | Toggles ReadFile (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `WriteFile` | Write content to a local file. Returns the path to the created file or an error message. |
+| `ReadFile` | Read content from a local file. Returns the text content of the file. |
+
+The model sees each function as `local_file_system_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/localfs)

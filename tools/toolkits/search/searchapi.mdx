@@ -1,0 +1,88 @@
+---
+title: SearchApi
+description: Google, News, Images and YouTube search through SearchApi.io.
+---
+
+Google, News, Images and YouTube search through SearchApi.io. The toolkit is `searchapi.SearchApiTools`, in package `github.com/devalexandre/agno-golang/agno/tools/searchapi`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SEARCHAPI_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/searchapi"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{searchapi.New(searchapi.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find recent videos about Go generics", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `searchapi.New(opts ...Option)` | `*SearchApiTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: SEARCHAPI_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the search endpoint URL. |
+| `WithNumResults(n int)` | Sets the default number of results (default 5). |
+| `WithEnableSearchGoogle(b bool)` | Toggles SearchGoogle (default true). |
+| `WithEnableSearchNews(b bool)` | Toggles SearchNews (default false). |
+| `WithEnableSearchImages(b bool)` | Toggles SearchImages (default false). |
+| `WithEnableSearchYoutube(b bool)` | Toggles SearchYoutube (default false). |
+| `WithAll()` | Enables every tool. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchGoogle` | Search Google for the given query using SearchAPI. Returns organic results, knowledge graph and related questions as JSON. |
+| `SearchNews` | Search Google News for the given query using SearchAPI. Returns news articles with title, link, source and date as JSON. Off by default. |
+| `SearchImages` | Search Google Images for the given query using SearchAPI. Returns image results with title, link and thumbnail as JSON. Off by default. |
+| `SearchYoutube` | Search YouTube for the given query using SearchAPI. Returns video results with title, link, channel, length, views and description as JSON. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `searchapi_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/searchapi)

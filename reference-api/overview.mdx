@@ -1,0 +1,64 @@
+---
+title: "AgentOS API Overview"
+sidebarTitle: "Overview"
+description: "REST routes served by the Go AgentOS, with authentication and the routes each page documents."
+---
+
+```bash
+curl -X POST http://localhost:8080/agents/assistant/runs \
+  -H "Authorization: Bearer $OS_SECURITY_KEY" \
+  -F message="Tell me a joke" -F stream=false
+```
+
+`agnoos.NewAgentOS(...).Serve()` serves these routes on a gin router. The routes follow the Python AgentOS API, so the same clients and the AgentOS control plane work with a Go server. The schema pages in this section come from that API specification.
+
+## Authentication
+
+| Server setting | Requests need |
+|:--|:--|
+| No `SecurityKey`, no `JWT` | Nothing. |
+| `AgentOSSettings.SecurityKey` | `Authorization: Bearer <SecurityKey>` on every route except `/`, `/health`, `/info`, `/ping`, `/status`, `/ws`, `/workflows/ws`. |
+| `AgentOSOptions.JWT` | A JWT signed with one of `VerificationKeys`. With `Authorization: true`, the token scopes must cover the route. See [JWT middleware](/reference/agent-os/jwt-middleware). |
+
+The Go server does not read `OS_SECURITY_KEY` by itself. Pass it in `AgentOSSettings.SecurityKey`.
+
+## Routes
+
+| Resource | Routes |
+|:--|:--|
+| [Core](/reference-api/schema/core/get-os-configuration) | `GET /`, `GET /config`, `GET /models`, `GET /health` |
+| [Agents](/reference-api/schema/agents/list-all-agents) | `GET /agents`, `GET /agents/{id}`, `POST /agents/{id}/runs`, `GET /agents/{id}/runs`, `GET /agents/{id}/runs/{run_id}`, `POST .../cancel`, `POST .../continue` |
+| [Teams](/reference-api/schema/teams/list-all-teams) | `GET /teams`, `GET /teams/{id}`, `POST /teams/{id}/runs`, `GET /teams/{id}/runs`, `GET /teams/{id}/runs/{run_id}`, `POST .../cancel` |
+| [Workflows](/reference-api/schema/workflows/list-all-workflows) | `GET /workflows`, `GET /workflows/{id}`, `POST /workflows/{id}/runs`, `GET /workflows/{id}/runs`, `GET /workflows/{id}/runs/{run_id}`, `POST .../cancel` |
+| [Sessions](/reference-api/schema/sessions/list-sessions) | `GET/POST/DELETE /sessions`, `GET/PATCH/DELETE /sessions/{id}`, `POST /sessions/{id}/rename`, `GET /sessions/{id}/runs`, `GET /sessions/{id}/runs/{run_id}` |
+| [Memory](/reference-api/schema/memory/list-memories) | `GET/POST/DELETE /memories`, `GET/PATCH/DELETE /memories/{id}`, `GET /memory_topics`, `GET /user_memory_stats` |
+| [Knowledge](/reference-api/schema/knowledge/list-content) | `GET/POST/DELETE /knowledge/content`, `GET/PATCH/DELETE /knowledge/content/{id}`, `GET /knowledge/content/{id}/status`, `GET /knowledge/config`, `POST /knowledge/search` |
+| [Evals](/reference-api/schema/evals/list-evaluation-runs) | `GET/POST/DELETE /eval-runs`, `GET/PATCH /eval-runs/{id}` |
+| [Metrics](/reference-api/schema/metrics/get-agentos-metrics) | `GET /metrics`, `POST /metrics/refresh` |
+| [Schedules](/reference-api/schema/schedules/list-schedules) | `/schedules` routes. Mounted with `scheduler.RegisterRoutes` on a router group. |
+| [AG-UI](/reference-api/schema/agui/run-agent) | `POST /agui`, `GET /status`. Mounted with `Protocols.AGUI`. |
+| [A2A](/reference-api/schema/a2a/get-agent-card) | `GET /a2a/{agents,teams,workflows}/{id}/.well-known/agent-card.json`. Mounted with `Protocols.A2A`. |
+
+## Go-only routes
+
+These routes have no schema page.
+
+| Route | Description |
+|:--|:--|
+| `GET /info`, `GET /ping`, `GET /status`, `GET /version` | Server information and liveness. |
+| `GET /whoami` | Claims of the current JWT. |
+| `GET /diagnostics` | Configuration checks without model calls. |
+| `POST /{agents,teams,workflows}/{id}/runs/{run_id}/resume` | Resume the SSE stream of a background run. |
+| `POST /sessions/search`, `GET /sessions/filter-schema` | Session search with filter trees. |
+| `GET/POST/DELETE /knowledge/documents`, `GET/PATCH/DELETE /knowledge/documents/{id}` | Knowledge documents. |
+| `GET /metrics/refresh/status` | Status of a metrics refresh. |
+| `GET /ws`, `GET /workflows/ws` | WebSocket streaming. |
+| `POST /a2a/{agents,teams,workflows}/{id}` | A2A JSON-RPC endpoint (`SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`, `ListTasks`). |
+| `/mcp` | MCP server, mounted with `Protocols.MCP`. |
+| `/jobs`, `/jobs/{id}`, `/jobs/{id}/cancel`, `/jobs/{id}/requeue` | Job queue admin routes, mounted with `jobqueue.RegisterRoutes`. |
+
+## See also
+
+- [AgentOS reference](/reference/agent-os/agent-os)
+- [AgentOS client](/reference/clients/agentos-client)
+- [Run endpoint example](/examples/os/run-endpoint)

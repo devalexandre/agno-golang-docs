@@ -1,0 +1,78 @@
+---
+title: Requesty
+sidebarTitle: Requesty
+description: Use the Requesty router with Agno-Go agents.
+---
+
+`requesty.NewRequestyChat` connects an agent to the [Requesty](https://www.requesty.ai) router through its OpenAI-compatible API. Model IDs take the form `provider/model`.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/requesty"
+)
+
+func main() {
+	model, err := requesty.NewRequestyChat(
+		models.WithID("openai/gpt-4.1"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `REQUESTY_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export REQUESTY_API_KEY=***
+```
+
+```bash Windows
+setx REQUESTY_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `openai/gpt-4.1` |
+| API key | `models.WithAPIKey` | `REQUESTY_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://router.requesty.ai/v1` |
+| Factory string | `factory.GetModel` | `requesty:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

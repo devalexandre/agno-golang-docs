@@ -1,0 +1,103 @@
+---
+title: DynamoDB
+sidebarTitle: Overview
+description: "Store agent sessions, runs and approvals in Amazon DynamoDB with dynamo.New."
+---
+
+`dynamo.New` stores records in Amazon DynamoDB, one table per collection.
+
+## Setup
+
+Use your AWS credentials chain, or run DynamoDB Local:
+
+```bash
+docker run -d -p 8000:8000 amazon/dynamodb-local
+export DYNAMODB_ENDPOINT=http://localhost:8000
+export AWS_REGION=us-east-1 AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local
+```
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/dynamo"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := dynamo.New(ctx, dynamo.Config{Region: "us-east-1"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Config
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Client` | `nil` | Existing DynamoDB client. When nil, one is built from the default AWS config |
+| `Region` | AWS config | AWS region |
+| `Endpoint` | `DYNAMODB_ENDPOINT` | Service endpoint override, for example DynamoDB Local |
+| `Prefix` | `"agno"` | Table name prefix |
+
+## Storage Layout
+
+Each collection maps to the table `{prefix}_{collection}` with the string hash key `id`. `CreateTables` creates the tables with on-demand billing.
+
+The store implements `storage.DB`, `storage.Storage`, `storage.SessionSearcher`, `storage.MetricsStore`, `storage.KnowledgeStorage` and `approval.Store`. See [Session Search](/database/session-search) and [Metrics](/database/metrics).
+
+## Teams
+
+Create a second store in team mode and pass it as `TeamConfig.Storage`:
+
+```go
+teamDB, err := dynamo.New(ctx, dynamo.Config{Region: "us-east-1"}, kvstore.WithMode(storage.TeamMode))
+```
+
+Import `github.com/devalexandre/agno-golang/agno/storage` and `github.com/devalexandre/agno-golang/agno/storage/kvstore`. See [Session Storage](/database/session-storage#teams).
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/dynamo)

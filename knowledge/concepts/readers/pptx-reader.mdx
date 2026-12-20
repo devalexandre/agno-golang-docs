@@ -1,0 +1,46 @@
+---
+title: PPTX Reader
+description: Extract slide text from PowerPoint files with reader.PPTXReader.
+keywords: [pptx, powerpoint, slides, reader]
+---
+
+`PPTXReader` returns one document with a `Slide N:` block per slide, including text in grouped shapes.
+
+```go pptx_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewPPTXReader()
+
+	docs, err := r.Read(ctx, "decks/roadmap.pptx")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Metadata["slide_count"], "slides")
+	}
+}
+```
+
+Slides without text read `(No text content)`. Parsing uses only the standard library. `ReadBytes(ctx, data, name)` reads an in-memory file.
+
+## Options
+
+`NewPPTXReader()` takes no options.
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [PPTX reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/pptx)
+- [Readers overview](/knowledge/concepts/readers/overview)

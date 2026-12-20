@@ -1,0 +1,65 @@
+---
+title: Metrics
+sidebarTitle: Overview
+description: "Token, cost and timing metrics of agent runs with agno/metrics, broken down by model type, and summed per session."
+keywords: [metrics, tokens, cost, usage, run metrics, session metrics]
+---
+
+**Every agent run returns typed metrics in `RunResponse.RunMetrics`: tokens, cost, duration, and a breakdown per model.**
+
+```go
+resp, err := ag.Run("What is the capital of Brazil?")
+if err != nil {
+	log.Fatal(err)
+}
+rm := resp.RunMetrics
+fmt.Println(rm.InputTokens, rm.OutputTokens, rm.TotalTokens, rm.Duration)
+```
+
+The same numbers are in `RunResponse.Metrics`, a `map[string]interface{}` for JSON output.
+
+## Levels
+
+| Type | Package | Content |
+|------|---------|---------|
+| `metrics.MessageMetrics` | `agno/metrics` | One model call. Providers set it on `models.MessageResponse.Metrics`. |
+| `metrics.RunMetrics` | `agno/metrics` | One run: summed tokens and cost, `Duration`, `TimeToFirstToken`, `Details` per model type, `AdditionalMetrics`. |
+| `metrics.SessionMetrics` | `agno/metrics` | Your running total: `AccumulateFromRun(run)` adds a run. |
+
+## Token Fields
+
+All levels embed `metrics.Tokens`:
+
+| Field | Description |
+|-------|-------------|
+| `InputTokens`, `OutputTokens`, `TotalTokens` | Text tokens |
+| `AudioInputTokens`, `AudioOutputTokens`, `AudioTotalTokens` | Audio tokens |
+| `CacheReadTokens`, `CacheWriteTokens` | Prompt cache tokens |
+| `ReasoningTokens` | Reasoning tokens |
+| `Cost` | `*float64`, nil when the provider reports no cost |
+
+## Model Types
+
+`RunMetrics.Details` maps a model type to one `ModelMetrics` per (provider, model ID). The agent records:
+
+| Key | Model |
+|-----|-------|
+| `model` | The agent's model, summed over its tool loop |
+| `compression_model` | The model of the [compression manager](/compression/overview) |
+
+<Note>
+Token counts come from the provider. The OpenAI chat client reports them; with providers that set no usage, tokens stay at zero while `Duration` is still measured. Run metrics are returned, not stored: `storage.AgentRun.Metrics` is empty. Keep `SessionMetrics` yourself, or use the database's [daily metrics](/database/metrics).
+</Note>
+
+Turn collection off with `AgentConfig.DisableRunMetrics: true`.
+
+## Workflow Metrics
+
+A workflow run carries `WorkflowRunResponse.Metrics` (`*v2.WorkflowMetrics`): `DurationMs`, `StepsExecuted`, `StepsSucceeded`, `StepsFailed`, `Success`, and `StepMetrics` per step with `DurationMs`, `Success`, `Error` and `RetryCount`. The token and cost fields of workflow and step metrics are not filled.
+
+## Learn More
+
+| Task | Guide |
+|------|-------|
+| Collect metrics of an agent | [Agent Metrics](/sessions/metrics/agent) |
+| Daily usage per agent, user or model | [Database Metrics](/database/metrics) |

@@ -1,0 +1,72 @@
+---
+title: Reasoning Tools
+sidebarTitle: Reasoning Tools
+description: Combine ReasoningTools with web search so the model plans, searches and checks each result.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools"
+    	"github.com/devalexandre/agno-golang/agno/tools/reasoning"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	rt := reasoning.NewReasoningTools(reasoning.WithFewShot(""))
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context: context.Background(),
+    		Name:    "Research Reasoner",
+    		Model:   model,
+    		Instructions: "Plan with Think, check every search result with Analyze, then answer.\n" +
+    			rt.Instructions,
+    		Tools:         []toolkit.Tool{rt, tools.NewDuckDuckGoTool()},
+    		ShowToolsCall: true,
+    		Markdown:      true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag.PrintResponse("Compare the latest stable releases of Go and Rust: release dates and one headline feature each.", false, true)
+
+    	fmt.Println("\nReasoning steps:")
+    	for i, s := range rt.Steps() {
+    		fmt.Printf("%d. %s -> %s (confidence %.1f)\n", i+1, s.Title, s.NextAction, s.Confidence)
+    	}
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+The steps printed at the end are the `Think` and `Analyze` calls the model made. See [Reasoning Tools](/reasoning/reasoning-tools).

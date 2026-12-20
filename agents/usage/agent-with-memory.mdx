@@ -1,0 +1,105 @@
+---
+title: Agent with Memory
+description: "Store facts about a user and reuse them in later runs."
+mode: wide
+---
+
+Memory stores facts about a user, such as preferences, across all of the user's sessions. Storage keeps the conversation of one session.
+
+<Steps>
+  <Step title="Create the file">
+    ```go agent_with_memory.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/memory"
+    	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    )
+
+    func main() {
+    	ctx := context.Background()
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	memoryDB, err := memorysqlite.NewSqliteMemoryDb("user_memories", "tmp/memory.db")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	memoryManager := memory.NewMemory(model, memoryDB)
+
+    	userID := "ava@example.com"
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:             ctx,
+    		Model:               model,
+    		Memory:              memoryManager,
+    		UserID:              userID,
+    		EnableAgenticMemory: true, // extract memories after each run
+    		EnableUserMemories:  true, // add stored memories to the system message
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	if _, err := ag.Run("I'm vegetarian and I live in Porto."); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("Suggest a restaurant for dinner tonight.")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+
+    	memories, err := memoryManager.GetUserMemories(ctx, userID)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	for _, m := range memories {
+    		fmt.Println("-", m.Memory)
+    	}
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    mkdir -p tmp
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run agent_with_memory.go
+    ```
+  </Step>
+</Steps>
+
+## Options
+
+| Field | Description |
+|-------|-------------|
+| `Memory` | The memory manager. `memory.NewMemory(model, db)` uses the model to extract memories. |
+| `EnableAgenticMemory` | After each run, extract memories from the exchange and store them |
+| `EnableUserMemories` | Add the user's 10 most recent memories to the system message |
+| `EnableSessionSummaries` | Summarize the session every 5 runs. Needs `UserID` and `SessionID`. |
+| `UserID` | Required. Memories are stored and read per user. |
+
+## Memory vs Storage
+
+| | Storage (`DB`) | Memory (`Memory`) |
+|--|----------------|-------------------|
+| Stores | Conversation history | Facts about the user |
+| Scope | One session | One user, all sessions |
+| Answers | "What did we discuss?" | "What do you know about me?" |
+
+See [memory](/memory/overview).

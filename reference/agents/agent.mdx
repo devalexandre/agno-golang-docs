@@ -1,0 +1,213 @@
+---
+title: Agent
+sidebarTitle: Agent
+description: "agent.AgentConfig fields, run options and methods of *agent.Agent."
+mode: wide
+---
+
+```go
+import "github.com/devalexandre/agno-golang/agno/agent"
+
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Context:      context.Background(),
+	Model:        model,
+	Name:         "assistant",
+	Instructions: "Answer in one short paragraph.",
+	Markdown:     true,
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+resp, err := ag.Run("What is a goroutine?",
+	agent.WithSessionID("session-1"),
+	agent.WithUserID("user-1"),
+)
+fmt.Println(resp.Status, resp.TextContent)
+```
+
+`agent.NewAgent(config AgentConfig) (*Agent, error)` returns an error when `Model` is nil. An `*Agent` is safe for concurrent runs.
+
+## AgentConfig
+
+### Identity and prompt
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `Context` | `context.Context` | Base context for model and tool calls. |
+| `Model` | `models.AgnoModelInterface` | Model used by the agent. Required. |
+| `ModelOptions` | `[]models.Option` | Extra options passed to every model call. |
+| `Name` | `string` | Agent name. AgentOS uses it as the agent ID in routes. |
+| `Role` | `string` | Role, used when the agent is a team member. |
+| `Description` | `string` | Description added to the system message. |
+| `Goal` | `string` | Goal added to the system message. |
+| `Instructions` | `string` | Instructions added to the system message. |
+| `ExpectedOutput` | `string` | Description of the expected output. |
+| `ContextData` | `map[string]interface{}` | Data added to the system message inside a `<context>` block. |
+| `AdditionalContext` | `string` | Text appended to the end of the system message. |
+| `SystemMessage` | `string` | Replaces the generated system message. |
+| `SystemMessageRole` | `string` | Role of the system message. Default `"system"`. |
+| `BuildContext` | `bool` | Set to false to skip context building. |
+| `AddNameToContext` | `bool` | Add the agent name to the system message. |
+| `AddDatetimeToContext` | `bool` | Add the current date and time. |
+| `AddLocationToContext` | `bool` | Add location information. |
+| `TimezoneIdentifier` | `string` | Timezone for the date, for example `"America/Sao_Paulo"`. |
+
+### Output and display
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `Stream` | `bool` | Stream model output. |
+| `Markdown` | `bool` | Ask the model for Markdown and render it in `PrintResponse`. |
+| `ShowToolsCall` | `bool` | Print tool calls in the terminal. |
+| `ShowSkillCall` | `bool` | Print skill calls in the terminal. |
+| `Debug` | `bool` | Debug logging. |
+| `InputSchema` | `interface{}` | Struct the input must match. |
+| `OutputSchema` | `interface{}` | Pointer to a struct. The answer is parsed into it and returned in `RunResponse.Output`. |
+| `ParseResponse` | `bool` | Parse the answer into `OutputSchema`. Set to true automatically when `OutputSchema` is set. |
+| `OutputModel` | `models.AgnoModelInterface` | Second model that formats the structured output. |
+| `OutputModelPrompt` | `string` | Prompt for `OutputModel`. |
+| `ParserModel` | `models.AgnoModelInterface` | Model that turns free-form answers into structured data. |
+| `ParserModelPrompt` | `string` | Prompt for `ParserModel`. |
+| `Followups` | `*agent.FollowupConfig` | Generate follow-up prompts into `RunResponse.Followups`. Nil disables it. |
+
+### Tools
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `Tools` | `[]toolkit.Tool` | Tools the model can call. |
+| `ToolCallLimit` | `int` | Maximum tool calls per run. |
+| `ToolChoice` | `string` | `"none"`, `"auto"` or a tool name. |
+| `ToolBeforeHooks` | `[]func(ctx, toolName, args) error` | Called before each tool call. |
+| `ToolAfterHooks` | `[]func(ctx, toolName, args, result) error` | Called after each tool call. |
+| `ApprovalStore` | `approval.Store` | Store for tools registered with `toolkit.WithApproval`. Defaults to `DB` when it implements `approval.Store`. |
+| `EnableChainTool` | `bool` | ChainTool mode: one tool call, the result goes through the other tools. |
+| `ChainToolErrorConfig` | `*ChainToolErrorConfig` | Error handling for ChainTool mode. |
+| `ChainToolErrorHandler` | `ChainToolErrorHandler` | Custom error handler for ChainTool mode. |
+| `ChainToolCache` | `ChainToolCache` | Result cache for ChainTool mode. |
+| `EnableReadChatHistoryTool` | `bool` | Add the `read_chat_history` tool. |
+| `EnableUpdateKnowledgeTool` | `bool` | Add the `update_knowledge` tool. |
+| `EnableReadToolCallHistoryTool` | `bool` | Add the `read_tool_call_history` tool. |
+| `FileSystems` | `[]*fs.FileSystem` | File stores the agent can use, each with its tools. |
+| `OffloadToolResults` | `*offload.ResultStore` | Store oversized tool results and add `read_result` / `search_result`. |
+| `CompressionManager` | `*compression.Manager` | Compress oversized tool results with a model. |
+
+### Sessions, history and memory
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `DB` | `storage.DB` | Database for sessions and runs. |
+| `Storage` | `storage.DB` | Deprecated. Use `DB`. |
+| `SessionID` | `string` | Default session ID. |
+| `UserID` | `string` | Default user ID. |
+| `AddHistoryToMessages` | `bool` | Add previous runs of the session to the messages. |
+| `NumHistoryRuns` | `int` | How many previous runs to add. |
+| `MaxToolCallsFromHistory` | `int` | Maximum tool calls kept from history. |
+| `ReadChatHistory` | `bool` | Allow the agent to read the chat history. |
+| `MaxCachedSessions` | `int` | Idle sessions kept in memory. The least recently used are dropped and reloaded from `DB`. |
+| `Memory` | `memory.MemoryManager` | Memory manager for user memories and summaries. |
+| `EnableUserMemories` | `bool` | Create user memories after runs. |
+| `EnableAgenticMemory` | `bool` | Give the agent tools to manage user memories. |
+| `EnableSessionSummaries` | `bool` | Create session summaries after runs. |
+| `EnableAgenticState` | `bool` | Give the agent tools to change the session state. |
+| `Compaction` | `*compaction.Config` | Fold older history into a summary when the request grows. Nil disables it. |
+| `Dependencies` | `map[string]interface{}` | Values available to tools and hooks during a run. |
+| `AddDependenciesToContext` | `bool` | Add dependencies to the system message. |
+
+### Knowledge, reasoning and learning
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `Knowledge` | `knowledge.Knowledge` | Knowledge base searched during runs. |
+| `KnowledgeMaxDocuments` | `int` | Maximum documents returned by a search. |
+| `Reasoning` | `bool` | Work through the problem step by step before answering. |
+| `ReasoningModel` | `models.AgnoModelInterface` | Model used for reasoning. |
+| `ReasoningAgent` | `models.AgentInterface` | Agent used for reasoning. |
+| `ReasoningMinSteps` | `int` | Minimum reasoning steps. |
+| `ReasoningMaxSteps` | `int` | Maximum reasoning steps. |
+| `ReasoningPersistence` | `reasoning.ReasoningPersistence` | Store reasoning steps. |
+| `EnableSemanticCompression` | `bool` | Compress the input with a model. Requires `SemanticModel` or `SemanticAgent`. |
+| `SemanticMaxTokens` | `int` | Token budget for semantic compression. |
+| `SemanticModel` | `models.AgnoModelInterface` | Model for semantic compression. |
+| `SemanticAgent` | `models.AgentInterface` | Agent for semantic compression. |
+| `CultureManager` | `interface{}` | `*culture.CultureManager`. |
+| `EnableAgenticCulture` | `bool` | Give the agent tools to manage cultural knowledge. |
+| `UpdateCulturalKnowledge` | `bool` | Update cultural knowledge after runs. |
+| `AddCultureToContext` | `bool` | Add cultural knowledge to the system message. |
+| `LearningManager` / `Learning` | `interface{}` | Learning manager for post-run learning. |
+| `SkillsToUse` | `[]string` | Built-in skills to activate. |
+| `SkillsUseAll` | `bool` | Activate every loaded skill. |
+| `CustomSkillsLoader` | `skill.SkillLoader` | Load custom skills, for example `skill.NewLocalSkills("./my-skills")`. |
+| `Skills` | `*skill.Skills` | Deprecated. Use `SkillsToUse` and `CustomSkillsLoader`. |
+
+### Hooks and guardrails
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `PreHooks` | `[]func(ctx, input interface{}) error` | Called before processing. An error stops the run. |
+| `PostHooks` | `[]func(ctx, output *models.RunResponse) error` | Called after the output is generated. |
+| `PreRunHooks` | `[]agent.Hook` | Run before the model call. A `guardrails.CheckError` aborts the run; other errors are logged. May rewrite the input. |
+| `PostRunHooks` | `[]agent.Hook` | Run on the final output. |
+| `InputGuardrails` | `[]agent.Guardrail` | Validate, and optionally rewrite, the input. |
+| `OutputGuardrails` | `[]agent.Guardrail` | Validate, and optionally rewrite, the output. A rejected exchange is not stored. |
+| `ToolGuardrails` | `[]agent.Guardrail` | Validate tool calls. |
+
+### Retries and metrics
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `DelayBetweenRetries` | `int` | Seconds between retries. Default 1. Retries are enabled per run with `agent.WithRetries`. |
+| `ExponentialBackoff` | `bool` | Double the delay after each retry. |
+| `DisableRunMetrics` | `bool` | Turn off typed run metrics. |
+| `StoreMedia` | `bool` | Store media in the run output. |
+| `StoreToolMessages` | `bool` | Store tool messages in the run output. |
+| `StoreHistoryMessages` | `bool` | Store history messages in the run output. |
+| `SendMediaToModel` | `bool` | Send media to the model. When false, media is only available to tools. |
+
+## Run options
+
+`Run(input interface{}, opts ...interface{}) (models.RunResponse, error)` accepts these options:
+
+| Option | Description |
+|:--|:--|
+| `WithSessionID(id)` | Session of the run. |
+| `WithUserID(id)` | User of the run. |
+| `WithRunID(id)` | Run ID, so the run can be cancelled with `CancelRun`. |
+| `WithContext(ctx)` | Context of the run. |
+| `WithStream(bool)` | Stream this run. |
+| `WithStreamEvents(bool)` | Emit stream events. |
+| `WithSessionState(map)` | Session state for this run. |
+| `WithAddSessionStateToContext(bool)` | Add the session state to the context. |
+| `WithDependencies(map)` | Dependencies for this run. |
+| `WithAddDependenciesToContext(bool)` | Add dependencies to the context. |
+| `WithAddHistoryToContext(bool)` | Add history to the context. |
+| `WithKnowledgeFilters(map)` | Metadata filters for knowledge search. |
+| `WithMetadata(map)` | Metadata attached to the run. |
+| `WithImages(...)`, `WithAudio(...)`, `WithVideos(...)`, `WithFiles(...)` | Media inputs. |
+| `WithRetries(n)` | Retry a failed model call `n` times. |
+| `WithDebugMode(bool)` | Debug output for this run. |
+| `WithOnInput(fn)` | Called with the input text after it is checked. |
+
+## Methods
+
+| Method | Description |
+|:--|:--|
+| `Run(input, opts...) (models.RunResponse, error)` | Run the agent. The response is filled even when an error is returned. |
+| `RunStream(prompt, fn func([]byte) error) error` | Stream the answer to `fn`. |
+| `RunStreamWithResponse(prompt, fn, opts...) (models.RunResponse, error)` | Stream and return the final response. |
+| `PrintResponse(prompt, stream, markdown bool)` | Run and print in terminal panels. |
+| `CancelRun(runID) bool` | Cancel a running run. |
+| `PausedRun(runID) (models.RunResponse, error)` | Read a run paused for a human. |
+| `ContinueRun(ctx, run, requirements...) (models.RunResponse, error)` | Continue a paused run with resolved requirements. |
+| `GetSessionState()`, `SetSessionState(key, value)`, `GetSessionStateValue(key)`, `DeleteSessionState(key)`, `ClearSessionState()` | Read and change the session state. |
+| `AddTool(tool)`, `RemoveTool(name)`, `GetTools()`, `GetToolByName(name)` | Change the tools at runtime. |
+| `Compact(ctx) (*compaction.Result, error)` | Compact the history now. |
+| `RunMetrics() *metrics.RunMetrics` | Metrics of the last run. |
+| `Reason(prompt) ([]models.ReasoningStep, error)` | Run reasoning only. |
+| `GetName()`, `GetRole()`, `GetID()`, `GetModel()`, `GetKnowledge()` | Accessors. |
+
+## See also
+
+- [RunResponse](/reference/agents/run-response)
+- [Building agents](/agents/building-agents)
+- [Running agents](/agents/running-agents)

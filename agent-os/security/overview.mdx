@@ -1,0 +1,75 @@
+---
+title: "AgentOS Security"
+sidebarTitle: "Overview"
+description: "Protect the AgentOS API with a static security key or with JWT authentication and RBAC scopes."
+---
+
+AgentOS supports two mechanisms. Configure one of them:
+
+| Method | Configure with | Use case |
+|--------|----------------|----------|
+| Security key | `AgentOSSettings.SecurityKey` | One shared secret for development or internal services |
+| JWT + RBAC | `AgentOSOptions.JWT` | Per-user identity and fine-grained scopes in production |
+
+When `JWT` is set, it replaces the security key check.
+
+## Security Key
+
+```go
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "my-os",
+	Agents: []*agent.Agent{assistant},
+	Settings: &agnoos.AgentOSSettings{
+		Host:        "0.0.0.0",
+		Port:        7777,
+		EnableCORS:  true,
+		SecurityKey: os.Getenv("OS_SECURITY_KEY"),
+	},
+})
+```
+
+The Go AgentOS does not read environment variables on its own. Load the key yourself, as above.
+
+Every request must send `Authorization: Bearer <key>`:
+
+```bash
+curl -H "Authorization: Bearer $OS_SECURITY_KEY" http://localhost:7777/sessions
+```
+
+| Response | Cause |
+|----------|-------|
+| `401 Authorization header required` | No `Authorization` header |
+| `401 Invalid authorization format` | Header without the `Bearer ` prefix |
+| `401 Invalid authentication token` | Wrong key |
+
+These routes stay public: `/`, `/health`, `/info`, `/ping`, `/status`, `/ws`, `/workflows/ws`, `/docs`, `/openapi.json`. The same key protects the A2A and MCP interfaces.
+
+## JWT and RBAC
+
+```go
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "rbac-os",
+	Agents: []*agent.Agent{support, billing},
+	JWT: &agnoos.JWTConfig{
+		VerificationKeys: []string{secret},
+		Algorithm:        "HS256",
+		Authorization:    true,
+		VerifyAudience:   true,
+		UserIsolation:    true,
+	},
+	Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+})
+```
+
+The middleware validates the token signature and expiry. With `Authorization: true`, each route also requires the scopes listed in [RBAC](/agent-os/security/rbac). A token without the scope gets `403 Insufficient permissions`.
+
+For RS256 tokens issued by the control plane, put the PEM public key in `VerificationKeys` and leave `Algorithm` at its default (`RS256`).
+
+<CardGroup cols={2}>
+  <Card title="RBAC" icon="lock" href="/agent-os/security/rbac">
+    Scope format, default route mappings, and per-agent permissions.
+  </Card>
+  <Card title="JWT Middleware" icon="key" href="/agent-os/middleware/jwt">
+    Token sources, claims, cookies, and the identity in handlers and tools.
+  </Card>
+</CardGroup>

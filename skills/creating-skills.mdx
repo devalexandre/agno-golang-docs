@@ -1,0 +1,101 @@
+---
+title: Creating Skills
+sidebarTitle: Creating Skills
+description: Write a SKILL.md with valid frontmatter, add reference documents and scripts, and check the folder with ValidateSkillDirectory.
+---
+
+A skill is a directory containing a `SKILL.md` file, with optional `scripts/` and `references/` subdirectories.
+
+```
+code-review/
+├── SKILL.md
+├── scripts/
+│   └── check_style.sh
+└── references/
+    └── style-guide.md
+```
+
+## SKILL.md
+
+`SKILL.md` starts with YAML frontmatter, followed by the instructions in Markdown.
+
+```markdown
+---
+name: code-review
+description: Code review assistance with linting, style checking, and best practices
+license: Apache-2.0
+metadata:
+  version: "1.0.0"
+  author: your-name
+---
+
+# Code Review Skill
+
+When reviewing code:
+
+1. Read the style guide with `Skills_GetReference("code-review", "style-guide.md")`.
+2. Run `Skills_GetScript("code-review", "check_style.sh", execute=true)` on the file.
+3. Report findings as Critical, Important or Suggestion.
+```
+
+The `description` is what the agent sees before loading the skill. Write it so the model can tell when the skill applies.
+
+## Frontmatter fields
+
+| Field | Required | Rules |
+|---|---|---|
+| `name` | Yes | Lowercase letters, digits and hyphens. No leading, trailing or double hyphens. Max 64 characters. Must match the directory name |
+| `description` | Yes | Non-empty. Max 1024 characters |
+| `license` | No | Free-form string |
+| `compatibility` | No | Max 500 characters |
+| `allowed-tools` | No | A space-separated string or a list of strings |
+| `metadata` | No | A map of any values |
+
+Any other top-level field fails validation.
+
+## References
+
+Files in `references/` are listed in the skill summary and read with `Skills_GetReference`. Use them for style guides, API notes or examples the model only needs sometimes. Paths outside `references/` are refused.
+
+## Scripts
+
+Files in `scripts/` are listed in the summary. `Skills_GetScript` returns the content, or runs the script when the model sets `execute=true`.
+
+| Behavior | Detail |
+|---|---|
+| Interpreter | Taken from the shebang line |
+| Working directory | The skill directory |
+| Timeout | `timeout` argument in seconds, default 30 |
+| Result | `stdout`, `stderr` and the return code |
+
+Scripts run on the host with the permissions of the agent process. Only ship scripts you trust, and run untrusted code in a [sandbox](/guardrails/sandbox).
+
+## Validating a skill
+
+`skill.NewLocalSkills` validates every skill it loads by default and fails on the first invalid one. To check a folder yourself:
+
+```go main.go
+package main
+
+import (
+	"fmt"
+
+	"github.com/devalexandre/agno-golang/agno/skill"
+)
+
+func main() {
+	errs := skill.ValidateSkillDirectory("./my-skills/code-review")
+	if len(errs) == 0 {
+		fmt.Println("valid")
+		return
+	}
+	for _, e := range errs {
+		fmt.Println("-", e)
+	}
+}
+```
+
+## Developer Resources
+
+- [Loading skills](/skills/loading-skills)
+- [Sample skills](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/skills/sample_skills)

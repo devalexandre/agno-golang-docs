@@ -1,0 +1,72 @@
+---
+title: Telegram
+description: Send messages and photos and read updates with a Telegram bot.
+---
+
+Send messages and photos and read updates with a Telegram bot. The toolkit is `tools.TelegramTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export TELEGRAM_BOT_TOKEN=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewTelegramTool("")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Send \"Build passed\" to chat 123456789", true, true)
+}
+```
+
+`NewTelegramTool(botToken)` reads `TELEGRAM_BOT_TOKEN` when `botToken` is empty.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewTelegramTool(botToken string)` | `*TelegramTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SendMessage` | Send a text message via Telegram. |
+| `SendPhoto` | Send a photo via Telegram. |
+| `GetUpdates` | Get recent bot updates/messages. |
+
+The model sees each function as `TelegramTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/telegram.go)

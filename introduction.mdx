@@ -1,0 +1,56 @@
+---
+title: Introduction
+sidebarTitle: Introduction
+description: "**Build, run, and manage agentic software in Go.**"
+keywords: [introduction, agno, go, golang]
+mode: "wide"
+---
+
+## What is agno-go
+
+agno-go is the Go port of Agno. Build agents, teams, and workflows in Go. Serve them as an HTTP API with AgentOS. Ship them as a single binary.
+
+```go
+model, _ := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+
+assistant, _ := agent.NewAgent(agent.AgentConfig{
+	Model:                model,
+	Tools:                []toolkit.Tool{tools.NewDuckDuckGoTool()},
+	AddHistoryToMessages: true,
+	Markdown:             true,
+})
+
+assistant.PrintResponse("What's new in Go this month?", true, true)
+```
+
+| Layer | What it does |
+|-------|--------------|
+| **SDK** | Agents, teams, and workflows with memory, knowledge, guardrails, and many model providers and tools |
+| **Runtime** | AgentOS: an HTTP API for your agents, teams, and workflows, with sessions, streaming, and authentication |
+| **Control Plane** | Connect AgentOS to the [AgentOS UI](https://os.agno.com) to test and monitor your system |
+
+## Start Building
+
+| Task | Guide |
+|------|-------|
+| Build and serve a first agent | [Quickstart](/first-agent) |
+| Learn the agent API | [Agents](/agents/overview) |
+| Coordinate several agents | [Teams](/teams/overview) |
+| Chain agents and functions in steps | [Workflows](/workflows/overview) |
+| Serve agents over HTTP | [AgentOS](/agent-os/introduction) |
+
+## Built for Production
+
+- One agent serves many users and sessions concurrently, with per-session history and state.
+- Sessions, memories, and knowledge are stored in your database: SQLite, Postgres, MySQL, MongoDB, Redis, and others.
+- Runs can be cancelled through `context.Context` or by run ID.
+- Hooks and guardrails check input and output before anything is stored.
+- Human-in-the-loop pauses runs for confirmation, user input, or external execution.
+
+## Install
+
+```bash
+go get github.com/devalexandre/agno-golang
+```
+
+Go 1.26 or newer is required. See [getting help](/get-help) for issues and examples.

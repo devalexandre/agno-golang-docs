@@ -1,0 +1,119 @@
+---
+title: Team Human-in-the-Loop
+sidebarTitle: Human-in-the-Loop
+description: "A member tool that needs confirmation pauses the team run; resolve it and continue with Team.ContinueRun."
+---
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/team"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type RefundParams struct {
+	Order string `json:"order" description:"Order ID" required:"true"`
+}
+
+type BillingTool struct{ toolkit.Toolkit }
+
+func (b *BillingTool) Refund(p RefundParams) (interface{}, error) {
+	return "refunded order " + p.Order, nil
+}
+
+func main() {
+	ctx := context.Background()
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"), models.WithAPIKey(os.Getenv("OPENAI_API_KEY")))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	billingTool := &BillingTool{Toolkit: toolkit.NewToolkit()}
+	billingTool.Name, billingTool.Description = "Billing", "Billing operations"
+	billingTool.RegisterWithOptions("Refund", "Refund an order", billingTool, billingTool.Refund, RefundParams{}, toolkit.WithConfirmation())
+
+	billing, err := agent.NewAgent(agent.AgentConfig{
+		Context: ctx, Name: "Billing", Role: "Refund orders", Model: model,
+		Tools: []toolkit.Tool{billingTool},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	support, err := agent.NewAgent(agent.AgentConfig{Context: ctx, Name: "Support", Role: "Write to the customer", Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	desk := team.NewTeam(team.TeamConfig{
+		Context: ctx,
+		Name:    "Support Desk",
+		Mode:    team.CoordinateMode,
+		Model:   model,
+		Members: []*agent.Agent{billing, support},
+	})
+
+	resp, err := desk.Run("Refund order 42 and apologise to the customer")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for resp.IsPaused() {
+		for _, req := range resp.ActiveRequirements() {
+			fmt.Printf("%s wants to run %s %v\n", req.MemberAgentName, req.ToolExecution.ToolName, req.ToolExecution.ToolArgs)
+			if err := req.Confirm(); err != nil {
+				log.Fatal(err)
+			}
+		}
+		resp, err = desk.ContinueRun(ctx, &resp)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+	fmt.Println(resp.Status, resp.TextContent)
+}
+```
+
+## How It Works
+
+1. A member calls a tool registered with `toolkit.WithConfirmation()` (or user input, user feedback or external execution).
+2. The member run pauses. The team run stops there and returns `Status: PAUSED` with the member's `Requirements`.
+3. Each requirement carries `MemberAgentName`, `MemberAgentID` and `MemberRunID`, so you know which member asked.
+4. Resolve the requirements with `Confirm()`, `Reject(note)`, `ProvideUserInput(values)` or `SetExternalExecutionResult(result)`.
+5. `Team.ContinueRun(ctx, run, requirements...)` continues the member run, runs the remaining members and synthesizes as usual. The run may pause again.
+
+## ContinueRun
+
+| Argument | Accepts |
+|----------|---------|
+| `ctx` | Stops the continued run when done. `Team.CancelRun(runID)` also works on it |
+| `run` | The run ID (`string`), or the paused `models.RunResponse` / `*models.RunResponse` with its resolved `Requirements` |
+| `requirements` | Extra resolved requirements, for example when you pass the run ID |
+
+An unknown run ID returns `team.ErrTeamPausedRunNotFound`.
+
+## Mode Behavior
+
+| Mode | After the member continues |
+|------|----------------------------|
+| Route | The member answer is returned |
+| Coordinate | The next members run, then the leader synthesizes |
+| Collaborate (`Async: false`) | The next members run, then conflict check and synthesis |
+| Collaborate (`Async: true`) | Not supported: pauses are not detected in concurrent runs |
+
+<Note>
+The paused team state is kept in memory, in the `Team` value. Continue the run in the same process. The member's own paused state is persisted when the member agent has a `DB`.
+</Note>
+
+## Developer Resources
+
+- [Human-in-the-loop overview](/hitl/overview)
+- [User confirmation](/hitl/user-confirmation)
+- [Team HITL cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/teams/hitl)

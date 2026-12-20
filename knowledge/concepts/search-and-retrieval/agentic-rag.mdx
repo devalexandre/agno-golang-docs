@@ -1,0 +1,100 @@
+---
+title: Agentic RAG
+description: Give an agent search tools over a knowledge base so it decides when and what to search, with EnableUpdateKnowledgeTool or the knowledgetools toolkit.
+keywords: [agentic rag, agentic search, knowledge tools, search_knowledge]
+---
+
+With agentic RAG the model calls a search tool, reads the results and searches again if it needs more. Agno Go offers two toolkits.
+
+```go agentic_rag.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/knowledgetools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "agno_docs",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	kb := knowledge.NewBaseKnowledge("agno_docs", db)
+
+	tools, err := knowledgetools.NewKnowledgeTools(kb,
+		knowledgetools.WithNumDocuments(5),
+		knowledgetools.WithFewShot(""),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Model:        model,
+		Tools:        []toolkit.Tool{tools},
+		Instructions: tools.Instructions,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("How do Agno Go teams use knowledge?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Choosing a Toolkit
+
+| Toolkit | Enable with | Tools | Automatic injection |
+|---------|-------------|-------|---------------------|
+| Built-in knowledge tools | `AgentConfig.Knowledge` plus `EnableUpdateKnowledgeTool: true` | `SearchKnowledge(query, limit)`, `AddKnowledge(content, metadata)` | Yes, `Knowledge` is set |
+| `knowledgetools` | `knowledgetools.NewKnowledgeTools(kb, opts...)` in `AgentConfig.Tools` | `Think`, `SearchKnowledge(query)`, `Analyze` | Only if you also set `Knowledge` |
+
+For agentic RAG only, use `knowledgetools` and leave `AgentConfig.Knowledge` unset. For both injection and on-demand search, set `Knowledge` and enable either toolkit.
+
+`AddKnowledge` lets the agent write to the knowledge base: it stores the content as a new document with the given metadata.
+
+## knowledgetools Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `WithNumDocuments(n)` | `10` | Results per `SearchKnowledge` call |
+| `WithThink(bool)` / `WithSearch(bool)` / `WithAnalyze(bool)` | all `true` | Enable or disable each tool |
+| `WithAll()` | | Enable every tool |
+| `WithInstructions(s)` | `knowledgetools.DefaultInstructions` | Replace the instructions in `tools.Instructions` |
+| `WithFewShot(examples)` | off | Append few-shot examples. `""` uses `knowledgetools.FewShotExamples` |
+| `WithAddInstructions(bool)` | `true` | Value of `tools.AddInstructions` |
+| `WithSessionState(map)` | new map | Back the thought and analysis logs with your map |
+
+`SearchKnowledge` returns the matching documents as JSON. Pass the instructions to the agent yourself, as in the example.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Full example with a PDF | [Agentic RAG with PgVector](/knowledge/agents/agentic-rag-pgvector) |
+| Rerank the tool's results | [Reranking](/knowledge/concepts/search-and-retrieval/reranking) |

@@ -1,0 +1,98 @@
+---
+title: Spotify
+description: Search music, manage playlists and control playback on Spotify.
+---
+
+Search music, manage playlists and control playback on Spotify. The toolkit is `spotify.SpotifyTools`, in package `github.com/devalexandre/agno-golang/agno/tools/spotify`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SPOTIFY_ACCESS_TOKEN=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/spotify"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{spotify.NewSpotifyTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Create a playlist with five upbeat jazz songs", true, true)
+}
+```
+
+The toolkit needs an OAuth access token with the scopes of the operations you use. It does not run the OAuth flow.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `spotify.NewSpotifyTools(opts ...Option)` | `*SpotifyTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAccessToken(tok string)` | Sets the OAuth access token (default SPOTIFY_ACCESS_TOKEN). |
+| `WithAPIKey(tok string)` | Is an alias of WithAccessToken. |
+| `WithDefaultMarket(m string)` | Sets the default market (default "US"). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Sets a custom HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout (default 30s). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchTracks` | Search for tracks on Spotify by name, artist, album, or any combination. Returns tracks with id, name, artists, album, uri, and preview_url. |
+| `SearchPlaylists` | Search for playlists on Spotify by name. Use this to find playlists by name before updating them. |
+| `SearchArtists` | Search for artists on Spotify. Use this to find an artist's ID before getting their top tracks. |
+| `SearchAlbums` | Search for albums on Spotify. Use this to find an album's ID before getting its tracks. |
+| `GetUserPlaylists` | Get the current user's playlists (owned or followed). |
+| `GetTrackRecommendations` | Get track recommendations based on seed tracks, artists, or genres. Must provide at least one seed; maximum 5 seeds total. Supports target_energy, target_valence, target_danceability (0.0-1.0) and target_tempo (BPM). |
+| `GetArtistTopTracks` | Get an artist's top tracks on Spotify. Use search_artists first to get the artist_id. |
+| `GetAlbumTracks` | Get all tracks from an album. Use search_albums first to get the album_id. |
+| `GetMyTopTracks` | Get the current user's most played tracks. Requires the 'user-top-read' scope. |
+| `GetMyTopArtists` | Get the current user's most played artists. Requires the 'user-top-read' scope. |
+| `CreatePlaylist` | Create a new playlist for the current user, optionally adding tracks. |
+| `AddTracksToPlaylist` | Add tracks to an existing playlist. |
+| `GetPlaylist` | Get details of a playlist and optionally its tracks. |
+| `UpdatePlaylistDetails` | Update a playlist's name, description, or visibility. |
+| `RemoveTracksFromPlaylist` | Remove tracks from a playlist. |
+| `GetCurrentUser` | Get the current authenticated user's profile. |
+| `PlayTrack` | Start or resume playback on the user's Spotify. Requires an active Spotify session and the 'user-modify-playback-state' scope. |
+| `GetCurrentlyPlaying` | Get information about the user's current playback state. |
+
+The model sees each function as `spotify_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/spotify)

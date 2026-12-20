@@ -1,0 +1,87 @@
+---
+title: Agent with Storage
+description: "Persist sessions in SQLite so conversations survive restarts."
+mode: wide
+---
+
+Set `DB` to persist each run. With `AddHistoryToMessages`, a run with a known session ID replays the earlier exchanges of that session, even after the process restarts.
+
+<Steps>
+  <Step title="Create the file">
+    ```go agent_with_storage.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+    )
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	dbFile := "tmp/agents.db"
+    	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{DBFile: &dbFile})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	defer db.Close()
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:              context.Background(),
+    		Model:                model,
+    		DB:                   db,
+    		AddHistoryToMessages: true,
+    		NumHistoryRuns:       5,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	session := agent.WithSessionID("trip-planning")
+    	user := agent.WithUserID("ava@example.com")
+
+    	if _, err := ag.Run("I'm planning a trip to Japan in April.", session, user); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	// Same session ID: the agent loads the earlier exchange from the database.
+    	resp, err := ag.Run("Which month did I say I was travelling?", session, user)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    mkdir -p tmp
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run agent_with_storage.go
+    ```
+  </Step>
+</Steps>
+
+## Options
+
+| Field | Description |
+|-------|-------------|
+| `DB` | Any `storage.DB`: SQLite, Postgres, MySQL, MongoDB, Redis, and others. See [database](/database/overview). |
+| `AddHistoryToMessages` | Replay earlier runs of the session to the model |
+| `NumHistoryRuns` | How many earlier runs to replay |
+| `SessionID`, `UserID` | Defaults for every run. Override per run with `agent.WithSessionID` and `agent.WithUserID`. |
+
+The SQLite driver is pure Go (`modernc.org/sqlite`), so no CGO is needed. See [sessions](/sessions/overview).

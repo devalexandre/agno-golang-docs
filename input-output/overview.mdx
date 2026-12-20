@@ -1,0 +1,65 @@
+---
+title: Input and Output
+sidebarTitle: Overview
+description: "Send strings or Go structs to an agent and get text or typed structs back."
+---
+
+Agents accept a string or a Go value as input and return text or a parsed struct as output.
+
+```go
+type SentimentResult struct {
+	Sentiment  string  `json:"sentiment" description:"positive, negative or neutral"`
+	Confidence float64 `json:"confidence" description:"Between 0 and 1"`
+}
+
+ag, _ := agent.NewAgent(agent.AgentConfig{
+	Model:        model,
+	OutputSchema: &SentimentResult{},
+})
+
+resp, _ := ag.Run("I love this product!")
+result := resp.Output.(*SentimentResult)
+fmt.Println(result.Sentiment, result.Confidence)
+```
+
+## Format Types
+
+| Use case | Input | Output |
+|----------|-------|--------|
+| Chat, prototyping | `string` | `resp.TextContent` |
+| Data from an API or database | Struct or map, optionally checked with `InputSchema` | `resp.TextContent` |
+| Data extraction, classification | `string` | Struct via `OutputSchema`, read from `resp.Output` |
+| Pipelines between agents | Struct | Struct |
+
+## String I/O
+
+```go
+resp, err := ag.Run("Summarize the history of Go in three sentences.")
+fmt.Println(resp.TextContent)
+```
+
+## Structured I/O
+
+| Field | Purpose |
+|-------|---------|
+| `InputSchema` | Pointer to a struct. Inputs are converted to it and rejected when they do not fit. |
+| `OutputSchema` | Pointer to a struct or a slice of structs. The answer is parsed into it. |
+| `OutputModel` | A second model that turns the answer into JSON for `OutputSchema` |
+| `ParserModel` | A second model that rewrites the answer |
+
+## Guides
+
+<CardGroup cols={2}>
+  <Card title="Structured Input" icon="arrow-right-to-bracket" iconType="duotone" href="/input-output/structured-input/agent">
+    Pass structs and maps and validate them with InputSchema.
+  </Card>
+  <Card title="Structured Output" icon="arrow-right-from-bracket" iconType="duotone" href="/input-output/structured-output/agent">
+    Parse answers into Go structs and slices.
+  </Card>
+  <Card title="Multimodal Input" icon="images" iconType="duotone" href="/input-output/multimodal">
+    Attach images, audio, video, and files to a run.
+  </Card>
+  <Card title="Output and Parser Models" icon="wand-magic-sparkles" iconType="duotone" href="/input-output/output-model">
+    Use a second model to format or rewrite the answer.
+  </Card>
+</CardGroup>

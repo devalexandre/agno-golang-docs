@@ -1,0 +1,55 @@
+---
+title: Audio Input
+description: Transcribe and summarize a WAV recording with agent.WithAudio and an audio-capable OpenAI model.
+keywords: [audio input, speech to text, WithAudio, gpt-4o-audio-preview]
+---
+
+<Steps>
+  <Step title="Create the file">
+```go audio_input.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-audio-preview"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	listener, err := agent.NewAgent(agent.AgentConfig{Context: context.Background(), Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	data, err := os.ReadFile("recording.wav")
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp, err := listener.Run("Transcribe this recording and summarize it in one sentence.",
+		agent.WithAudio(agent.Audio{Data: data, MimeType: "audio/wav"}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+  </Step>
+  <Step title="Run">
+```bash
+export OPENAI_API_KEY=sk-...
+go run audio_input.go
+```
+  </Step>
+</Steps>
+
+The OpenAI Chat client sends audio as base64 with format `wav` or `mp3`, derived from `MimeType` (`audio/wav`, `audio/mpeg`). An audio `URL` is downloaded first. Gemini models also accept audio.

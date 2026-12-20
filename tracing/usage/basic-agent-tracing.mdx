@@ -1,0 +1,121 @@
+---
+title: Trace an Agent Run
+description: Wrap Agent.Run in an agent.run span carrying the run's tokens, cost, tool calls, and latency.
+keywords: [tracing, agent tracing, opentelemetry, run metrics]
+---
+
+Every agent run fills `RunResponse.RunMetrics` with token counts and cost. Copy them into `tracing.Metrics` and end the span with them.
+
+<Steps>
+  <Step title="Create the file">
+```go traced_agent.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tracing"
+)
+
+// tracedRun runs the agent inside an agent.run span and attaches the run's
+// tokens, cost, tool calls and latency to it.
+func tracedRun(ctx context.Context, a *agent.Agent, name, input string) (models.RunResponse, error) {
+	_, span := tracing.StartAgentRun(ctx, nil, tracing.AgentRun{
+		AgentName: name,
+		Input:     input,
+	})
+
+	start := time.Now()
+	resp, err := a.Run(input)
+
+	m := tracing.Metrics{
+		RunID:     resp.RunID,
+		AgentID:   resp.AgentID,
+		SessionID: resp.SessionID,
+		ToolCalls: int64(len(resp.ToolExecutions)),
+		Duration:  time.Since(start),
+	}
+	if resp.RunMetrics != nil {
+		rm := resp.RunMetrics.Snapshot()
+		m.InputTokens = int64(rm.InputTokens)
+		m.OutputTokens = int64(rm.OutputTokens)
+		m.TotalTokens = int64(rm.TotalTokens)
+		m.CachedTokens = int64(rm.CacheReadTokens)
+		m.ReasoningTokens = int64(rm.ReasoningTokens)
+		if rm.Cost != nil {
+			m.Cost = *rm.Cost
+			m.Currency = tracing.DefaultCurrency
+		}
+	}
+
+	tracing.EndAgentRun(span, m, resp.TextContent, err)
+	return resp, err
+}
+
+func main() {
+	ctx := context.Background()
+
+	tracer, err := tracing.NewOTelTracer(ctx, tracing.OTelConfig{
+		ServiceName: "research-service",
+		Insecure:    true,
+		Batch:       true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	tracing.SetGlobalTracer(tracer)
+	defer tracing.Shutdown(context.Background())
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	researcher, err := agent.NewAgent(agent.AgentConfig{
+		Context: ctx,
+		Name:    "Research Agent",
+		Model:   model,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := tracedRun(ctx, researcher, "Research Agent", "What is OpenTelemetry?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+  </Step>
+  <Step title="Start a collector">
+```bash
+docker run -d --name jaeger -e COLLECTOR_OTLP_ENABLED=true \
+  -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one:latest
+```
+  </Step>
+  <Step title="Run">
+```bash
+export OPENAI_API_KEY=sk-...
+export OTEL_EXPORTER_OTLP_ENDPOINT=localhost:4318
+go run traced_agent.go
+```
+
+Open `http://localhost:16686` and pick the `research-service` service.
+  </Step>
+</Steps>
+
+The span carries `agent.name`, `run.id`, `session.id`, `input.value`, `output.value`, the token counts, `cost`, `tool.call_count`, and `latency.ms`. A failed run also gets `error` and `error.message`.
+
+For a team, set `TeamID` and `TeamName` on `tracing.AgentRun` instead of the agent fields, and call `team.Run`. The span is then named `team.run`. With `WorkflowID` it is named `workflow.run`.
+
+## Developer Resources
+
+- [Tracing overview](/tracing/overview)
+- [cookbook/tracing](https://github.com/devalexandre/agno-golang/tree/main/cookbook/tracing)
+- [cookbook/metrics/run_metrics](https://github.com/devalexandre/agno-golang/tree/main/cookbook/metrics/run_metrics)

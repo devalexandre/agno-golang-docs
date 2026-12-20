@@ -1,0 +1,98 @@
+---
+title: Memory Storage
+description: "Store user memories and session summaries in SQLite, or in any database by implementing memory.MemoryDatabase."
+keywords: [memory storage, sqlite memory, memory database, custom memory backend]
+---
+
+Memories live in a `memory.MemoryDatabase`. The built-in implementation is SQLite (`agno/memory/sqlite`, pure Go, no CGO). For another database, implement the interface.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/memory"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+)
+
+// redisMemoryDB is a custom backend: implement every method of
+// memory.MemoryDatabase and pass it to memory.NewMemory.
+type redisMemoryDB struct{}
+
+var _ memory.MemoryDatabase = (*redisMemoryDB)(nil)
+
+func (r *redisMemoryDB) CreateUserMemory(ctx context.Context, m *memory.UserMemory) error {
+	return nil
+}
+func (r *redisMemoryDB) GetUserMemories(ctx context.Context, userID string) ([]*memory.UserMemory, error) {
+	return nil, nil
+}
+func (r *redisMemoryDB) UpdateUserMemory(ctx context.Context, m *memory.UserMemory) error {
+	return nil
+}
+func (r *redisMemoryDB) DeleteUserMemory(ctx context.Context, memoryID string) error { return nil }
+func (r *redisMemoryDB) ClearUserMemories(ctx context.Context, userID string) error  { return nil }
+func (r *redisMemoryDB) CreateSessionSummary(ctx context.Context, s *memory.SessionSummary) error {
+	return nil
+}
+func (r *redisMemoryDB) GetSessionSummary(ctx context.Context, userID, sessionID string) (*memory.SessionSummary, error) {
+	return nil, nil
+}
+func (r *redisMemoryDB) UpdateSessionSummary(ctx context.Context, s *memory.SessionSummary) error {
+	return nil
+}
+func (r *redisMemoryDB) DeleteSessionSummary(ctx context.Context, userID, sessionID string) error {
+	return nil
+}
+func (r *redisMemoryDB) CreateTables(ctx context.Context) error  { return nil }
+func (r *redisMemoryDB) UpgradeSchema(ctx context.Context) error { return nil }
+func (r *redisMemoryDB) DropTables(ctx context.Context) error    { return nil }
+
+func main() {
+	// Table "user_memories" and "user_memories_summaries" are created if missing.
+	db, err := memorysqlite.NewSqliteMemoryDb("user_memories", "memory.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	_ = memory.NewMemory(nil, db)
+	_ = memory.NewMemory(nil, &redisMemoryDB{})
+}
+```
+
+## SQLite
+
+`memorysqlite.NewSqliteMemoryDb(tableName, dbFile)` opens (or creates) the file and creates two tables if they are missing:
+
+| Table | Content |
+|-------|---------|
+| `<tableName>` | User memories: `id`, `user_id`, `memory`, `input`, `summary`, `created_at`, `updated_at` |
+| `<tableName>_summaries` | Session summaries, one per (`user_id`, `session_id`) |
+
+The parent directory of `dbFile` must exist.
+
+<Note>
+The memory database is separate from the session database in `AgentConfig.DB` (`agno/storage`). The two can point to the same SQLite file with different table names.
+</Note>
+
+## Custom Backend
+
+Implement all methods of `memory.MemoryDatabase` and pass the value to `memory.NewMemory`:
+
+| Group | Methods |
+|-------|---------|
+| User memories | `CreateUserMemory`, `GetUserMemories`, `UpdateUserMemory`, `DeleteUserMemory`, `ClearUserMemories` |
+| Session summaries | `CreateSessionSummary`, `GetSessionSummary`, `UpdateSessionSummary`, `DeleteSessionSummary` |
+| Schema | `CreateTables`, `UpgradeSchema`, `DropTables` |
+
+`CreateUserMemory` should assign an `ID` when it is empty: `memory.Memory.CreateMemory` leaves it to the database.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Use the database from code | [Working with Memories](/memory/working-with-memories/overview) |
+| Session storage | [Database](/database/overview) |

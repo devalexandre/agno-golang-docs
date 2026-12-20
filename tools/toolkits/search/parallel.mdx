@@ -1,0 +1,106 @@
+---
+title: Parallel
+description: Web search, extraction, research tasks and monitors with the Parallel API.
+---
+
+Web search, extraction, research tasks and monitors with the Parallel API. The toolkit is `parallel.ParallelTools`, in package `github.com/devalexandre/agno-golang/agno/tools/parallel`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export PARALLEL_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/parallel"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{parallel.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Search for the latest news about quantum computing", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `parallel.New(opts ...Option)` | `*ParallelTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: PARALLEL_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. GetTaskResult blocks server-side for up to WithDefaultTimeout seconds and uses a longer timeout when needed. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableSearch(v bool)` | Toggles ParallelSearch (default true). |
+| `WithEnableExtract(v bool)` | Toggles ParallelExtract (default true). |
+| `WithEnableTask(v bool)` | Toggles the Task API tools (default false). |
+| `WithEnableMonitor(v bool)` | Toggles the Monitor API tools (default false). |
+| `WithAll()` | Enables every tool. |
+| `WithMaxResults(n int)` | Sets the default search result count (default 10). |
+| `WithMaxCharsPerResult(n int)` | Sets the default excerpt size (default 10000). |
+| `WithMode(m string)` | Sets the search mode: "turbo", "basic" or "advanced" (default). |
+| `WithIncludeDomains(d ...string)` | Restricts search results to these domains. |
+| `WithExcludeDomains(d ...string)` | Excludes these domains from search results. |
+| `WithMaxAgeSeconds(n int)` | Sets the fetch-policy cache age threshold (minimum 600). |
+| `WithDisableCacheFallback(v bool)` | Sets the fetch-policy cache fallback behaviour. |
+| `WithDefaultProcessor(s string)` | Sets the Task API processor (default "base"). |
+| `WithDefaultMonitorProcessor(s string)` | Sets the Monitor API processor: "lite" (default) or "base". |
+| `WithDefaultMonitorFrequency(s string)` | Sets the monitor frequency: "1h", "1d" (default), "1w", "30d". |
+| `WithDefaultTimeout(seconds int)` | Sets the task-result wait in seconds (default 1800). |
+| `WithDefaultOutputSchema(schema interface{})` | Sets the structured-output schema used by tasks and monitors: a string description or a map such as {"type": "auto"}. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ParallelSearch` | Search the web using Parallel's Search API with a natural language objective. You must provide at least one of objective or search_queries. |
+| `ParallelExtract` | Extract content from specific URLs using Parallel's Extract API. |
+| `CreateTask` | Create a research task without waiting for results. Use get_task_result() to retrieve later. Off by default. |
+| `GetTaskStatus` | Check the status of a task without waiting for completion. Off by default. |
+| `GetTaskResult` | Get the result of a task. Blocks until task completes or default_timeout is reached. Off by default. |
+| `CreateMonitor` | Create a monitor to track a search query for changes over time. Off by default. |
+| `GetMonitor` | Retrieve a specific monitor by ID. Off by default. |
+| `UpdateMonitor` | Update a monitor's frequency or query. Cannot update cancelled monitors. Off by default. |
+| `ListMonitors` | List all monitors with optional filters. Off by default. |
+| `GetMonitorEvents` | Get events (changes) detected by a monitor. Off by default. |
+| `CancelMonitor` | Cancel a monitor permanently. This action cannot be undone. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `parallel_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/parallel)

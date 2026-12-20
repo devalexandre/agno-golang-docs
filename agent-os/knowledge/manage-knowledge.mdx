@@ -1,0 +1,136 @@
+---
+title: "Manage Knowledge"
+description: "Serve a knowledge base through AgentOS and upload, list, search, and delete its content over HTTP."
+---
+
+AgentOS finds the knowledge base of each agent (and the ones in `AgentOSOptions.Knowledge`) and serves it under `/knowledge`:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+	"github.com/devalexandre/agno-golang/agno/vectordb/qdrant"
+)
+
+func main() {
+	emb := embedder.NewOllamaEmbedder(
+		embedder.WithOllamaModel("embeddinggemma:latest", 768),
+		embedder.WithOllamaHost("http://localhost:11434"),
+	)
+	vectorDB, err := qdrant.NewQdrant(qdrant.QdrantConfig{
+		Host:       "localhost",
+		Port:       6334,
+		Collection: "docs",
+		Embedder:   emb,
+		SearchType: vectordb.SearchTypeVector,
+		Distance:   vectordb.DistanceCosine,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	docs := knowledge.NewPDFKnowledgeBase("docs", vectorDB)
+
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	assistant, err := agent.NewAgent(agent.AgentConfig{
+		Context:   context.Background(),
+		Name:      "Assistant",
+		Model:     model,
+		Knowledge: docs,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:     "knowledge-os",
+		Agents:   []*agent.Agent{assistant},
+		Settings: &agnoos.AgentOSSettings{Host: "localhost", Port: 7777, EnableCORS: true},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(app.Serve())
+}
+```
+
+`knowledge.NewPDFKnowledgeBase` creates a SQLite contents database (`docs_knowledge.db`) that tracks uploaded content. A knowledge base without a contents database is not served by the `/knowledge` routes.
+
+## Prerequisites
+
+| Service | Used for |
+|---------|----------|
+| Ollama with `embeddinggemma:latest` and `llama3.2:latest` | Embeddings and the agent model |
+| Qdrant on port 6334 (gRPC) | Vector storage |
+
+```bash
+docker run -d -p 6333:6333 -p 6334:6334 qdrant/qdrant
+```
+
+## Add Content
+
+```bash
+# Upload a file
+curl -X POST http://localhost:7777/knowledge/content \
+  -F file=@handbook.pdf -F name="Employee handbook" -F metadata='{"team":"hr"}'
+
+# Load a PDF from a URL
+curl -X POST http://localhost:7777/knowledge/content -F url=https://arxiv.org/pdf/2305.13245.pdf
+
+# Add plain text
+curl -X POST http://localhost:7777/knowledge/content -F text_content="Office hours are 9 to 5."
+```
+
+The request returns at once with status `processing`. The content is chunked and embedded in the background. Check it with `GET /knowledge/content/{content_id}/status`.
+
+| Form field | Description |
+|------------|-------------|
+| `file` | Uploaded file (PDF or text) |
+| `url` | URL to load. PDF URLs go through the PDF reader. |
+| `text_content` | Raw text |
+| `name`, `description` | Display fields. `name` defaults to the file name or URL. |
+| `metadata` | JSON object stored with the content |
+
+## Read and Search
+
+```bash
+curl "http://localhost:7777/knowledge/content?limit=20&page=1"
+
+curl -X POST http://localhost:7777/knowledge/search -H 'Content-Type: application/json' \
+  -d '{"query":"office hours","max_results":5}'
+```
+
+## Several Knowledge Bases
+
+Each knowledge base is identified by the ID of its contents database. With more than one, pass `?db_id=` on content routes and `"db_id"` in the search body. Without it, the request fails with `400`.
+
+## Troubleshooting
+
+| Symptom | Cause |
+|---------|-------|
+| `404` on `/knowledge/content` | No agent or `AgentOSOptions.Knowledge` entry has a knowledge base with a contents database |
+| `knowledge type does not support content management` | Only `PDFKnowledgeBase` and `BaseKnowledge` accept uploads |
+| Status stays `failed` | Read the AgentOS log lines starting with `[KNOWLEDGE]` |
+
+## Not Yet in the Go Port
+
+`POST /knowledge/search` accepts `filters` and `search_type` but ignores them, and `sort_by` on the content list is not applied. Knowledge filters through the API are not available.
+
+## Developer Resources
+
+- [API routes](/agent-os/api/routes#knowledge)
+- [Knowledge](/knowledge/overview)
+- [AgentOS knowledge cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os-example)

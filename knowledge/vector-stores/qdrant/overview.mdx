@@ -1,0 +1,144 @@
+---
+title: Qdrant
+sidebarTitle: Overview
+description: Store knowledge in Qdrant over gRPC, with vector, keyword and hybrid search and Qdrant-specific filters.
+keywords: [qdrant, vector database, hybrid search, filters]
+---
+
+```go qdrant_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb"
+	"github.com/devalexandre/agno-golang/agno/vectordb/qdrant"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := qdrant.NewQdrant(qdrant.QdrantConfig{
+		Host:       "localhost",
+		Port:       6334,
+		Collection: "recipes",
+		Embedder:   embedder.NewOpenAIEmbedder(),
+		SearchType: vectordb.SearchTypeVector,
+		Distance:   vectordb.DistanceCosine,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "1", Content: "Tom Kha Gai is a Thai chicken soup with coconut milk.", Metadata: map[string]interface{}{"cuisine": "thai"}},
+		{ID: "2", Content: "Minestrone is an Italian vegetable soup.", Metadata: map[string]interface{}{"cuisine": "italian"}},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.SearchWithFilters(ctx, "coconut soup", 3, map[string]interface{}{"cuisine": "thai"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -d -p 6333:6333 -p 6334:6334 qdrant/qdrant
+```
+
+The Go client talks to the gRPC port (`6334`). `Create` creates the collection with the embedder's dimensions.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `Host` | `string` | | Qdrant host |
+| `Port` | `int` | | gRPC port, usually `6334` |
+| `Collection` | `string` | `documents` | Collection name |
+| `Embedder` | `embedder.Embedder` | `nil` | Embedder for documents and queries |
+| `SearchType` | `vectordb.SearchType` | `vector` | `vector`, `keyword` (text match on `content`) or `hybrid` (rank-weighted 70% vector, 30% keyword) |
+| `Distance` | `vectordb.Distance` | `cosine` | `cosine`, `l2`/`euclidean` (Euclid) or `max_inner_product`/`dot` (Dot) |
+
+<Note>
+`QdrantConfig` has no API key or TLS option, so Qdrant Cloud clusters that require authentication are not reachable with this store yet.
+</Note>
+
+## Qdrant-Specific Methods
+
+```go qdrant_advanced.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/qdrant"
+)
+
+func main() {
+	ctx := context.Background()
+	db, err := qdrant.NewQdrant(qdrant.QdrantConfig{
+		Host: "localhost", Port: 6334, Collection: "recipes", Embedder: embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := db.SearchWithAdvancedFilters(ctx, "soup", 5, &qdrant.AdvancedFilter{
+		Must:    []qdrant.FilterCondition{{Field: "cuisine", Operator: qdrant.FilterOpIn, Value: []interface{}{"thai", "vietnamese"}}},
+		MustNot: []qdrant.FilterCondition{{Field: "spicy", Operator: qdrant.FilterOpEqual, Value: true}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(results), "results")
+
+	batches, err := db.BatchSearch(ctx, []string{"soup", "noodles"}, 2, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(batches), "result sets")
+
+	if err := db.DeleteByFilter(ctx, map[string]interface{}{"cuisine": "italian"}); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+| Method | Description |
+|--------|-------------|
+| `SearchWithAdvancedFilters(ctx, query, limit, *AdvancedFilter)` | `Must`, `Should` and `MustNot` lists of conditions. Supported operators: `FilterOpEqual`, `FilterOpIn` (value `[]interface{}`) and `FilterOpRange` (value `map[string]interface{}{"gte": float64, "lte": float64}`) |
+| `SearchWithReranking(ctx, query, limit, filters, *RerankingConfig)` | Vector search followed by a lexical-overlap rescoring |
+| `HybridSearchWithSparse(ctx, query, *SparseVector, limit, filters)` | Merge dense results with a sparse-vector query |
+| `BatchSearch(ctx, queries, limit, filters)` | One search per query |
+
+The other `FilterOp` constants are declared but not converted yet: conditions that use them are dropped from the filter. String values match with Qdrant's text match.
+
+| Method | Description |
+|--------|-------------|
+| `BatchUpsert(ctx, docs, batchSize, filters)` | Upsert in batches |
+| `DeleteByFilter(ctx, filters)` | Delete matching points |
+| `UpdatePayload(ctx, filters, payload)` | Set payload fields on matching points |
+| `GetCollectionInfo(ctx)` | Name, vector size, point count and status |
+
+## Developer Resources
+
+- [Qdrant cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/qdrant_advanced)
+- [PDF knowledge with Qdrant](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/knowledge_pdf)

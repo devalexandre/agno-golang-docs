@@ -1,0 +1,141 @@
+---
+title: Hooks
+sidebarTitle: Overview
+description: "Run Go functions before the model sees the input and after it produces the output."
+keywords: [hooks, pre-hooks, post-hooks, validation, transformation]
+---
+
+Hooks are functions that run before and after the model. A pre-run hook can rewrite or reject the input. A post-run hook can rewrite or reject the output.
+
+```go hooks.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/guardrails"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context: context.Background(),
+		Model:   model,
+		PreRunHooks: []agent.Hook{
+			agent.HookFunc(func(ctx context.Context, args *agent.HookArgs) error {
+				args.Input.Content = strings.TrimSpace(args.Input.Content)
+				return nil
+			}),
+		},
+		PostRunHooks: []agent.Hook{
+			agent.HookFunc(func(ctx context.Context, args *agent.HookArgs) error {
+				if strings.TrimSpace(args.Output.TextContent) == "" {
+					return guardrails.NewOutputCheckError("empty answer", guardrails.TriggerOutputNotAllowed, nil)
+				}
+				return nil
+			}),
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("   What is a mutex?   ")
+	if ce, ok := guardrails.AsCheckError(err); ok {
+		fmt.Println("blocked:", ce.Message)
+		return
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Hook Types
+
+| Field | Signature | Error behavior |
+|-------|-----------|----------------|
+| `PreRunHooks` | `agent.Hook` | A `*guardrails.CheckError` aborts the run. Other errors are logged and the run continues. |
+| `PostRunHooks` | `agent.Hook` | Same as `PreRunHooks` |
+| `PreHooks` | `func(ctx context.Context, input interface{}) error` | Any error aborts the run |
+| `PostHooks` | `func(ctx context.Context, output *models.RunResponse) error` | Any error aborts the run |
+
+`agent.Hook` is an interface with one method, `RunHook(ctx context.Context, args *agent.HookArgs) error`. Wrap a function with `agent.HookFunc`.
+
+## When Hooks Run
+
+1. `PreHooks`, with the raw input passed to `Run`
+2. `PreRunHooks`, with the input as text
+3. `InputGuardrails`
+4. The model and tool calls
+5. `OutputGuardrails`
+6. `PostHooks`
+7. `PostRunHooks`
+8. The run is stored and added to history
+
+A rejected run is not stored. A rewritten input or output is what the model, the history, and the database see.
+
+## HookArgs
+
+| Field | Pre-run | Post-run | Description |
+|-------|---------|----------|-------------|
+| `Agent` | Yes | Yes | The run's copy of the agent |
+| `RunID`, `SessionID`, `UserID` | Yes | Yes | Identifiers of the run |
+| `Input` | Yes | | `*guardrails.Input`. Set `Input.Content` to rewrite a string input. |
+| `RawInput` | Yes | | The value passed to `Run` |
+| `Output` | | Yes | `*models.RunResponse`. Change `Output.TextContent` in place. |
+| `Metadata` | Yes | | Metadata from `agent.WithMetadata` |
+
+Rewriting `Input.Content` replaces the prompt only when the run input is a string. For struct inputs, the hook can inspect the text but not replace the input.
+
+## Rejecting a Run
+
+Return a `*guardrails.CheckError` to stop the run:
+
+```go
+return guardrails.NewInputCheckError("input too short", guardrails.TriggerValidationFailed, nil)
+return guardrails.NewOutputCheckError("answer has no sources", guardrails.TriggerValidationFailed, nil)
+```
+
+`Run` returns the error. Read it with `guardrails.AsCheckError(err)`, which gives the `Stage`, `Trigger`, `Message`, and `Guardrail` name.
+
+## Hook Helpers
+
+| Helper | Description |
+|--------|-------------|
+| `agent.HookFunc(fn)` | Adapts a function to `agent.Hook` |
+| `agent.GuardrailHook(g)` | Runs a guardrail as a hook. Any rejection blocks the run. |
+| `agent.GuardrailHooks(gs...)` | Adapts several guardrails |
+| `agent.BackgroundHook(h)` | Runs `h` in a goroutine with a copy of the arguments. Never blocks or aborts the run. |
+
+Use `BackgroundHook` for logging, analytics, and notifications. Do not wrap guardrails or validators in it: they could not stop the run.
+
+## Streaming
+
+Hooks run in `RunStream` too. Without output guardrails, the answer is streamed live, so a post-run hook that rejects the output ends the run with an error after the callback has received the text. Wrap the check with `agent.GuardrailHook` to hold the stream until it approves.
+
+## Examples
+
+| Task | Guide |
+|------|-------|
+| Reject invalid input | [Input validation](/hooks/usage/agent/input-validation-pre-hook) |
+| Rewrite input | [Input transformation](/hooks/usage/agent/input-transformation-pre-hook) |
+| Reject bad output | [Output validation](/hooks/usage/agent/output-validation-post-hook) |
+| Rewrite output | [Output transformation](/hooks/usage/agent/output-transformation-post-hook) |
+
+## Developer Resources
+
+- [Guardrails](/guardrails/overview)
+- [Run hooks example](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/run_hooks)
+- [Tool hooks example](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/tool_hooks)

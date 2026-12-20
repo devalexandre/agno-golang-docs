@@ -1,0 +1,168 @@
+---
+title: Tool Result Compression
+sidebarTitle: Overview
+description: "Shrink long tool results with a cheaper model before the main model reads them, keeping numbers, dates, names and IDs."
+keywords: [compression, tool results, context, tokens, compression manager]
+---
+
+**A `compression.Manager` rewrites long tool results into their essential facts with a model you choose, usually a cheaper one.**
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/compression"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type newsTool struct{ toolkit.Toolkit }
+
+type searchParams struct {
+	Topic string `json:"topic" description:"Topic to search" required:"true"`
+}
+
+func (n *newsTool) Search(p searchParams) (interface{}, error) {
+	return "... a long page of search results about " + p.Topic + " ...", nil
+}
+
+func main() {
+	apiKey := os.Getenv("OPENAI_API_KEY")
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"), models.WithAPIKey(apiKey))
+	if err != nil {
+		log.Fatal(err)
+	}
+	cheap, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"), models.WithAPIKey(apiKey))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	news := &newsTool{Toolkit: toolkit.NewToolkit()}
+	news.Name = "news"
+	news.Register("search", "Search recent news about a topic", news, news.Search, searchParams{})
+
+	manager := compression.NewManager(cheap)
+	manager.MinChars = 1000 // compress results longer than 1000 characters
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:            context.Background(),
+		Model:              model,
+		Tools:              []toolkit.Tool{news},
+		CompressionManager: manager,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("What did OpenAI announce this month?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+	fmt.Println(manager.Stats()) // tool_results_compressed, original_size, compressed_size
+}
+```
+
+Every tool of the agent is wrapped. When a tool result is longer than `MinChars` (non-string results are measured as JSON), the compression model rewrites it before it is added to the conversation. Shorter results pass through unchanged.
+
+## Options
+
+`compression.NewManager(model)` sets the defaults below. Change the fields on the returned value.
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Model` | | Model that compresses |
+| `CompressToolResults` | `true` | Turns compression on or off |
+| `MinChars` | 2000 | Results at or under this length are not compressed |
+| `Instructions` | `compression.DefaultCompressionPrompt` | System prompt of the compression call |
+| `ToolResultsLimit` | 3 | Transcript mode: compress once this many uncompressed tool results exist |
+| `TokenLimit`, `CountTokens` | 0, nil | Transcript mode: compress once the transcript reaches this many tokens, counted by `CountTokens` |
+
+The default prompt keeps numbers, dates, entities, URLs and IDs, and drops introductions, hedging, formatting and repetition.
+
+`Stats()` returns `tool_results_compressed`, `original_size` and `compressed_size`. The compression model's tokens appear under `compression_model` in the [run metrics](/sessions/metrics/overview).
+
+When the compression call fails, the original result is kept.
+
+## Compress a Transcript
+
+The manager also works on a message list, outside an agent:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/compression"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	ctx := context.Background()
+
+	cheap, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	manager := compression.NewManager(cheap)
+
+	id := func(s string) *string { return &s }
+	transcript := []models.Message{
+		{Role: models.TypeUserRole, Content: "Compare the three reports"},
+		{Role: models.TypeToolRole, ToolCallID: id("1"), Content: "Report A says revenue grew 12% in 2025 according to analysts."},
+		{Role: models.TypeToolRole, ToolCallID: id("2"), Content: "Report B notes 3 new products launched in Q3."},
+		{Role: models.TypeToolRole, ToolCallID: id("3"), Content: "Report C counts 1500 employees as of Jan 2026."},
+	}
+
+	// True once ToolResultsLimit (default 3) uncompressed tool results exist.
+	if manager.ShouldCompress(transcript) {
+		manager.Compress(ctx, transcript, nil) // rewrites the tool messages in place
+	}
+	for _, m := range transcript[1:] {
+		fmt.Println(m.Content)
+	}
+
+	// Compress a single text.
+	short, err := manager.CompressText(ctx, "web_search", "... a long tool result ...", nil)
+	if err != nil {
+		log.Println(err) // the original text is returned on failure
+	}
+	fmt.Println(short)
+}
+```
+
+| Method | Description |
+|--------|-------------|
+| `ShouldCompress(messages)` | True when the uncompressed tool messages reach `ToolResultsLimit`, or the transcript reaches `TokenLimit` |
+| `Compress(ctx, messages, runMetrics)` | Compresses every uncompressed tool message in place |
+| `CompressText(ctx, toolName, content, runMetrics)` | Compresses one text |
+
+## Choosing a Strategy
+
+| Problem | Feature |
+|---------|---------|
+| Tool results are long but mostly noise | Compression |
+| Tool results are long and every line may matter (logs, CSV, JSON) | [Offloading](/compression/offload) |
+| The conversation itself outgrows the context window | [Compaction](/compression/compaction) |
+
+Compression and offloading can be combined: results are compressed first, and what is still over the offload threshold is offloaded.
+
+<Note>
+`AgentConfig.EnableSemanticCompression` is a different feature: it shortens the agent's own instructions and context, not tool results.
+</Note>

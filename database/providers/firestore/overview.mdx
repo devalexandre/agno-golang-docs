@@ -1,0 +1,103 @@
+---
+title: Firestore
+sidebarTitle: Overview
+description: "Store agent sessions, runs and approvals in Google Cloud Firestore with firestore.New."
+---
+
+`firestore.New` talks to the Firestore REST API. It needs no gRPC SDK and works with the Firestore emulator.
+
+## Setup
+
+Use Application Default Credentials, or run the emulator:
+
+```bash
+gcloud emulators firestore start --host-port=localhost:8080
+export FIRESTORE_EMULATOR_HOST=localhost:8080 GOOGLE_CLOUD_PROJECT=demo
+```
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/firestore"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := firestore.New(ctx, firestore.Config{ProjectID: "my-project"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Config
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `ProjectID` | `GOOGLE_CLOUD_PROJECT` | GCP project |
+| `Database` | `"(default)"` | Firestore database ID |
+| `Prefix` | `"agno"` | Collection name prefix |
+| `HTTPClient` | Application Default Credentials | Authenticated `*http.Client` |
+| `Endpoint` | `https://firestore.googleapis.com/v1`, or the emulator | API base URL |
+
+## Storage Layout
+
+Each collection maps to the Firestore collection `{prefix}_{collection}`.
+
+The store implements `storage.DB`, `storage.Storage`, `storage.SessionSearcher`, `storage.MetricsStore`, `storage.KnowledgeStorage` and `approval.Store`. See [Session Search](/database/session-search) and [Metrics](/database/metrics).
+
+## Teams
+
+Create a second store in team mode and pass it as `TeamConfig.Storage`:
+
+```go
+teamDB, err := firestore.New(ctx, firestore.Config{ProjectID: "my-project"}, kvstore.WithMode(storage.TeamMode))
+```
+
+Import `github.com/devalexandre/agno-golang/agno/storage` and `github.com/devalexandre/agno-golang/agno/storage/kvstore`. See [Session Storage](/database/session-storage#teams).
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/firestore)

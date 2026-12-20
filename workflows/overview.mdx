@@ -1,0 +1,152 @@
+---
+title: What are Workflows?
+description: "Workflows orchestrate agents, teams, and Go functions through defined steps for repeatable tasks."
+mode: wide
+---
+
+A workflow runs agents, teams, and Go functions as a list of steps. Steps run in order, in parallel, in loops, or behind a condition or router. Each step sees the output of the steps before it.
+
+<img
+  className="block dark:hidden"
+  src="/images/workflows-flow-light.png"
+  alt="Workflows flow diagram"
+/>
+
+<img
+  className="hidden dark:block"
+  src="/images/workflows-flow.png"
+  alt="Workflows flow diagram"
+/>
+
+## Your First Workflow
+
+A workflow that researches a topic and writes an article about it:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	researcher, err := agent.NewAgent(agent.AgentConfig{
+		Name:         "Researcher",
+		Model:        model,
+		Instructions: "Find relevant information about the topic.",
+		Tools:        []toolkit.Tool{tools.NewDuckDuckGoTool()},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	writer, err := agent.NewAgent(agent.AgentConfig{
+		Name:         "Writer",
+		Model:        model,
+		Instructions: "Write a clear, engaging article based on the research.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	research, err := v2.NewStep(v2.WithName("research"), v2.WithAgent(researcher))
+	if err != nil {
+		log.Fatal(err)
+	}
+	// An agent step receives the workflow input, not the previous step's output.
+	// A function step builds the writer's prompt from the research.
+	write, err := v2.NewStep(v2.WithName("write"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		resp, err := writer.Run(fmt.Sprintf("Topic: %s\n\nResearch:\n%v", in.GetMessageAsString(), in.PreviousStepContent))
+		if err != nil {
+			return nil, err
+		}
+		return &v2.StepOutput{Content: resp.TextContent}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Content Creation"),
+		v2.WithWorkflowSteps([]*v2.Step{research, write}),
+	)
+
+	resp, err := workflow.Run(context.Background(), "Write an article about AI trends")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+Install the module and set your key:
+
+```bash
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=sk-***
+go run main.go
+```
+
+## When to Use Workflows
+
+| Use | When |
+|-----|------|
+| Workflow | The steps are known up front, and you want the same order on every run |
+| [Team](/teams/overview) | Agents should decide among themselves who does what |
+| Single agent | One model with tools can do the whole task |
+
+## What Can Be a Step?
+
+| Step type | How to create it |
+|-----------|------------------|
+| Agent | `v2.NewStep(v2.WithAgent(a))` |
+| Team | `v2.NewStep(v2.WithTeam(t))` |
+| Go function | `v2.NewStep(v2.WithExecutor(fn))`, or `fn` itself as a `v2.ExecutorFunc` |
+| Parallel, Condition, Loop, Router | `v2.NewParallel`, `v2.NewCondition`, `v2.NewLoop`, `v2.NewRouter` |
+
+## Guides
+
+<CardGroup cols={3}>
+  <Card
+    title="Build Workflows"
+    icon="wrench"
+    iconType="duotone"
+    href="/workflows/building-workflows"
+  >
+    Define steps, inputs, and outputs.
+  </Card>
+  <Card
+    title="Run Workflows"
+    icon="user-robot"
+    iconType="duotone"
+    href="/workflows/running-workflows"
+  >
+    Execute workflows, read events, and cancel runs.
+  </Card>
+  <Card
+    title="Workflow Patterns"
+    icon="diagram-project"
+    iconType="duotone"
+    href="/workflows/workflow-patterns/overview"
+  >
+    Sequential, parallel, conditional, loop, and router workflows.
+  </Card>
+</CardGroup>
+
+## Developer Resources
+
+- Package: `github.com/devalexandre/agno-golang/agno/workflow/v2`
+- Cookbook: `cookbook/workflow_prompt`, `cookbook/flow`, `cookbook/durable_workflow`

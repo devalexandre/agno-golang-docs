@@ -1,0 +1,98 @@
+---
+title: Access Previous Step Outputs
+sidebarTitle: Access Previous Steps
+description: "Read the output of any earlier step by name with StepInput.GetStepContent and PreviousStepOutputs."
+---
+
+A step reads earlier results from its `*v2.StepInput`: the step just before through `PreviousStepContent`, any named step through `GetStepContent`.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func step(name string, fn v2.ExecutorFunc) *v2.Step {
+	s, err := v2.NewStep(v2.WithName(name), v2.WithExecutor(fn))
+	if err != nil {
+		log.Fatal(err)
+	}
+	return s
+}
+
+func main() {
+	news := step("news", func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: "3 HackerNews stories about " + in.GetMessageAsString()}, nil
+	})
+	web := step("web", func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: "5 web results about " + in.GetMessageAsString()}, nil
+	})
+	report := step("report", func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: fmt.Sprintf(
+			"Report on %s\n- news: %v\n- web: %v\n- just before: %v",
+			in.GetMessageAsString(),
+			in.GetStepContent("news"),
+			in.GetStepContent("web"),
+			in.PreviousStepContent,
+		)}, nil
+	})
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Research Report"),
+		v2.WithWorkflowSteps([]*v2.Step{news, web, report}),
+	)
+	resp, err := workflow.Run(context.Background(), "AI agents")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+## Accessors
+
+| Accessor | Returns |
+|----------|---------|
+| `in.PreviousStepContent` | `Content` of the step that ran just before |
+| `in.GetStepContent(name)` | `Content` of the named step, or `nil` |
+| `in.GetStepOutput(name)` | The full `*v2.StepOutput` of the named step, or `nil` |
+| `in.PreviousStepOutputs` | `map[string]*v2.StepOutput` of every earlier step |
+| `in.GetAllPreviousContent()` | All earlier contents as one string, each under a `=== name ===` header. Map order, so not in run order |
+
+## Parallel Outputs
+
+`GetStepContent` on a `Parallel` returns a `map[string]interface{}` of member name to content:
+
+```go
+analyze := v2.NewParallel(
+	v2.WithParallelName("analyze"),
+	v2.WithParallelSteps(sentiment, keywords),
+)
+
+summary := func(in *v2.StepInput) (*v2.StepOutput, error) {
+	results := in.GetStepContent("analyze").(map[string]interface{})
+	return &v2.StepOutput{Content: fmt.Sprintf("sentiment=%v keywords=%v", results["sentiment"], results["keywords"])}, nil
+}
+```
+
+Members without a name are keyed `<parallel name>_func_<index>` for functions and `<parallel name>_step_<index>` otherwise.
+
+## Names Inside Containers
+
+| Container | Key of a member's output, seen by later members of the same container |
+|-----------|-----------------------------------------------------------------------|
+| `Condition` | `<step name>_then` or `<step name>_else` |
+| `Router` | `<step name>_<route name>` |
+| `Loop` | `<step name>_iteration_<n>`, and `<loop name>_iteration_<n>` for each iteration's result |
+
+After the container finishes, steps that follow see one output under the container's name. Name your steps and containers: unnamed function steps get the name `ExecutorFunc`.
+
+## Developer Resources
+
+- [Building workflows](/workflows/building-workflows)
+- [Parallel workflow](/workflows/workflow-patterns/parallel-workflow)

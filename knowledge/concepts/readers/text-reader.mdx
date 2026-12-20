@@ -1,0 +1,45 @@
+---
+title: Text Reader
+description: Read plain-text files as one document with reader.TextReader.
+keywords: [text, txt, reader]
+---
+
+`TextReader` returns the whole file as one document.
+
+```go text_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewTextReader()
+
+	docs, err := r.Read(ctx, "notes/meeting.txt")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Name, len(d.Content))
+	}
+}
+```
+
+Split long files with [recursive](/knowledge/concepts/chunking/recursive-chunking) or [fixed-size](/knowledge/concepts/chunking/fixed-size-chunking) chunking.
+
+## Options
+
+`NewTextReader()` takes no options. Supported extensions: `.txt`, `.text`, `.log`.
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Readers overview](/knowledge/concepts/readers/overview)

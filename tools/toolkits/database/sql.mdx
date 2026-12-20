@@ -1,0 +1,90 @@
+---
+title: SQL
+description: List tables, describe them and run SQL on any database/sql connection.
+---
+
+List tables, describe them and run SQL on any database/sql connection. The toolkit is `sqltools.SQLTools`, in package `github.com/devalexandre/agno-golang/agno/tools/sqltools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export DATABASE_URL=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/sqltools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	_ "github.com/lib/pq"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk, err := sqltools.NewSQLToolsFromDSN("postgres", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Which customer spent the most?", true, true)
+}
+```
+
+Import the driver you need (`github.com/lib/pq`, `github.com/go-sql-driver/mysql`, `modernc.org/sqlite`, ...) and either pass a driver name and DSN to `NewSQLToolsFromDSN` or an open `*sql.DB` to `NewSQLTools`. The dialect is detected from the driver; set it with `WithDialect` when detection fails. `DATABASE_URL` is the variable the example reads; the toolkit does not read the environment.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `sqltools.NewSQLTools(db *sql.DB, opts ...Option)` | `*SQLTools` |
+| `sqltools.NewSQLToolsFromDSN(driverName, dsn string, opts ...Option)` | `(*SQLTools, error)` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithDialect(d string)` | Sets the dialect (postgres, mysql, sqlite). Auto-detected from the driver when empty. |
+| `WithSchema(schema string)` | Sets the schema used by ListTables/DescribeTable. |
+| `WithTables(t map[string]interface{})` | Provides a fixed table description returned by ListTables. |
+| `WithListTables(b bool)` | Toggles ListTables (default true). |
+| `WithDescribeTable(b bool)` | Toggles DescribeTable (default true). |
+| `WithRunSQLQuery(b bool)` | Toggles RunSQLQuery (default true). |
+| `WithAll()` | Enables every method. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListTables` | Use this function to get a list of table names in the database. |
+| `DescribeTable` | Use this function to describe a table. |
+| `RunSQLQuery` | Use this function to run a SQL query and return the result (JSON rows). The result may be empty if the query does not return any data. |
+
+The model sees each function as `sql_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/sqltools)

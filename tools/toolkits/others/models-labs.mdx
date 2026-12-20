@@ -1,0 +1,84 @@
+---
+title: ModelsLab
+description: Generate video, images and audio with ModelsLab.
+---
+
+Generate video, images and audio with ModelsLab. The toolkit is `modelslabs.ModelsLabTools`, in package `github.com/devalexandre/agno-golang/agno/tools/modelslabs`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export MODELS_LAB_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/modelslabs"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{modelslabs.NewModelsLabTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Generate a short video of a city at night", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `modelslabs.NewModelsLabTools(opts ...Option)` | `*ModelsLabTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default MODELS_LAB_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout (default 120s). |
+| `WithWaitForCompletion(on bool)` | Polls until the media is ready (default false). |
+| `WithAddToETA(s int)` | Adds seconds to the reported ETA when waiting (default 15). |
+| `WithMaxWaitTime(s int)` | Caps the wait in seconds (default 60). |
+| `WithFileType(f FileType)` | Selects the output type (default mp4). |
+| `WithModelID(id string)` | Overrides the model id. |
+| `WithSize(w, h int)` | Sets width and height (default 512x512). |
+| `WithPollInterval(d time.Duration)` | Sets the wait between fetch attempts (default 1s). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GenerateMedia` | Generate media (video, image, or audio) given a prompt. |
+
+The model sees each function as `models_labs_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/modelslabs)

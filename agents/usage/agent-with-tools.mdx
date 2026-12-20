@@ -1,0 +1,91 @@
+---
+title: Agent with Tools
+description: "Give an agent a custom Go toolkit it can call."
+mode: wide
+---
+
+A tool is a method on a type that embeds `toolkit.Toolkit`. The parameter struct becomes the JSON schema the model sees; `description` tags document each field.
+
+<Steps>
+  <Step title="Create the file">
+    ```go agent_with_tools.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    type WeatherTools struct {
+    	toolkit.Toolkit
+    }
+
+    type GetWeatherParams struct {
+    	City string `json:"city" description:"City name, e.g. Lisbon"`
+    }
+
+    func (w *WeatherTools) GetWeather(params GetWeatherParams) (string, error) {
+    	return fmt.Sprintf("It is 21°C and sunny in %s.", params.City), nil
+    }
+
+    func NewWeatherTools() *WeatherTools {
+    	w := &WeatherTools{Toolkit: toolkit.NewToolkit()}
+    	w.Name = "weather"
+    	w.Description = "Look up the current weather"
+    	w.Register("GetWeather", "Get the current weather for a city", w, w.GetWeather, GetWeatherParams{})
+    	return w
+    }
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:       context.Background(),
+    		Model:         model,
+    		Tools:         []toolkit.Tool{NewWeatherTools()},
+    		Instructions:  "Use the weather tool to answer weather questions.",
+    		ShowToolsCall: true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("Should I take an umbrella in Lisbon today?")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run agent_with_tools.go
+    ```
+  </Step>
+</Steps>
+
+## How It Works
+
+| Piece | Role |
+|-------|------|
+| `toolkit.NewToolkit()` | Creates the method registry |
+| `Name`, `Description` | Set before `Register`. Methods are exposed as `<Name>_<Method>`, here `weather_GetWeather`. |
+| `Register(method, description, receiver, fn, params)` | Registers `fn`. The `params` struct generates the schema. |
+| Method signature | `func(Params) (T, error)` or `func(context.Context, Params) (T, error)` |
+
+Built-in toolkits live in `agno/tools`, for example `tools.NewDuckDuckGoTool()`. See [Tools](/tools/overview).

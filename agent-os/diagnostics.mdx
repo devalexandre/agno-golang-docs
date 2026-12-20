@@ -1,0 +1,70 @@
+---
+title: "Diagnostics"
+description: "Check the AgentOS database, auth settings, components, knowledge, and environment variables without calling a model."
+---
+
+`RunDiagnostics` checks the configuration before you serve traffic. It never calls a model:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+)
+
+func main() {
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:     "diagnostics-os",
+		Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	report := app.RunDiagnostics(context.Background(), "OPENAI_API_KEY")
+	out, _ := json.MarshalIndent(report, "", "  ")
+	fmt.Println(string(out))
+	if report.Status == agnoos.DiagnosticFail {
+		log.Fatal("diagnostics failed")
+	}
+
+	log.Fatal(app.Serve())
+}
+```
+
+The same report is served at `GET /diagnostics`:
+
+```bash
+curl "http://localhost:7777/diagnostics?required_env=OPENAI_API_KEY,DATABASE_URL"
+```
+
+With JWT RBAC on, the route requires `config:read`.
+
+## Checks
+
+| Check | Evidence | What it verifies |
+|-------|----------|------------------|
+| `database` | live | A session read against the AgentOS database |
+| `authorization` | configuration | Security key and JWT settings |
+| `components` | configuration | Agent, team, and workflow IDs |
+| `knowledge` | configuration | Knowledge bases and their contents databases |
+| `interfaces` | configuration | Number of configured interfaces |
+| `env:<NAME>` | configuration | Each required environment variable is set |
+
+Each check has a `status` of `PASS`, `WARN`, `FAIL`, or `SKIP`. The report `status` is the worst one. Constants: `agnoos.DiagnosticPass`, `DiagnosticWarn`, `DiagnosticFail`, `DiagnosticSkip`.
+
+Reports never contain secrets. Environment checks say only `Set` or `Not set`.
+
+## Use It As a Readiness Probe
+
+Point a container readiness check at `/diagnostics` and fail the probe when `status` is `FAIL`. Keep `/health` for liveness.
+
+## Developer Resources
+
+- [Diagnostics cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/diagnostics)
+- [Startup and shutdown](/agent-os/lifespan)

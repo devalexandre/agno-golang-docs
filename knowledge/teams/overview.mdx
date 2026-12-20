@@ -1,0 +1,95 @@
+---
+title: Teams with Knowledge
+sidebarTitle: Overview
+description: Give team members their own knowledge bases so the team leader can delegate questions to the member that holds the answer.
+keywords: [knowledge, team, rag, multi-agent]
+---
+
+In Agno Go, knowledge belongs to agents. A team uses knowledge through its members: each member gets a knowledge base, and the leader delegates to the member whose role matches the question.
+
+```go team_with_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/team"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "agno_docs",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	kb := knowledge.NewBaseKnowledge("agno_docs", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "d1", Content: "Agno Go teams run in route, coordinate or collaborate mode."},
+		{ID: "d2", Content: "Agno Go agents take a Knowledge field that accepts any knowledge.Knowledge."},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	researcher, err := agent.NewAgent(agent.AgentConfig{
+		Context:   ctx,
+		Name:      "Docs Researcher",
+		Role:      "Answer questions about Agno Go from the documentation",
+		Model:     model,
+		Knowledge: kb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	docsTeam := team.NewTeam(team.TeamConfig{
+		Context: ctx,
+		Name:    "Docs Team",
+		Mode:    team.RouteMode,
+		Model:   model,
+		Members: []*agent.Agent{researcher},
+	})
+
+	resp, err := docsTeam.Run("Which modes can an Agno Go team run in?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+`TeamConfig` has no `Knowledge` field. Attach knowledge bases to members, or give the leader tools that search a knowledge base (for example `knowledgetools.NewKnowledgeTools(kb)` in `TeamConfig.Tools`).
+
+## Patterns
+
+| Pattern | Setup |
+|---------|-------|
+| One shared knowledge base | Pass the same knowledge base to several members |
+| One knowledge base per domain | Give each member its own knowledge base and a role that names the domain. See [Distributed RAG](/knowledge/teams/distributed-rag-pgvector) |
+| Leader searches directly | Add `knowledgetools` to `TeamConfig.Tools` |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Split knowledge across members | [Distributed RAG with PgVector](/knowledge/teams/distributed-rag-pgvector) |
+| Configure members | [Agents with knowledge](/knowledge/agents/overview) |
+| Team modes | [Teams overview](/teams/overview) |

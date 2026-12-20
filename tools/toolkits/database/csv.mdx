@@ -1,0 +1,81 @@
+---
+title: CSV
+description: List, read, inspect and query CSV files with SQL.
+---
+
+List, read, inspect and query CSV files with SQL. The toolkit is `csvtools.CsvTools`, in package `github.com/devalexandre/agno-golang/agno/tools/csvtools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/csvtools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{csvtools.NewCsvTools([]string{"movies.csv"})},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What is the average rating of movies released after 1990?", true, true)
+}
+```
+
+`QueryCsvFile` loads the CSV into an in-memory SQLite database (`modernc.org/sqlite`, pure Go), so queries must be valid SQLite SQL. Column types (INTEGER, REAL or TEXT) are detected automatically.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `csvtools.NewCsvTools(csvs []string, opts ...Option)` | `*CsvTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithRowLimit(n int)` | Sets the default row limit for ReadCsvFile. |
+| `WithReadCsvFile(b bool)` | Toggles ReadCsvFile (default true). |
+| `WithListCsvFiles(b bool)` | Toggles ListCsvFiles (default true). |
+| `WithGetColumns(b bool)` | Toggles GetColumns (default true). |
+| `WithQueryCsvFile(b bool)` | Toggles QueryCsvFile (default true). |
+| `WithAll()` | Enables every method. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ReadCsvFile` | Use this function to read the contents of a csv file `name` without the extension. |
+| `ListCsvFiles` | Returns a list of available csv files. |
+| `GetColumns` | Use this function to get the columns of the csv file `csv_name` without the extension. |
+| `QueryCsvFile` | Use this function to run a SQL query on csv file `csv_name` without the extension. The table name is the name of the csv file without the extension. The SQL query should be valid SQLite SQL. Always wrap column names with double quotes if they contain spaces or special characters. Use single quotes for string values. |
+
+The model sees each function as `csv_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/csvtools)

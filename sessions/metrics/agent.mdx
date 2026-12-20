@@ -1,0 +1,94 @@
+---
+title: Agent Metrics
+sidebarTitle: Agent
+description: "Read the tokens, cost and duration of each agent run, per model type, and sum them per session."
+keywords: [agent metrics, tokens, cost, run metrics, session metrics]
+mode: wide
+---
+
+<Steps>
+  <Step title="Create the program">
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/metrics"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Context: context.Background(), Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	var session metrics.SessionMetrics
+	for _, q := range []string{"What is the capital of Brazil?", "And its population?"} {
+		resp, err := ag.Run(q)
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		rm := resp.RunMetrics
+		fmt.Printf("input=%d output=%d total=%d duration=%s\n",
+			rm.InputTokens, rm.OutputTokens, rm.TotalTokens, rm.Duration)
+		if rm.Cost != nil {
+			fmt.Printf("cost=%.6f\n", *rm.Cost)
+		}
+
+		// Per model type: model, output_model, compression_model, ...
+		for modelType, entries := range rm.Snapshot().Details {
+			for _, e := range entries {
+				fmt.Printf("  %s %s/%s total=%d\n", modelType, e.Provider, e.ID, e.TotalTokens)
+			}
+		}
+
+		session.AccumulateFromRun(rm)
+	}
+	fmt.Printf("session total=%d\n", session.TotalTokens)
+}
+```
+  </Step>
+  <Step title="Set your API key">
+```bash
+export OPENAI_API_KEY=sk-***
+```
+  </Step>
+  <Step title="Run">
+```bash
+go run main.go
+```
+  </Step>
+</Steps>
+
+## What to Notice
+
+- `resp.RunMetrics` is a `*metrics.RunMetrics`. Read `Details` through `Snapshot()`, which returns a copy safe to iterate while other goroutines accumulate.
+- `model` in the breakdown sums every call of the tool loop. With a [compression manager](/compression/overview), a `compression_model` entry appears too.
+- `metrics.SessionMetrics` is a plain struct you own. Store it where you store the session if you need totals across restarts.
+
+## During a Run
+
+`ag.RunMetrics()` returns the metrics of the run in progress, for example from a tool hook. It returns nil when the agent is idle or when several runs are in progress; use `RunResponse.RunMetrics` then.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Metric types and fields | [Metrics](/sessions/metrics/overview) |
+| Compress tool results | [Compression](/compression/overview) |

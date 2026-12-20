@@ -1,0 +1,93 @@
+---
+title: OpenBB
+description: Stock prices, company news, profiles and price targets through the OpenBB Platform API.
+---
+
+Stock prices, company news, profiles and price targets through the OpenBB Platform API. The toolkit is `openbb.OpenBBTools`, in package `github.com/devalexandre/agno-golang/agno/tools/openbb`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export OPENBB_API_URL=***
+export OPENBB_PAT=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/openbb"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{openbb.NewOpenBBTools(openbb.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What is the current price of NVDA?", true, true)
+}
+```
+
+The toolkit calls the OpenBB Platform REST API (`openbb-api`), by default at `http://127.0.0.1:6900/api/v1`. Start it before running the agent.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `openbb.NewOpenBBTools(opts ...Option)` | `*OpenBBTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithBaseURL(u string)` | Sets the API base URL (default OPENBB_API_URL, else DefaultBaseURL). |
+| `WithPAT(p string)` | Sets a bearer token sent to the API (default OPENBB_PAT). |
+| `WithProvider(p string)` | Sets the data provider (default yfinance). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout. |
+| `WithStockPrice(b bool)` | Toggles GetStockPrice (default true). |
+| `WithSearchCompanySymbol(b bool)` | Toggles SearchCompanySymbol (default false). |
+| `WithCompanyNews(b bool)` | Toggles GetCompanyNews (default false). |
+| `WithCompanyProfile(b bool)` | Toggles GetCompanyProfile (default false). |
+| `WithPriceTargets(b bool)` | Toggles GetPriceTargets (default false). |
+| `WithAll()` | Enables every method. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetStockPrice` | Use this function to get the current stock price for a stock symbol or list of symbols. |
+| `SearchCompanySymbol` | Use this function to get a list of ticker symbols for a company. Off by default. |
+| `GetCompanyNews` | Use this function to get company news for a stock symbol or list of symbols. Off by default. |
+| `GetCompanyProfile` | Use this function to get company profile and overview for a stock symbol or list of symbols. Off by default. |
+| `GetPriceTargets` | Use this function to get consensus price target and recommendations for a stock symbol or list of symbols. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `openbb_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/openbb)

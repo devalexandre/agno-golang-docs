@@ -1,0 +1,99 @@
+---
+title: Team Streaming
+sidebarTitle: Streaming
+description: "Send the final answer of a team to a callback in chunks with Team.RunStream."
+---
+
+`Team.RunStream` runs the team, then calls your function with the final answer in 50-character chunks. Leader and member tokens are not streamed while they are generated.
+
+<Steps>
+
+  <Step title="Create a Go file">
+
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"os"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/team"
+    	"github.com/devalexandre/agno-golang/agno/tools"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    func main() {
+    	ctx := context.Background()
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"), models.WithAPIKey(os.Getenv("OPENAI_API_KEY")))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	newsAgent, err := agent.NewAgent(agent.AgentConfig{
+    		Context: ctx, Name: "News Agent", Role: "Search the web for recent tech news",
+    		Model: model, Tools: []toolkit.Tool{tools.NewDuckDuckGoTool()},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	financeAgent, err := agent.NewAgent(agent.AgentConfig{
+    		Context: ctx, Name: "Finance Agent", Role: "Get stock prices and financial data",
+    		Model: model, Tools: []toolkit.Tool{tools.NewYFinanceTool()},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	researchTeam := team.NewTeam(team.TeamConfig{
+    		Context: ctx, Name: "Research Team", Model: model,
+    		Members: []*agent.Agent{newsAgent, financeAgent},
+    	})
+
+    	err = researchTeam.RunStream("What are the trending AI stories and how is NVDA stock doing?", func(chunk []byte) error {
+    		fmt.Print(string(chunk))
+    		return nil
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println()
+    }
+    ```
+
+  </Step>
+
+  <Step title="Initialize the module">
+    ```bash
+    go mod init streaming-team
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+
+  <Step title="Export your OpenAI API key">
+
+    <CodeGroup>
+
+    ```bash Mac/Linux
+    export OPENAI_API_KEY="your_openai_api_key_here"
+    ```
+
+    ```bash Windows
+    $Env:OPENAI_API_KEY="your_openai_api_key_here"
+    ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Run the team">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+<Note>
+A run that pauses for human-in-the-loop has no text to stream. Use `Team.Run` with members that have confirmation tools. See [Human-in-the-Loop](/teams/human-in-the-loop).
+</Note>

@@ -1,0 +1,45 @@
+---
+title: DOCX Reader
+description: Extract text from Word documents with reader.DocxReader.
+keywords: [docx, word, reader]
+---
+
+`DocxReader` returns the text of a `.docx` file as one document.
+
+```go docx_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewDocxReader()
+
+	docs, err := r.Read(ctx, "contracts/msa.docx")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Name, len(d.Content))
+	}
+}
+```
+
+Parsing uses only the standard library. Legacy `.doc` files are not supported; convert them or use the [Docling reader](/knowledge/concepts/readers/docling-reader).
+
+## Options
+
+`NewDocxReader()` takes no options.
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Readers overview](/knowledge/concepts/readers/overview)

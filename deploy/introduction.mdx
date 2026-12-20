@@ -1,0 +1,85 @@
+---
+title: "Deploy AgentOS"
+sidebarTitle: "Introduction"
+description: "Build an AgentOS into a static Go binary and ship it in a container."
+---
+
+An AgentOS is a Go program. Build it, put the binary in a small image, and run it anywhere containers run.
+
+```dockerfile Dockerfile
+FROM golang:1.26 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /agentos .
+
+FROM gcr.io/distroless/static-debian12
+COPY --from=build /agentos /agentos
+EXPOSE 7777
+USER nonroot
+ENTRYPOINT ["/agentos"]
+```
+
+```bash
+docker build -t my-agentos .
+docker run -p 7777:7777 -e OPENAI_API_KEY -e OS_SECURITY_KEY my-agentos
+```
+
+`CGO_ENABLED=0` works with the SQLite storage, which uses the pure Go `modernc.org/sqlite` driver.
+
+## Production Checklist
+
+| Item | Setting |
+|------|---------|
+| Listen on all interfaces | `Host: "0.0.0.0"` in `AgentOSSettings` |
+| Long streaming runs | Raise `Timeout` (default 30s), or set it to `0` and let your load balancer enforce limits |
+| Authentication | `SecurityKey` or `JWT`. See [Security](/agent-os/security/overview). |
+| Browser origins | `CORSAllowedOrigins` or `CORSOriginPatterns` for your UI |
+| TLS | Terminate at the load balancer, or set `EnableTLS`, `CertFile`, and `KeyFile` |
+| Graceful shutdown | Handle `SIGTERM` and call `Shutdown()`. See [Startup and shutdown](/agent-os/lifespan). |
+| Liveness and readiness | `GET /health` for liveness, `GET /diagnostics` for readiness. See [Diagnostics](/agent-os/diagnostics). |
+| Secrets | Read keys from environment variables. AgentOS does not read them for you. |
+| Persistent data | Agent `DB` on Postgres or SQLite on a volume. AgentOS sessions, memories, and eval runs use `NewInMemoryDB` and are lost on restart. |
+
+## Read Settings from the Environment
+
+```go
+port, err := strconv.Atoi(os.Getenv("PORT"))
+if err != nil {
+	port = 7777
+}
+
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "prod-os",
+	Agents: []*agent.Agent{assistant},
+	Settings: &agnoos.AgentOSSettings{
+		Host:               "0.0.0.0",
+		Port:               port,
+		EnableCORS:         true,
+		Timeout:            10 * time.Minute,
+		SecurityKey:        os.Getenv("OS_SECURITY_KEY"),
+		CORSAllowedOrigins: strings.Split(os.Getenv("CORS_ORIGINS"), ","),
+	},
+})
+```
+
+Platforms such as Railway, Render, Fly.io, Cloud Run, and ECS set `PORT` or let you map one. Use the image above on any of them.
+
+## Scaling Out
+
+| Component | Several replicas |
+|-----------|------------------|
+| Run endpoints | Stateless per request. Resume and cancel only reach runs on the same replica, so use sticky sessions for them. |
+| AgentOS database | In memory per replica in the Go port |
+| Agent history | Shared when agents use a Postgres `DB` |
+| Scheduler | Use `scheduler.NewSQLStore` with Postgres. Claims are locked across pollers. |
+| Job queue | Use `jobqueue.NewSQLStore` with Postgres. Claims use `FOR UPDATE SKIP LOCKED`. |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Connect the control plane to your deployment | [Connect your AgentOS](/agent-os/connect-your-os) |
+| Expose agents over A2A, AG-UI, or MCP | [Interfaces](/agent-os/interfaces/overview) |
+| Schedule runs | [Scheduler](/agent-os/scheduler/overview) |

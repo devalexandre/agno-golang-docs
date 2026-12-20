@@ -1,0 +1,87 @@
+---
+title: ElevenLabs
+description: Text-to-speech, sound effects and voice listing with ElevenLabs.
+---
+
+Text-to-speech, sound effects and voice listing with ElevenLabs. The toolkit is `elevenlabs.ElevenLabsTools`, in package `github.com/devalexandre/agno-golang/agno/tools/elevenlabs`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export ELEVEN_LABS_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/elevenlabs"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{elevenlabs.NewElevenLabsTools(elevenlabs.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Generate the sound of rain on a window", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `elevenlabs.NewElevenLabsTools(opts ...Option)` | `*ElevenLabsTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default ELEVEN_LABS_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Sets a custom HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout. |
+| `WithVoiceID(id string)` | Sets the voice used for text-to-speech (default JBFqnCBsd6RMkjVDRZzb). |
+| `WithModelID(id string)` | Sets the TTS model (default eleven_multilingual_v2). |
+| `WithOutputFormat(f string)` | Sets the audio output format (default mp3_44100_64). |
+| `WithTargetDirectory(dir string)` | Saves generated audio files into dir. |
+| `WithGetVoices(b bool)` | Toggles GetVoices (default true). |
+| `WithGenerateSoundEffect(b bool)` | Toggles GenerateSoundEffect (default true). |
+| `WithTextToSpeech(b bool)` | Toggles TextToSpeech (default true). |
+| `WithAll()` | Enables every method. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetVoices` | Get all the voices available. Returns a list of voices that have an ID, name and description. |
+| `GenerateSoundEffect` | Generate a sound effect from a text description. |
+| `TextToSpeech` | Convert text to speech. |
+
+The model sees each function as `elevenlabs_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/elevenlabs)

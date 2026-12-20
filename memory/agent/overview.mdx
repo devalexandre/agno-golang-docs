@@ -1,0 +1,143 @@
+---
+title: Agent Memory
+sidebarTitle: Overview
+description: "Configure an agent to extract user memories after each run and add them to its system message."
+keywords: [agent memory, user memories, EnableAgenticMemory, EnableUserMemories]
+---
+
+An agent with a `Memory` manager can write memories after each run and read them back before the next one. The two directions are separate flags.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/memory"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	db, err := memorysqlite.NewSqliteMemoryDb("user_memories", "memory.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:             ctx,
+		Model:               model,
+		Memory:              memory.NewMemory(model, db),
+		EnableAgenticMemory: true, // extract a memory after each run
+		EnableUserMemories:  true, // add stored memories to the system message
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	userID := "sarah@example.com"
+
+	if _, err := ag.Run("My name is Sarah and I prefer email over phone calls.", agent.WithUserID(userID)); err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("What's the best way to reach me?", agent.WithUserID(userID))
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## How It Works
+
+1. Before the model call, with `EnableUserMemories`, the agent reads the user's memories and adds them to the system message:
+   ```text
+   <user_memories>
+   What I know about the user:
+   - Sarah prefers email over phone calls.
+   </user_memories>
+   ```
+2. The model answers.
+3. After the run, with `EnableAgenticMemory`, the agent calls `Memory.CreateMemory(ctx, userID, input, answer)`. The memory model extracts the facts worth keeping and the result is stored. Short or empty extractions ("nothing meaningful") are dropped.
+
+Errors from the memory step are not returned by `Run`. Set `Debug: true` to see them.
+
+## Choosing Flags
+
+| Goal | `EnableAgenticMemory` | `EnableUserMemories` |
+|------|-----------------------|----------------------|
+| Remember and use facts | `true` | `true` |
+| Read memories written elsewhere (another agent, your code) | `false` | `true` |
+| Collect memories without changing prompts | `true` | `false` |
+| Model decides what to store, through tools | `false` | see [Agentic Memory](/memory/agent/agentic-memory) |
+
+## Use a Cheaper Model for Memory
+
+`memory.NewMemory` takes its own model. The agent's model answers the user; the memory model only extracts facts.
+
+```go
+mem := memory.NewMemory(cheapModel, db) // e.g. gpt-4o-mini
+
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Model:               mainModel,
+	Memory:              mem,
+	EnableAgenticMemory: true,
+	EnableUserMemories:  true,
+})
+```
+
+## Share Memory Between Agents
+
+Memories belong to a user, not to an agent. Give several agents the same `memory.MemoryManager` (or managers over the same database) and they read and write the same facts for a given user ID.
+
+```go
+mem := memory.NewMemory(model, db)
+
+writer, _ := agent.NewAgent(agent.AgentConfig{Model: model, Memory: mem, EnableAgenticMemory: true})
+reader, _ := agent.NewAgent(agent.AgentConfig{Model: model, Memory: mem, EnableUserMemories: true})
+
+writer.Run("I'm allergic to peanuts.", agent.WithUserID("ava"))
+reader.Run("Suggest a snack for me.", agent.WithUserID("ava")) // sees the allergy
+```
+
+## Custom Memory Manager
+
+`AgentConfig.Memory` accepts any `memory.MemoryManager`. Implement the interface to change how memories are extracted, stored or summarized:
+
+```go
+type MemoryManager interface {
+	CreateMemory(ctx context.Context, userID, input, response string) (*UserMemory, error)
+	GetUserMemories(ctx context.Context, userID string) ([]*UserMemory, error)
+	UpdateMemory(ctx context.Context, memoryID, newContent string) (*UserMemory, error)
+	DeleteMemory(ctx context.Context, memoryID string) error
+	ClearUserMemories(ctx context.Context, userID string) error
+	CreateSessionSummary(ctx context.Context, userID, sessionID string, messages []map[string]interface{}) (*SessionSummary, error)
+	GetSessionSummary(ctx context.Context, userID, sessionID string) (*SessionSummary, error)
+}
+```
+
+The extraction prompt of `memory.NewMemory` is fixed. To change what gets remembered, implement `CreateMemory` yourself.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Let the model manage memories with tools | [Agentic Memory](/memory/agent/agentic-memory) |
+| Serve many users from one agent | [Multi-User, Multi-Session Chat](/memory/agent/multi-user-multi-session-chat) |
+| Edit memories from code | [Working with Memories](/memory/working-with-memories/overview) |

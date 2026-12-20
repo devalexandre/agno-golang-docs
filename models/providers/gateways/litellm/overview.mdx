@@ -1,0 +1,87 @@
+---
+title: LiteLLM
+sidebarTitle: LiteLLM
+description: Use a LiteLLM proxy with Agno-Go agents.
+---
+
+`litellm.NewLiteLLMChat` connects an agent to a [LiteLLM](https://docs.litellm.ai/docs/) proxy server through its OpenAI-compatible API. Run the proxy and point the model at it.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/litellm"
+)
+
+func main() {
+	model, err := litellm.NewLiteLLMChat(
+		models.WithID("gpt-4o"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `LITELLM_API_KEY` (the proxy key) or pass `models.WithAPIKey`. Set `LITELLM_BASE_URL` when the proxy is not on `http://localhost:4000`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export LITELLM_API_KEY=***
+export LITELLM_BASE_URL=***
+```
+
+```bash Windows
+setx LITELLM_API_KEY ***
+setx LITELLM_BASE_URL ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `gpt-3.5-turbo` |
+| API key | `models.WithAPIKey` | `LITELLM_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `http://localhost:4000` |
+| Base URL (environment) | `LITELLM_BASE_URL` | used when `models.WithBaseURL` is not set |
+| Factory string | `factory.GetModel` | `litellm:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- The in-process LiteLLM SDK model (Go only talks to the proxy).
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

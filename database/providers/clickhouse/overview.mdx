@@ -1,0 +1,98 @@
+---
+title: ClickHouse
+sidebarTitle: Overview
+description: "Store agent sessions, runs and approvals in ClickHouse with clickhouse.New."
+---
+
+`clickhouse.New` stores records as versioned documents in a ClickHouse `ReplacingMergeTree` table.
+
+## Setup
+
+```bash
+docker run -d -p 9000:9000 -e CLICKHOUSE_SKIP_USER_SETUP=1 clickhouse/clickhouse-server:24.8
+```
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/clickhouse"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := clickhouse.New(clickhouse.Config{DSN: "clickhouse://default:@localhost:9000/default"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Config
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `DSN` | `CLICKHOUSE_DSN` | clickhouse-go DSN |
+| `DB` | `nil` | Existing `*sql.DB`. When set, `DSN` is ignored |
+| `Prefix` | `"agno"` | Table name prefix |
+
+## Storage Layout
+
+All collections share the table `{prefix}_documents`, keyed by collection and ID. Every write inserts a new version, deletes insert a tombstone, and reads pick the latest version.
+
+The store implements `storage.DB`, `storage.Storage`, `storage.SessionSearcher`, `storage.MetricsStore`, `storage.KnowledgeStorage` and `approval.Store`. See [Session Search](/database/session-search) and [Metrics](/database/metrics).
+
+## Teams
+
+Create a second store in team mode and pass it as `TeamConfig.Storage`:
+
+```go
+teamDB, err := clickhouse.New(clickhouse.Config{DSN: "clickhouse://default:@localhost:9000/default"}, kvstore.WithMode(storage.TeamMode))
+```
+
+Import `github.com/devalexandre/agno-golang/agno/storage` and `github.com/devalexandre/agno-golang/agno/storage/kvstore`. See [Session Storage](/database/session-storage#teams).
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/clickhouse)

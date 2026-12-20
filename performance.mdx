@@ -1,0 +1,75 @@
+---
+title: Performance
+description: "How agno-go handles concurrent agent workloads, and how to measure it on your machine."
+mode: wide
+---
+
+Agent workloads run many sessions at once and spend most of their time waiting on models and tools. agno-go keeps per-run overhead low and lets one agent serve many users concurrently.
+
+| Property | How |
+|----------|-----|
+| Concurrent runs | One `*agent.Agent` is safe for concurrent use. Each run executes on its own copy of the agent. See [serving many users](/agents/usage/concurrent-runs). |
+| Bounded memory | `MaxCachedSessions` (default 1000) limits how many idle sessions keep their history in memory |
+| Stateless servers | With a `DB`, sessions reload from the database, so any server instance can handle any session |
+| Single binary | The SQLite driver is pure Go. No CGO, no interpreter, no virtual environment. |
+| Cancellation | Runs stop when their `context.Context` is done |
+
+Runtime performance is bound by inference, which makes it hard to benchmark. Measure instantiation and memory overhead on your own hardware instead.
+
+## Measure It Yourself
+
+`eval.NewPerformanceEval` runs a function repeatedly and reports run time and allocated memory:
+
+```go perf.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/eval"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	perf := eval.NewPerformanceEval("instantiate agent with one tool", func() error {
+		_, err := agent.NewAgent(agent.AgentConfig{
+			Model: model,
+			Tools: []toolkit.Tool{tools.NewDuckDuckGoTool()},
+		})
+		return err
+	})
+	perf.NumIterations = 1000
+	perf.PrintSummary = true
+
+	if _, err := perf.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+```bash
+go run perf.go
+```
+
+The eval runs one warmup iteration first and excludes it from the statistics. It prints the average, minimum, maximum, standard deviation, median, and 95th percentile for both time and memory.
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `NumIterations` | `10` | Measured runs |
+| `WarmupRuns` | `1` | Runs excluded from the statistics |
+| `MeasureRuntime`, `MeasureMemory` | `true` | What to measure |
+| `PrintSummary`, `PrintResults` | `false` | Print aggregated statistics or every run |
+| `FilePathToSaveResults` | | Save the result as JSON |
+
+For allocation profiles, use Go's own tooling: `go test -bench . -benchmem` and `pprof`.
+
+See [performance evals](/evals/performance/overview).

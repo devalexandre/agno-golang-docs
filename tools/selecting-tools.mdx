@@ -1,0 +1,55 @@
+---
+title: Including and excluding tools
+description: Expose only some methods of a toolkit with IncludeTools and ExcludeTools.
+---
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	files := tools.NewFileTool(true)
+	files.ExcludeTools("WriteFile", "DeleteFile", "CreateDirectory")
+
+	serper := tools.NewSerperTool("")
+	serper.IncludeTools("Search")
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model: model,
+		Tools: []toolkit.Tool{files, serper},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Search the web for the Go memory model and check if this directory has a README", true, true)
+}
+```
+
+| Method | Effect |
+| :--- | :--- |
+| `IncludeTools(names ...string)` | Only these methods are exposed. |
+| `ExcludeTools(names ...string)` | These methods are hidden. |
+
+Pass the short method names (`"Search"`), not the full names the model sees (`"SerperTool_Search"`). Each call replaces the previous list. When both are set, a method must be included and not excluded. The filter applies to `GetMethods`, which the agent uses to build the tool list.
+
+Many toolkits also have constructor options that skip registration (`WithEnable...`, `WithAll`); see each toolkit page.
+
+## Developer Resources
+
+- [Toolkit Index](/tools/toolkits/overview)
+- [Custom Toolkits](/tools/creating-tools/toolkits)

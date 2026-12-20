@@ -1,0 +1,128 @@
+---
+title: Approval
+description: Persist a pending approval record when a protected tool pauses the run, and continue only after an approver resolves it.
+keywords: [approval, HITL, human-in-the-loop, admin approval, audit]
+---
+
+Approval separates the user who triggers an action from the person who authorizes it. A method registered with `toolkit.WithApproval(toolkit.ApprovalRequired)` pauses the run and writes a `pending` record to an approval store. `ContinueRun` refuses to continue until the record is resolved.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/approval"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type PayParams struct {
+	Invoice string  `json:"invoice" description:"Invoice id" required:"true"`
+	Amount  float64 `json:"amount" description:"Amount" required:"true"`
+}
+
+type PaymentsTool struct{ toolkit.Toolkit }
+
+func (p *PaymentsTool) Pay(in PayParams) (interface{}, error) {
+	return fmt.Sprintf("paid invoice %s (%.2f)", in.Invoice, in.Amount), nil
+}
+
+func main() {
+	ctx := context.Background()
+	store := approval.NewInMemoryStore()
+
+	tool := &PaymentsTool{Toolkit: toolkit.NewToolkit()}
+	tool.Name, tool.Description = "Payments", "Payments"
+	tool.RegisterWithOptions("Pay", "Pay an invoice", tool, tool.Pay, PayParams{},
+		toolkit.WithApproval(toolkit.ApprovalRequired))
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:       ctx,
+		Name:          "payments-agent",
+		Model:         model,
+		Tools:         []toolkit.Tool{tool},
+		ApprovalStore: store,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Pay invoice INV-7 for 1200")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if !resp.IsPaused() {
+		log.Fatal("the model did not call Pay")
+	}
+
+	// The user cannot continue the run alone.
+	if _, err := ag.ContinueRun(ctx, &resp); errors.Is(err, agent.ErrApprovalPending) {
+		fmt.Println("waiting for approval")
+	}
+
+	// An approver lists pending requests and resolves one.
+	pending, err := store.ListApprovals(ctx, approval.Filter{Status: approval.StatusPending})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, rec := range pending {
+		fmt.Printf("approve %s %v? -> yes\n", rec.ToolName, rec.ToolArgs)
+		if _, err := approval.Resolve(ctx, store, rec.ID, approval.StatusApproved, "finance-lead", nil); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	out, err := ag.ContinueRun(ctx, &resp)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(out.TextContent)
+}
+```
+
+## Approval types
+
+| Type | Registration | Behavior |
+|---|---|---|
+| Required | `toolkit.WithApproval(toolkit.ApprovalRequired)` | Writes a `pending` record when the run pauses. `ContinueRun` fails with `agent.ErrApprovalPending` until the record is `approved` or `rejected`. Implies `WithConfirmation` when no other HITL option is set |
+| Audit | `toolkit.WithApproval(toolkit.ApprovalAudit)` plus `WithConfirmation`, `WithUserInput` or `WithExternalExecution` | The run follows the normal HITL flow. After it is resolved, an `approved` or `rejected` record is written for the audit trail |
+
+`ApprovalAudit` without a HITL option is ignored with a log message.
+
+## Resolving
+
+`approval.Resolve(ctx, store, id, status, resolvedBy, resolutionData)` moves a record from `pending` to `approved` or `rejected`. The update is conditional: if two approvers resolve the same record, the second gets `approval.ErrStatusConflict`.
+
+| Paused call | What the approval decides |
+|---|---|
+| Confirmation | `approved` runs the call. `rejected` sends the rejection to the model, with `resolutionData["note"]` when set |
+| User input | `resolutionData["values"]` (a `map[string]interface{}`) fills the user-input fields |
+| External execution | `resolutionData["result"]` is used as the result of the call |
+
+## Stores
+
+| Store | Setup |
+|---|---|
+| In memory | `approval.NewInMemoryStore()` in `AgentConfig.ApprovalStore` |
+| Session database | Leave `ApprovalStore` empty. When `AgentConfig.DB` implements `approval.Store`, the agent uses it. Every storage backend does: SQL backends write an `<prefix>_approvals` table, document backends an `approvals` collection |
+| Custom | Implement `approval.Store` (`CreateApproval`, `GetApproval`, `ListApprovals`, `UpdateApproval`, `UpdateRunStatus`) |
+
+With a database store, the pause, the approval and the continuation can happen in different processes. `approval.Approval` records the run, session, agent or team, tool name and arguments, and who resolved it.
+
+`approval.Filter` lists records by `RunID`, `SessionID`, `Status` and `ApprovalType`, with a `Limit`.
+
+## Developer Resources
+
+- [Approval cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/hitl_approval)
+- [Persistent approvals cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/approvals)
+- [User confirmation](/hitl/user-confirmation)

@@ -1,0 +1,129 @@
+---
+title: Reliability Evals
+sidebarTitle: Overview
+description: Assert that a run called the expected tools, with the expected arguments, using eval.ReliabilityEval.
+keywords: [reliability evals, tool calls, ReliabilityEval, tool call arguments]
+---
+
+`eval.ReliabilityEval` inspects the tool calls in a `models.RunResponse` and checks them against the tools, and optionally the arguments, you expect.
+
+```go reliability.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/eval"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type MathToolkit struct {
+	toolkit.Toolkit
+}
+
+type MathParams struct {
+	A float64 `json:"a" description:"First number"`
+	B float64 `json:"b" description:"Second number"`
+}
+
+func (mt *MathToolkit) Multiply(p MathParams) (float64, error) { return p.A * p.B, nil }
+func (mt *MathToolkit) Add(p MathParams) (float64, error)      { return p.A + p.B, nil }
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	math := &MathToolkit{Toolkit: toolkit.NewToolkit()}
+	math.Name = "math"
+	math.Description = "Basic arithmetic operations"
+	math.Register("Multiply", "Multiply two numbers", math, math.Multiply, MathParams{})
+	math.Register("Add", "Add two numbers", math, math.Add, MathParams{})
+
+	calculator, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		Instructions: "Always use the tools to compute results.",
+		Tools:        []toolkit.Tool{math},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	response, err := calculator.Run("What is 10 * 5?")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	evaluation := &eval.ReliabilityEval{
+		Name:              "multiply-called",
+		AgentResponse:     &response,
+		ExpectedToolCalls: []string{"math_Multiply"},
+		ExpectedToolCallArguments: map[string][]map[string]interface{}{
+			"math_Multiply": {{"a": 10, "b": 5}},
+		},
+		PrintResults: true,
+	}
+
+	result, err := evaluation.Run()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := result.AssertPassed(); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("passed:", result.PassedToolCalls)
+}
+```
+
+The eval passes when every expected tool was called, no unexpected tool was called, and every argument check matched.
+
+<Note>
+Tool names are the names the model sees. Toolkit methods are registered as `<toolkit name>_<method name>`, so `Multiply` on a toolkit named `math` is called `math_Multiply`.
+</Note>
+
+## Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `AgentResponse` | `*models.RunResponse` | Run to inspect. Required. |
+| `ExpectedToolCalls` | `[]string` | Tools the run must have called. |
+| `AllowAdditionalToolCalls` | `bool` | Accept calls to tools not in `ExpectedToolCalls`. Default `false`. |
+| `ExpectedToolCallArguments` | `map[string][]map[string]interface{}` | Per tool, argument sets that must each match at least one call to that tool. |
+
+See [Common Fields](/evals/overview#common-fields) for `Name`, `PrintResults`, `Writer`, and `FilePathToSaveResults`.
+
+Argument checks are partial: every declared key must be present with the same value, and extra keys in the actual call are ignored. Values are compared after JSON encoding, so `10` matches `10.0`. Tools listed in `MissingToolCalls` are not argument-checked.
+
+## Result
+
+`Run` returns an `*eval.ReliabilityResult`:
+
+| Field | Description |
+|-------|-------------|
+| `EvalStatus` | `eval.StatusPassed` (`"PASSED"`) or `eval.StatusFailed` (`"FAILED"`). |
+| `PassedToolCalls` | Calls to expected tools. |
+| `FailedToolCalls` | Calls to unexpected tools (fail the eval). |
+| `AdditionalToolCalls` | Calls to unexpected tools tolerated by `AllowAdditionalToolCalls`. |
+| `MissingToolCalls` | Expected tools that were never called. |
+| `PassedArgumentChecks` / `FailedArgumentChecks` | Tools whose argument expectations matched or did not. |
+
+`Passed()` reports the status. `AssertPassed()` returns an error listing what was missing, unexpected, or mismatched, which fits Go tests:
+
+```go
+if err := result.AssertPassed(); err != nil {
+	t.Fatal(err)
+}
+```
+
+## Developer Resources
+
+- [cookbook/eval/reliability](https://github.com/devalexandre/agno-golang/tree/main/cookbook/eval/reliability)
+- [Accuracy evals](/evals/accuracy/overview)
+- [Performance evals](/evals/performance/overview)

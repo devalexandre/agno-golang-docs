@@ -1,0 +1,99 @@
+---
+title: Redis
+sidebarTitle: Overview
+description: "Store agent sessions, runs and approvals in Redis with redis.New."
+---
+
+`redis.New` stores every record as a JSON document in Redis.
+
+## Setup
+
+```bash
+docker run -d -p 6379:6379 redis:7
+```
+
+## Usage
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/redis"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := redis.New(redis.Config{URL: "redis://localhost:6379/0"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "session-1",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Hi, my name is Alice.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Config
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `URL` | `REDIS_URL`, then `redis://localhost:6379/0` | Redis URL |
+| `Client` | `nil` | Existing `goredis.UniversalClient`. When set, `URL` is ignored |
+| `Prefix` | `"agno"` | Key prefix |
+| `Expire` | `0` | TTL set on every record when greater than zero |
+
+## Storage Layout
+
+Keys follow `{prefix}:{collection}:{id}`, with index sets `{prefix}:{collection}:index:{field}:{value}`.
+
+The store implements `storage.DB`, `storage.Storage`, `storage.SessionSearcher`, `storage.MetricsStore`, `storage.KnowledgeStorage` and `approval.Store`. See [Session Search](/database/session-search) and [Metrics](/database/metrics).
+
+## Teams
+
+Create a second store in team mode and pass it as `TeamConfig.Storage`:
+
+```go
+teamDB, err := redis.New(redis.Config{URL: "redis://localhost:6379/0"}, kvstore.WithMode(storage.TeamMode))
+```
+
+Import `github.com/devalexandre/agno-golang/agno/storage` and `github.com/devalexandre/agno-golang/agno/storage/kvstore`. See [Session Storage](/database/session-storage#teams).
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/redis)

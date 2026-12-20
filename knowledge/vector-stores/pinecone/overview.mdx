@@ -1,0 +1,79 @@
+---
+title: Pinecone
+sidebarTitle: Overview
+description: Store knowledge in a Pinecone index through its data-plane REST API.
+keywords: [pinecone, vector database, managed, serverless]
+---
+
+```go pinecone_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pinecone"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db := pinecone.NewPineconeDB(pinecone.PineconeOptions{
+		APIKey:    os.Getenv("PINECONE_API_KEY"),
+		IndexURL:  os.Getenv("PINECONE_INDEX_URL"),
+		Namespace: "recipes",
+		Embedder:  embedder.NewOpenAIEmbedder(),
+	})
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err := kb.Upsert(ctx, []document.Document{
+		{ID: "1", Content: "Tom Kha Gai is a Thai chicken soup with coconut milk.", Metadata: map[string]interface{}{"cuisine": "thai"}},
+		{ID: "2", Content: "Minestrone is an Italian vegetable soup.", Metadata: map[string]interface{}{"cuisine": "italian"}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.SearchWithFilters(ctx, "soup", 3, map[string]interface{}{"cuisine": "thai"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+## Setup
+
+1. Create an index in the [Pinecone console](https://app.pinecone.io) with the dimension of your embedder (1536 for `text-embedding-3-small`) and the cosine metric.
+2. Copy the index host URL and an API key:
+
+```bash
+export PINECONE_API_KEY=your-api-key
+export PINECONE_INDEX_URL=https://your-index-xxxx.svc.your-region.pinecone.io
+```
+
+`Create` and `Drop` are no-ops: indexes are managed in the console. `LoadDocuments(ctx, docs, true)` therefore does not clear the index. Use `Upsert` to replace documents by ID.
+
+## Search and Filters
+
+`Search` runs vector search. `KeywordSearch` and `HybridSearch` return an error. The filter map is sent as Pinecone's `filter` unchanged, so Pinecone operators such as `{"year": {"$gte": 2020}}` work.
+
+## Configuration
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `APIKey` | `string` | Pinecone API key, sent as `Api-Key` |
+| `IndexURL` | `string` | Full index host URL |
+| `Namespace` | `string` | Namespace for all operations. Empty uses the default namespace |
+| `Embedder` | `embedder.Embedder` | Embedder for documents and queries |
+
+## Developer Resources
+
+- [Pinecone cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/pinecone)

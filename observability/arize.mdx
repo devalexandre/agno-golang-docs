@@ -1,0 +1,59 @@
+---
+title: Arize Phoenix
+description: Send agno-go spans to a local Arize Phoenix instance over OTLP/HTTP.
+keywords: [arize, phoenix, opentelemetry, otlp, tracing]
+---
+
+Phoenix receives OTLP traces over HTTP on port 6006 at `/v1/traces`.
+
+<Steps>
+  <Step title="Start Phoenix">
+```bash
+docker run -d --name phoenix -p 6006:6006 arizephoenix/phoenix:latest
+```
+  </Step>
+  <Step title="Configure the tracer">
+```go phoenix.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/tracing"
+)
+
+func main() {
+	ctx := context.Background()
+
+	tracer, err := tracing.NewOTelTracer(ctx, tracing.OTelConfig{
+		ServiceName: "my-agent-service",
+		Endpoint:    "localhost:6006",
+		URLPath:     "/v1/traces",
+		Insecure:    true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	tracing.SetGlobalTracer(tracer)
+	defer tracing.Shutdown(context.Background())
+
+	// Run your traced agents here.
+}
+```
+  </Step>
+  <Step title="Run">
+```bash
+go run phoenix.go
+```
+
+Open `http://localhost:6006` to see the traces.
+  </Step>
+</Steps>
+
+Phoenix builds its LLM views from OpenInference attributes. agno-go spans use their own attribute names, so they appear as generic spans with `input.value`, `output.value`, token counts, and cost as attributes.
+
+## Developer Resources
+
+- [Trace an agent run](/tracing/usage/basic-agent-tracing)
+- [OpenTelemetry backends](/observability/overview)

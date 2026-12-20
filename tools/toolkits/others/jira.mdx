@@ -1,0 +1,75 @@
+---
+title: Jira
+description: Create, read, search and comment on Jira issues.
+---
+
+Create, read, search and comment on Jira issues. The toolkit is `tools.JiraTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export JIRA_API_TOKEN=***
+export JIRA_EMAIL=***
+export JIRA_URL=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewJiraTool("", "", "")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find the open bugs assigned to me", true, true)
+}
+```
+
+`NewJiraTool(baseURL, email, apiToken)` reads `JIRA_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN` for empty arguments.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewJiraTool(baseURL, email, apiToken string)` | `*JiraTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `CreateIssue` | Create a new Jira issue. |
+| `GetIssue` | Get details of a Jira issue. |
+| `SearchIssues` | Search Jira issues using JQL. |
+| `AddComment` | Add a comment to a Jira issue. |
+
+The model sees each function as `JiraTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/jira.go)

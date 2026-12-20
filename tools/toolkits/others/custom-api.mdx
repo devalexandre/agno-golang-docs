@@ -1,0 +1,70 @@
+---
+title: API Client
+description: Make HTTP requests to any REST API.
+---
+
+Make HTTP requests to any REST API. The toolkit is `tools.APIClientTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewAPIClientTool()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("GET https://api.github.com/repos/golang/go and tell me the star count", true, true)
+}
+```
+
+The toolkit sends requests to any URL the model chooses. Restrict it with [tool hooks](/tools/hooks) when the agent handles untrusted input.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewAPIClientTool()` | `*APIClientTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `make_request` | Make an HTTP/REST request. |
+| `set_default_header` | Set a header sent with every request. |
+| `get_request_history` | Get the history of requests made. |
+| `validate_url` | Validate a URL and test connectivity. |
+
+The model sees each function as `APIClientTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/api_client_tool.go)

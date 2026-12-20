@@ -1,0 +1,82 @@
+---
+title: Azure (Blob Storage and VMs)
+description: Manage Azure Blob Storage containers and blobs and list, start and stop virtual machines.
+---
+
+Manage Azure Blob Storage containers and blobs and list, start and stop virtual machines. The toolkit is `azure.AzureTools`, in package `github.com/devalexandre/agno-golang/agno/tools/azure`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export AZURE_SUBSCRIPTION_ID=***
+export AZURE_STORAGE_ACCOUNT=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/azure"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk := azure.NewAzureTools(os.Getenv("AZURE_SUBSCRIPTION_ID"))
+	if err := tk.Connect(context.Background(), os.Getenv("AZURE_STORAGE_ACCOUNT")); err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List my blob containers and virtual machines", true, true)
+}
+```
+
+`Connect(ctx, accountName)` authenticates with `azidentity.NewDefaultAzureCredential` (environment, managed identity or Azure CLI) and creates the Blob Storage and Compute clients. `AZURE_SUBSCRIPTION_ID` and `AZURE_STORAGE_ACCOUNT` are the names the example reads.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `azure.NewAzureTools(subscriptionID string)` | `*AzureTools` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListContainers` | Lists all blob containers in the account. |
+| `UploadBlob` | Uploads a file to a blob container. |
+| `DownloadBlob` | Downloads a file from a blob container. |
+| `DeleteBlob` | Deletes a file from a blob container. |
+| `ListVMs` | Lists Azure Virtual Machines. |
+| `StartVM` | Starts an Azure Virtual Machine. |
+| `StopVM` | Stops an Azure Virtual Machine. |
+
+The model sees each function as `azure_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/azure)

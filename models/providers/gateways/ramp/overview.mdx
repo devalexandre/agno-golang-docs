@@ -1,0 +1,83 @@
+---
+title: Ramp Router
+sidebarTitle: Ramp Router
+description: Use Ramp Router with Agno-Go agents.
+---
+
+`ramp.NewRampRouter` connects an agent to Ramp Router, a gateway that speaks the OpenAI Responses API (there is no chat completions endpoint).
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ramp"
+)
+
+func main() {
+	model, err := ramp.NewRampRouter(
+		models.WithID("gpt-5.6-luna"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `RAMP_ROUTER_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export RAMP_ROUTER_API_KEY=***
+```
+
+```bash Windows
+setx RAMP_ROUTER_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `gpt-5.6-luna` |
+| API key | `models.WithAPIKey` | `RAMP_ROUTER_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.router.com/v1` |
+| Routing candidates | `ClientParams["models"]` (`[]string`) | none |
+| Flex tier | `ClientParams["allow_flex_tier"]` (`bool`) | none |
+| Timeouts | `ClientParams["provider_timeout"]`, `ClientParams["timeout_before_headers"]` (seconds) | none |
+| Factory string | `factory.GetModel` | `ramp:<model-id>`, `ramp-router:<model-id>`, `ramprouter:<model-id>` |
+
+The router replays the full conversation on each turn instead of chaining with `previous_response_id`. Background mode is rejected. To let the router pick among several models, set `ClientParams["models"]` and leave `models.WithID` out: the request then omits `model`.
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images and files, sent as Responses input items. |
+
+## Next steps
+
+- [OpenAI Responses](/models/providers/native/openai/responses/overview)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

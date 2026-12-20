@@ -1,0 +1,48 @@
+---
+title: "Clients"
+description: "Go clients for a remote AgentOS REST API (agno/client/agentos) and for A2A servers (agno/a2a)."
+---
+
+| Client | Package | Talks to |
+|--------|---------|----------|
+| `agentos.Client` | `github.com/devalexandre/agno-golang/agno/client/agentos` | An AgentOS over its REST API |
+| `a2a.Client` | `github.com/devalexandre/agno-golang/agno/a2a` | Any A2A v1.0 or v0.3 server, including an AgentOS with the A2A interface |
+
+```go
+// AgentOS REST API
+client := agentos.New("http://localhost:7777", os.Getenv("AGENTOS_SECURITY_KEY"))
+out, err := client.Run(ctx, component.KindAgent, "assistant", agentos.RunParams{Message: "Hello"})
+
+// A2A
+remote := a2a.NewClient("http://localhost:7777/a2a/agents/<agent-id>")
+res, err := remote.SendMessage(ctx, "Hello", a2a.SendOptions{})
+```
+
+## Choosing a Client
+
+| Need | Client |
+|------|--------|
+| Run Agno agents, teams, and workflows and read their sessions | `agentos.Client` |
+| Call agents built with other frameworks | `a2a.Client` |
+| Give a local agent a remote agent as a tool | `a2a.RemoteAgent.AsTool` |
+| Re-serve a remote component through local interfaces | `agentos.NewRemote` or `a2a.NewRemoteAgent` in `Protocols.Extra` |
+
+## Comparison
+
+| Feature | `agentos.Client` | `a2a.Client` |
+|---------|------------------|--------------|
+| Protocol | REST and SSE | JSON-RPC 2.0 and SSE |
+| Teams and workflows | Yes | Yes, when the server exposes them |
+| Sessions | `GetSessions`, `GetSessionRuns` | Context ID |
+| Cancel | `CancelRun` | `CancelTask` |
+| Continue a paused run | `ContinueRun` | `SendMessage` with the task ID and data |
+| Auth | Security key or token as bearer | `Headers` map |
+
+<CardGroup cols={2}>
+  <Card title="AgentOS Client" icon="server" href="/agent-os/client/agentos-client">
+    Run components and read sessions on a remote AgentOS.
+  </Card>
+  <Card title="A2A Client" icon="network-wired" href="/agent-os/client/a2a-client">
+    Send and stream messages to A2A agents.
+  </Card>
+</CardGroup>

@@ -1,0 +1,81 @@
+---
+title: Page Chunking
+description: "Heading-aware Markdown chunking with breadcrumbs, page context and intact code fences."
+---
+
+Page chunking splits a Markdown page on headings up to `splitLevel`, keeps code fences intact, and prefixes every chunk with the page context and a breadcrumb. It is built for documentation sites.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+)
+
+func main() {
+	page := document.NewDocument("# Agents\n\nAgents run a model in a loop with tools.\n\n" +
+		"## Tools\n\nPass tools in the config.\n\n```go\nag, err := agent.NewAgent(cfg)\n```\n\n" +
+		"## Memory\n\nAgents remember users across sessions.")
+	page.Name = "agents"
+	page.Metadata = map[string]interface{}{"path": "/docs/agents/overview"}
+
+	chunker := chunking.NewPageMarkdownChunking(2000, 2)
+	chunks, err := chunker.Chunk(page)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range chunks {
+		fmt.Println(c.ID, c.Metadata["breadcrumb"], c.Metadata["kind"])
+		fmt.Println(c.Content)
+	}
+}
+```
+
+## Rules
+
+| Rule | Behavior |
+|------|----------|
+| Split points | Headings of level `<= splitLevel` outside code fences. Deeper headings stay in their section. |
+| Heading-only sections | Folded into the next section. A page with only a title produces no chunks. |
+| Oversized sections | Split on blank lines, then on lines. A code fence is closed and re-opened in each piece. |
+| Chunk prefix | Page context line (`Title: first paragraph`) and a breadcrumb (`Title › Section`). |
+
+## Chunk IDs and Metadata
+
+| Field | Value |
+|-------|-------|
+| `ID` | `<doc.ID>_<n>`, else `<doc.Name>_<n>`, else `chunk_<md5 prefix>_<n>` (`n` starts at 1) |
+| `Metadata["chunk"]` | Chunk number, starting at 1 |
+| `Metadata["chunk_size"]` | Characters in the chunk |
+| `Metadata["breadcrumb"]` | Heading trail |
+| `Metadata["section"]` | First segment of `Metadata["path"]` (or `Name`) |
+| `Metadata["kind"]` | `example`, `reference` or `guide`, from `chunking.PageKind(path)` |
+
+Page chunking IDs use a different format from the other strategies, which use `<parentID>_chunk_<i>`.
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `chunkSize` | `2000` (when `<= 0`) | Maximum characters per chunk. |
+| `splitLevel` | `2` (when `<= 0`) | Deepest heading level that starts a new chunk. |
+
+## Helpers
+
+| Function | Description |
+|----------|-------------|
+| `(*PageMarkdownChunking).ChunkPairs(text)` | Returns `[]PageChunk{Breadcrumb, Text}` without building documents. |
+| `(*PageMarkdownChunking).ChunkTexts(text)` | Returns chunk texts only. |
+| `chunking.PageIntro(text, limit)` | First prose paragraph, at most `limit` runes. |
+| `chunking.CleanHeading(title, pageTitle)` | Strips `[#anchor]` and `(/path)` suffixes. |
+| `chunking.PageKind(path)` | Classifies a docs path. |
+
+## Developer Resources
+
+- [Chunking overview](/knowledge/concepts/chunking/overview)
+- [Readers](/knowledge/concepts/readers/overview)
+- [chunking package source](https://github.com/devalexandre/agno-golang/tree/main/agno/knowledge/chunking)

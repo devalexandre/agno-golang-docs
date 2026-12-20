@@ -1,0 +1,103 @@
+---
+title: Query Transformation
+description: Rewrite the search query before it reaches the vector database, with HyDE or any function, through BaseKnowledge.QueryTransformer.
+keywords: [query transformation, hyde, hypothetical document embeddings, retrieval]
+---
+
+A query transformer changes what is searched for. HyDE asks a model for a plausible answer and searches with that passage, which embeds closer to real answers than the question does.
+
+```go hyde.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/knowledge/querytransformer"
+	"github.com/devalexandre/agno-golang/agno/knowledge/reranker"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "go_docs",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	hyde := querytransformer.NewHyDE(model)
+	hyde.IncludeQuery = true
+	hyde.MaxCharacters = 600
+
+	kb := knowledge.NewBaseKnowledge("go_docs", db)
+	kb.QueryTransformer = hyde
+	kb.Reranker = reranker.NewLexicalReranker(0) // scores against the original question
+
+	results, err := kb.Search(ctx, "How does Go handle concurrency?", 3)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Println(r.Document.Content)
+	}
+}
+```
+
+The transformer runs before the search. Rerankers still score against the question the caller asked. If the model call fails, HyDE returns the original query and the search continues.
+
+## HyDE Fields
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Model` | required | Model that writes the hypothetical answer |
+| `Prompt` | `querytransformer.DefaultHyDEPrompt` | Prompt template. Must contain `{query}`, otherwise `Transform` returns `ErrInvalidPrompt` |
+| `IncludeQuery` | `false` | Search with `question + "\n\n" + answer`. Turn on for keyword and hybrid search, whose keyword half only matches the words it receives |
+| `MaxCharacters` | `2000` | Cap on the passage, cut at a sentence or word break |
+
+HyDE costs one model call per search.
+
+## Custom Transformers
+
+Any function works through `querytransformer.Func`:
+
+```go custom_transformer.go
+package main
+
+import (
+	"context"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/knowledge/querytransformer"
+)
+
+func configure(kb *knowledge.BaseKnowledge) {
+	kb.QueryTransformer = querytransformer.Func(func(ctx context.Context, q string) (string, error) {
+		return strings.ReplaceAll(q, "k8s", "kubernetes"), nil
+	})
+}
+
+func main() {}
+```
+
+`RAGPipeline` has the same hook: `pipeline.SetQueryTransformer(t)`.
+
+## Developer Resources
+
+- [HyDE cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/querytransformer/hyde)
+- [HyDE with reranking cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/rerank_hyde)
+- [Reranking](/knowledge/concepts/search-and-retrieval/reranking)

@@ -1,0 +1,74 @@
+---
+title: Functions as Tools
+description: Wrap a plain Go function as an agent tool with tools.NewToolFromFunction.
+---
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func shout(text string, times int) (string, error) {
+	if times < 1 {
+		return "", fmt.Errorf("times must be at least 1")
+	}
+	return strings.Repeat(strings.ToUpper(text)+" ", times), nil
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	shoutTool := tools.NewToolFromFunction(shout, "Repeat a text in upper case")
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model: model,
+		Tools: []toolkit.Tool{shoutTool},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Shout 'hello' three times", true, true)
+}
+```
+
+`NewToolFromFunction(fn, description)` builds a single-method tool from any Go function.
+
+## How the function is converted
+
+| Part | Result |
+| :--- | :--- |
+| Tool name | The description in camelCase: `"Repeat a text in upper case"` becomes `repeatATextInUpperCase`. |
+| Parameters | One per function argument, named `arg0`, `arg1`, ... All are required. |
+| First argument `context.Context` | Skipped in the schema. The tool receives `context.Background()` when the agent runs it. |
+| Return values | The first value is the result. A last value of type `error` is returned as the tool error. |
+
+Argument types map to JSON types: `string`, integers (`integer`), floats (`number`), `bool`, slices (`array`) and maps (`object`). Other types, including structs, are described as `string`.
+
+## Function or toolkit?
+
+| Need | Use |
+| :--- | :--- |
+| One function with a few scalar arguments | `NewToolFromFunction` |
+| Named parameters with descriptions | [Custom toolkit](/tools/creating-tools/toolkits) |
+| Struct arguments | Custom toolkit |
+| Several related methods or shared state | Custom toolkit |
+| Confirmation, user input or hooks per method | Custom toolkit |
+
+## Developer Resources
+
+- [Custom Toolkits](/tools/creating-tools/toolkits)
+- [Source](https://github.com/devalexandre/agno-golang/blob/main/agno/tools/tool.go)

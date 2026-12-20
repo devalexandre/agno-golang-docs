@@ -1,0 +1,83 @@
+---
+title: Zendesk
+description: Search Zendesk Help Center articles.
+---
+
+Search Zendesk Help Center articles. The toolkit is `zendesk.ZendeskTools`, in package `github.com/devalexandre/agno-golang/agno/tools/zendesk`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export ZENDESK_COMPANY_NAME=***
+export ZENDESK_PASSWORD=***
+export ZENDESK_USERNAME=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/zendesk"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{zendesk.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("How do I reset my password?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `zendesk.New(opts ...Option)` | `*ZendeskTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithUsername(u string)` | Sets the API username (default: ZENDESK_USERNAME). For API tokens use "email/token". |
+| `WithPassword(p string)` | Sets the password or API token (default: ZENDESK_PASSWORD). |
+| `WithCompanyName(c string)` | Sets the Zendesk subdomain (default: ZENDESK_COMPANY_NAME). |
+| `WithBaseURL(u string)` | Overrides https://{company}.zendesk.com. |
+| `WithEnableSearchZendesk(b bool)` | Toggles SearchZendesk (default true). |
+| `WithAll()` | Enables all methods. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchZendesk` | Searches for articles in Zendesk Help Center that match the given search string and returns them as JSON without HTML tags. |
+
+The model sees each function as `zendesk_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/zendesk)

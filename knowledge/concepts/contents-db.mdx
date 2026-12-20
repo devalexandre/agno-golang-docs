@@ -1,0 +1,123 @@
+---
+title: Contents Database
+sidebarTitle: Contents DB
+description: Track the content loaded into a knowledge base with BaseKnowledge.ContentsDB and the content management methods.
+keywords: [contents db, content database, knowledge management]
+---
+
+The contents database stores one row per piece of content: name, description, type, size, metadata and processing status. The vector database stores the chunks and embeddings.
+
+```go contents_db.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+	vectors, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "manuals",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	dbFile := "knowledge.db"
+	contents, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+		TableName: "knowledge_contents",
+		DBFile:    &dbFile,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := contents.Create(); err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("manuals", vectors)
+	kb.ContentsDB = contents
+
+	now := time.Now()
+	err = kb.SaveContent(ctx, &knowledge.Content{
+		ID:        "manual-v2",
+		Name:      "Product Manual",
+		FileType:  "pdf",
+		Metadata:  map[string]interface{}{"department": "engineering", "version": "2.1"},
+		Status:    knowledge.ContentStatusCompleted,
+		CreatedAt: now,
+		UpdatedAt: now,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	items, total, err := kb.ListContents(ctx, 20, 0)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("total:", total)
+	for _, c := range items {
+		fmt.Println(c.ID, c.Name, c.Status, c.UpdatedAt)
+	}
+}
+```
+
+`NewBaseKnowledge` and the typed constructors create a default SQLite contents database in the file `<name>_knowledge.db` in the working directory. Replace it by setting `ContentsDB` to any storage that implements `storage.KnowledgeStorage`.
+
+## Methods
+
+| Method | Description |
+|--------|-------------|
+| `SaveContent(ctx, content)` | Insert or replace a content row |
+| `PatchContent(ctx, content)` | Update the non-empty fields of an existing row |
+| `GetContent(ctx, id)` | Return one row |
+| `ListContents(ctx, limit, offset)` | Page through rows sorted by `updated_at` descending. Returns the rows and the total count |
+| `DeleteContent(ctx, id)` | Delete the row |
+| `GetContentsDB()` | Return the configured storage |
+
+Loading documents with `LoadDocuments` or `Upsert` does not write content rows, and `DeleteContent` does not delete vectors. Call both stores when you manage content yourself. The AgentOS knowledge endpoints write the rows for uploads they process.
+
+## Content Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `ID` | `string` | Content ID |
+| `Name` | `string` | Display name |
+| `Description` | `string` | Optional description |
+| `URL` | `string` | Source URL |
+| `FileType` | `string` | File type |
+| `FileName` | `string` | File name |
+| `Size` | `int64` | Size in bytes |
+| `Metadata` | `map[string]interface{}` | Custom metadata |
+| `Status` | `ContentStatus` | `ContentStatusProcessing`, `ContentStatusCompleted` or `ContentStatusFailed` |
+| `StatusMessage` | `string` | Error or progress message |
+| `CreatedAt` / `UpdatedAt` | `time.Time` | Timestamps |
+
+## Storage Backends
+
+`ContentsDB` needs a value that implements both `storage.Storage` and `storage.KnowledgeStorage`:
+
+| Backend | Constructor |
+|---------|-------------|
+| SQLite (default) | `sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{...})` |
+| Redis, Valkey, SurrealDB, ClickHouse | `redis.New`, `valkey.New`, `surrealdb.New`, `clickhouse.New` in `agno/storage/...` |
+| MongoDB, DynamoDB, Firestore, GCS JSON | `mongo.New`, `dynamo.New`, `firestore.New`, `gcsjson.New` in `agno/storage/...` |
+
+The PostgreSQL, MySQL and SingleStore stores (`*sqlstore.SQLStore`) implement `storage.KnowledgeStorage` but not `storage.Storage`, so they cannot be assigned to `ContentsDB` yet. See [Databases](/database/overview).
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Manage content from the AgentOS UI | [Knowledge management](/agent-os/features/knowledge-management) |
+| Filter searches by metadata | [Filtering](/knowledge/concepts/filters/overview) |

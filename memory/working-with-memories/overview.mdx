@@ -1,0 +1,112 @@
+---
+title: Working with Memories
+sidebarTitle: Overview
+description: "Create, read, update and delete user memories from code with memory.Memory and a memory database."
+keywords: [memory, create memory, update memory, delete memory, standalone memory]
+---
+
+`memory.Memory` works without an agent. Use it to seed memories, build a profile screen, or clean up a user's data.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/memory"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	db, err := memorysqlite.NewSqliteMemoryDb("user_memories", "memory.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+	mem := memory.NewMemory(model, db)
+
+	userID := "ava@example.com"
+
+	// Extract a memory from an exchange with the model.
+	created, err := mem.CreateMemory(ctx, userID,
+		"I'm a vegetarian and I'm allergic to peanuts.",
+		"Noted. I'll keep that in mind for recipes.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if created != nil {
+		fmt.Println("extracted:", created.Memory)
+	}
+
+	// Store a memory as-is, without a model call.
+	manual := &memory.UserMemory{UserID: userID, Memory: "Ava prefers short answers."}
+	if err := db.CreateUserMemory(ctx, manual); err != nil {
+		log.Fatal(err)
+	}
+
+	// Edit it in place.
+	manual.Memory = "Ava prefers short answers with bullet points."
+	if err := db.UpdateUserMemory(ctx, manual); err != nil {
+		log.Fatal(err)
+	}
+
+	memories, err := mem.GetUserMemories(ctx, userID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range memories {
+		fmt.Printf("%s  %s\n", m.ID, m.Memory)
+	}
+
+	// The same memories, formatted for a prompt.
+	text, _ := mem.GetMemoriesAsContext(ctx, userID)
+	fmt.Println(text)
+
+	if err := mem.DeleteMemory(ctx, manual.ID); err != nil {
+		log.Fatal(err)
+	}
+	if err := mem.ClearUserMemories(ctx, userID); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+## Methods
+
+| Method | Description |
+|--------|-------------|
+| `CreateMemory(ctx, userID, input, response)` | Asks the memory model to extract a fact from an exchange and stores it. Returns `nil, nil` when there is nothing to keep. |
+| `GetUserMemories(ctx, userID)` | All memories of a user. The SQLite backend returns the newest first. |
+| `GetMemoriesAsContext(ctx, userID)` | The memories as a "What I know about this user" bullet list, ready for a prompt. |
+| `UpdateMemory(ctx, memoryID, newContent)` | Replaces the text of a memory. |
+| `DeleteMemory(ctx, memoryID)` | Removes one memory. |
+| `ClearUserMemories(ctx, userID)` | Removes every memory of a user. |
+| `CreateSessionSummary`, `GetSessionSummary` | See [Session Summaries](/sessions/session-summaries). |
+
+To store a memory without a model call, write a `memory.UserMemory` with the database's `CreateUserMemory`. The database fills `ID`, `CreatedAt` and `UpdatedAt`.
+
+<Warning>
+`Memory.UpdateMemory` looks the memory up among those with an empty user ID, so it returns "memory not found" for memories stored under a user. Update through the database instead: change the `UserMemory` you read and call `UpdateUserMemory`, as in the example.
+</Warning>
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Search memories | [Memory Search](/memory/working-with-memories/memory-search) |
+| Shrink a long memory list | [Memory Optimization](/memory/working-with-memories/memory-optimization) |
+| Choose a database | [Memory Storage](/memory/working-with-memories/sqlite-memory) |

@@ -1,0 +1,66 @@
+---
+title: Limit Tool Calls in History
+description: "Keep only the most recent tool calls when replaying session history."
+---
+
+`MaxToolCallsFromHistory` keeps only the `n` most recent tool calls in the replayed history. Older replayed assistant messages lose their tool calls; the messages themselves stay.
+
+```go filter_tool_calls.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:                 context.Background(),
+		Model:                   model,
+		Tools:                   []toolkit.Tool{tools.NewDuckDuckGoTool()},
+		AddHistoryToMessages:    true,
+		NumHistoryRuns:          10,
+		MaxToolCallsFromHistory: 3,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, city := range []string{"Tokyo", "Paris", "Lima", "Cairo", "Oslo"} {
+		resp, err := ag.Run("What is the weather in " + city + "?")
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(resp.TextContent)
+	}
+}
+```
+
+On the fifth run, the history holds the four earlier questions and answers, and only the three most recent weather searches.
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `AddHistoryToMessages` | `false` | Replay earlier runs of the session |
+| `NumHistoryRuns` | | How many earlier runs to replay |
+| `MaxToolCallsFromHistory` | `0` (no limit) | Tool calls kept in the replayed history, most recent first |
+
+The limit applies to what is sent to the model. Stored runs in the database are not changed.
+
+## Related
+
+- [Chat history](/history/overview)
+- [Compaction](/compression/overview)

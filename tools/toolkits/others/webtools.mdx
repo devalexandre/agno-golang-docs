@@ -1,0 +1,75 @@
+---
+title: Web Tools
+description: Expand shortened URLs to their final destination.
+---
+
+Expand shortened URLs to their final destination. The toolkit is `webtools.WebTools`, in package `github.com/devalexandre/agno-golang/agno/tools/webtools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/webtools"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{webtools.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Where does https://bit.ly/3example point to?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `webtools.New(opts ...Option)` | `*WebTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithRetries(n int)` | Sets the number of attempts (default 3). |
+| `WithEnableExpandURL(b bool)` | Toggles ExpandUrl (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithTimeout(d time.Duration)` | Sets the per-attempt HTTP timeout (default 5s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ExpandUrl` | Expand a shortened URL to its final destination by following redirects. Returns the final URL, or the original URL on failure. |
+
+The model sees each function as `web_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/webtools)

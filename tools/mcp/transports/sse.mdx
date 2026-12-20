@@ -1,0 +1,25 @@
+---
+title: SSE Transport
+sidebarTitle: SSE
+---
+
+The [SSE transport](https://modelcontextprotocol.io/docs/basics/transports#server-sent-events-sse) connects to servers on the older HTTP+SSE transport.
+
+<Note>
+The MCP protocol no longer recommends this transport. Use the [Streamable HTTP transport](/tools/mcp/transports/streamable_http) when the server supports it.
+</Note>
+
+```go
+legacy, err := mcp.NewMCPToolWithTransport("legacy", &sdk.SSEClientTransport{
+	Endpoint: "http://localhost:8000/sse",
+})
+if err != nil {
+	log.Fatal(err)
+}
+if err := legacy.Connect(ctx); err != nil {
+	log.Fatal(err)
+}
+defer legacy.Close()
+```
+
+`sdk` is `github.com/modelcontextprotocol/go-sdk/mcp`. `SSEClientTransport` takes the SSE `Endpoint` and an optional `HTTPClient`.

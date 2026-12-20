@@ -1,0 +1,90 @@
+---
+title: Neo4j
+description: Inspect a Neo4j graph and run Cypher queries.
+---
+
+Inspect a Neo4j graph and run Cypher queries. The toolkit is `neo4j.Neo4jTools`, in package `github.com/devalexandre/agno-golang/agno/tools/neo4j`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export NEO4J_PASSWORD=***
+export NEO4J_URI=***
+export NEO4J_USERNAME=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/neo4j"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{neo4j.NewNeo4jTools(neo4j.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the node labels and count the nodes of each label", true, true)
+}
+```
+
+The toolkit uses the Neo4j HTTP Query API, so no Bolt driver is required.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `neo4j.NewNeo4jTools(opts ...Option)` | `*Neo4jTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithURI(u string)` | Sets the server URI (default NEO4J_URI, else bolt://localhost:7687). bolt:// and neo4j:// URIs are mapped to http://<host>:7474; http(s) URIs are used as-is. |
+| `WithAuth(user, password string)` | Sets user and password (default NEO4J_USERNAME / NEO4J_PASSWORD). |
+| `WithDatabase(db string)` | Sets the database (default "neo4j"). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout. |
+| `WithListLabels(b bool)` | Toggles ListLabels (default true). |
+| `WithListRelationships(b bool)` | Toggles ListRelationshipTypes (default true). |
+| `WithGetSchema(b bool)` | Toggles GetSchema (default true). |
+| `WithRunCypher(b bool)` | Toggles RunCypherQuery (default true). |
+| `WithAll()` | Enables every method. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListLabels` | Retrieve all node labels present in the connected Neo4j database. |
+| `ListRelationshipTypes` | Retrieve all relationship types present in the connected Neo4j database. |
+| `GetSchema` | Retrieve a visualization of the database schema, including nodes and relationships. |
+| `RunCypherQuery` | Execute an arbitrary Cypher query against the connected Neo4j database. |
+
+The model sees each function as `neo4j_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/neo4j)

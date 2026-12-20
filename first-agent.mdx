@@ -1,0 +1,162 @@
+---
+title: Your First Agent
+description: "Build a web search agent with persistent sessions and serve it as an HTTP API."
+keywords: [agno, agent, quickstart, tutorial, go]
+mode: "wide"
+---
+
+In this guide you build an agent that:
+
+- Searches the web with DuckDuckGo
+- Stores conversations in SQLite
+- Runs as an HTTP API with AgentOS
+
+## 1. Create the Project
+
+```bash
+mkdir research-agent && cd research-agent
+go mod init research-agent
+go get github.com/devalexandre/agno-golang
+```
+
+Go 1.26 or newer is required.
+
+## 2. Define the Agent
+
+Save the following as `main.go`:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	dbFile := "agno.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{DBFile: &dbFile})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	assistant, err := agent.NewAgent(agent.AgentConfig{
+		Context:              context.Background(),
+		Name:                 "research-assistant",
+		Model:                model,
+		DB:                   db,
+		Tools:                []toolkit.Tool{tools.NewDuckDuckGoTool()},
+		Instructions:         "Search the web before answering. Cite your sources.",
+		AddHistoryToMessages: true,
+		NumHistoryRuns:       5,
+		Markdown:             true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	server, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:   "research-os",
+		Agents: []*agent.Agent{assistant},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if err := server.Serve(); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+## 3. Run It
+
+<Steps>
+  <Step title="Export your OpenAI API key">
+    <CodeGroup>
+    ```bash Mac/Linux
+    export OPENAI_API_KEY=sk-***
+    ```
+    ```bash Windows
+    setx OPENAI_API_KEY sk-***
+    ```
+    </CodeGroup>
+  </Step>
+  <Step title="Start the server">
+    ```bash
+    go run main.go
+    ```
+    AgentOS listens on `http://localhost:8080`. Check it with:
+    ```bash
+    curl http://localhost:8080/health
+    ```
+  </Step>
+</Steps>
+
+## 4. Chat with the Agent
+
+Send a message. The response streams as Server-Sent Events:
+
+```bash
+curl -N -X POST http://localhost:8080/agents/research-assistant/runs \
+  -F message="What is the latest Go release?" \
+  -F session_id=demo
+```
+
+Ask a follow-up in the same session. The agent loads the earlier exchange from `agno.db`:
+
+```bash
+curl -X POST http://localhost:8080/agents/research-assistant/runs \
+  -H 'Content-Type: application/json' \
+  -d '{"message": "What did I just ask you?", "stream": false, "session_id": "demo"}'
+```
+
+Notice that the second answer refers to your first question. Restart the server and repeat the second request: the history is still there because it lives in SQLite.
+
+## 5. Connect the AgentOS UI
+
+1. Open [os.agno.com](https://os.agno.com) and sign in.
+2. Click **"Add new OS"**, select **"Local"**, and enter `http://localhost:8080`.
+3. Open Chat, select `research-assistant`, and ask a question.
+
+<Frame>
+  <video
+    autoPlay
+    muted
+    loop
+    controls
+    playsInline
+    style={{ borderRadius: "0.5rem", width: "100%", height: "auto" }}
+  >
+    <source src="/videos/agent-os-connect-1.mp4" type="video/mp4" />
+  </video>
+</Frame>
+
+## What You Built
+
+| Piece | Code |
+|-------|------|
+| Model | `chat.NewOpenAIChat(models.WithID("gpt-4o"))` |
+| Tool | `tools.NewDuckDuckGoTool()` |
+| Session storage | `sqlite.NewSqliteStorage` with `AddHistoryToMessages: true` |
+| HTTP API | `agnoos.NewAgentOS(...).Serve()` |
+
+## Next
+
+- [Build agents](/agents/building-agents)
+- [Run agents from Go code](/agents/running-agents)
+- [AgentOS](/agent-os/introduction)

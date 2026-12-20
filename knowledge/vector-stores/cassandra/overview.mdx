@@ -1,0 +1,94 @@
+---
+title: Cassandra
+sidebarTitle: Overview
+description: Store knowledge in Apache Cassandra 5, DataStax Astra or HCD with native SAI vector search.
+keywords: [cassandra, astra, vector database, sai]
+---
+
+```go cassandra_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/cassandra"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, closeSession, err := cassandra.NewWithGocql(
+		cassandra.GocqlConfig{Hosts: []string{"127.0.0.1"}},
+		cassandra.Config{Keyspace: "agno", TableName: "recipes", Embedder: embedder.NewOpenAIEmbedder()},
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer closeSession()
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "pad-thai", Name: "Pad Thai", Content: "Stir-fried rice noodles with tamarind, peanuts and lime.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "tom-yum", Name: "Tom Yum", Content: "Hot and sour Thai soup with lemongrass and shrimp.", Metadata: map[string]interface{}{"category": "thai"}},
+		{ID: "carbonara", Name: "Carbonara", Content: "Roman pasta with eggs, pecorino and guanciale.", Metadata: map[string]interface{}{"category": "italian"}},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.SearchWithFilters(ctx, "spicy soup", 2, map[string]interface{}{"category": "thai"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Name)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -d --name cassandra -p 9042:9042 cassandra:5.0
+docker exec -it cassandra cqlsh -e \
+  "CREATE KEYSPACE agno WITH replication = {'class':'SimpleStrategy','replication_factor':1};"
+```
+
+`NewWithGocql` opens a gocql session and returns a close function. To reuse a session, wrap it with `cassandra.NewGocqlSession(session)` and call `cassandra.New(session, cfg)`.
+
+`Create` creates a table with the cassio layout (`row_id`, `body_blob`, `vector`, `metadata_s`, `document_name`) and an SAI index on the vector column.
+
+## Search
+
+`Search` and `VectorSearch` run `ORDER BY vector ANN OF ?`. `KeywordSearch` and `HybridSearch` return `cassandra.ErrUnsupportedSearch`. Metadata filters match entries of the `metadata_s` map. `DeleteByID` and `DeleteByName` remove rows.
+
+## Configuration
+
+`cassandra.Config`:
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `Keyspace` | `string` | required | Keyspace, must exist |
+| `TableName` | `string` | required | Table name |
+| `Embedder` | `embedder.Embedder` | required | Embedder for documents and queries |
+| `Dimensions` | `int` | embedder dimensions | Vector column size |
+| `Distance` | `vectordb.Distance` | `cosine` | `cosine`, `dot`/`max_inner_product` (dot_product), `l2`/`euclidean` |
+
+`cassandra.GocqlConfig`:
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `Hosts` | `[]string` | `127.0.0.1` | Contact points |
+| `Username` / `Password` | `string` | | Credentials |
+| `Consistency` | `gocql.Consistency` | `LocalQuorum` | Consistency level |
+| `Timeout` | `time.Duration` | 10s | Query timeout |
+
+## Developer Resources
+
+- [Cassandra cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/vectordb/cassandra)
+- [Vector stores](/knowledge/vector-stores)

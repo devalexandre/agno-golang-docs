@@ -1,0 +1,84 @@
+---
+title: Output Transformation Post-Hook
+description: "Rewrite the answer after the model produces it."
+---
+
+A post-run hook changes `args.Output.TextContent` in place. The rewritten answer is what `Run` returns and what is stored.
+
+<Steps>
+  <Step title="Create the file">
+    ```go output_transformation.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"regexp"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    )
+
+    var email = regexp.MustCompile(`[\w.+-]+@[\w-]+\.[\w.]+`)
+
+    func maskEmails(ctx context.Context, args *agent.HookArgs) error {
+    	args.Input.Content = email.ReplaceAllString(args.Input.Content, "[email]")
+    	return nil
+    }
+
+    func addDisclaimer(ctx context.Context, args *agent.HookArgs) error {
+    	args.Output.TextContent += "\n\nThis answer is informational and not financial advice."
+    	return nil
+    }
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:      context.Background(),
+    		Model:        model,
+    		PreRunHooks:  []agent.Hook{agent.HookFunc(maskEmails)},
+    		PostRunHooks: []agent.Hook{agent.HookFunc(addDisclaimer)},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("I'm ava@example.com. Should I pay off my loan early?",
+    		agent.WithOnInput(func(input string) { fmt.Println("model sees:", input) }),
+    	)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run output_transformation.go
+    ```
+  </Step>
+</Steps>
+
+The `addDisclaimer` post-run hook appends a disclaimer to every answer.
+
+## How It Works
+
+| Piece | Role |
+|-------|------|
+| `args.Output.TextContent` | The answer text. Assign to rewrite it. |
+| `args.Output.Output` | Parsed structured output, when `OutputSchema` is set. It is not re-parsed after a hook changes the text. |
+| `PostHooks` | Plain functions `func(ctx, *models.RunResponse) error`, an alternative for simple rewrites |
+
+To reformat the answer with a second model, call the model inside the hook, or set `ParserModel`. See [output and parser models](/input-output/output-model).

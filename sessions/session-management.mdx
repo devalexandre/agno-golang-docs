@@ -1,0 +1,93 @@
+---
+title: Session Management
+sidebarTitle: Session Management
+description: "Choose session and user IDs per run, and list, read and delete stored sessions with storage.DB."
+keywords: [sessions, session_id, user_id, storage, delete session, list sessions]
+---
+
+## Session and User IDs
+
+Set defaults on the agent and override them per run:
+
+| Source | Session ID | User ID |
+|--------|------------|---------|
+| `AgentConfig` | `SessionID` (a UUID when empty) | `UserID` |
+| Per run | `agent.WithSessionID(id)` | `agent.WithUserID(id)` |
+
+One agent serves any number of sessions and users concurrently. Every run executes on its own copy of the agent, so runs of different sessions never see each other's history or state. See [Multi-User, Multi-Session Chat](/memory/agent/multi-user-multi-session-chat).
+
+A session belongs to the user who created it. When another user runs on the same session ID, the agent does not replay its runs or load its state, and refuses to save state into it.
+
+## Read and Delete Sessions
+
+The session database (`AgentConfig.DB`) is a `storage.DB`. Use its methods to list, read and delete what agents stored:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	ctx := context.Background()
+
+	dbFile := "sessions.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+		DBFile:    &dbFile,
+		TableName: "agno_sessions",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	ids, err := db.GetAllSessionIDs(ctx, "alice")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, id := range ids {
+		session, err := db.ReadSession(ctx, id)
+		if err != nil {
+			log.Fatal(err)
+		}
+		runs, err := db.GetRunsForSession(ctx, id)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("%s (user %s, %d runs)\n", session.SessionID, session.UserID, len(runs))
+		for _, run := range runs {
+			fmt.Printf("  user:  %s\n  agent: %s\n", run.UserMessage, run.AgentMessage)
+		}
+	}
+
+	if err := db.DeleteSession(ctx, "go-help"); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+| Method | Returns |
+|--------|---------|
+| `GetAllSessionIDs(ctx, userID)` | Session IDs of a user |
+| `GetAllSessions(ctx, userID)` | `[]*storage.AgentSession` of a user |
+| `ReadSession(ctx, sessionID)` | One session, with `SessionData` |
+| `GetRunsForSession(ctx, sessionID)` | `[]*storage.AgentRun`: `UserMessage`, `AgentMessage`, `Messages`, `CreatedAt` |
+| `DeleteSession(ctx, sessionID)` | Removes the session |
+
+Inside a program that already has the agent, `ag.GetStorage()` returns the same database. See [Session Storage](/database/session-storage) for every stored field and [Session Search](/database/session-search) to query sessions with filters.
+
+## In-Memory Cache
+
+`AgentConfig.MaxCachedSessions` bounds how many idle sessions keep their history in memory (default `agent.DefaultMaxCachedSessions`, 1000). Raise it for many short-lived sessions without a database; with a database, evicted sessions are reloaded on their next run.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Replay history | [Agent History](/history/agent/overview) |
+| Summarize sessions | [Session Summaries](/sessions/session-summaries) |

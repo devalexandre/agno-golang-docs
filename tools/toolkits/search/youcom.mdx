@@ -1,0 +1,93 @@
+---
+title: You.com
+description: Web search with the You.com Search API.
+---
+
+Web search with the You.com Search API. The toolkit is `youcom.YouTools`, in package `github.com/devalexandre/agno-golang/agno/tools/youcom`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export YDC_API_KEY=***
+export YDC_BASE_URL=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/youcom"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{youcom.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What are the best practices for Go error handling?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `youcom.New(opts ...Option)` | `*YouTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: YDC_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL (default: YDC_BASE_URL, then https://ydc-index.io). |
+| `WithNumResults(n int)` | Sets the default number of results (default 5). |
+| `WithLivecrawl(mode string)` | Enables live crawling ("web", "news" or "all"). |
+| `WithLivecrawlFormats(f ...string)` | Sets the livecrawl content formats (default "markdown"). |
+| `WithTextLengthLimit(n int)` | Sets the max text length per result (default 1000, 0 = unlimited). |
+| `WithIncludeDomains(d ...string)` | Restricts results to these domains. |
+| `WithExcludeDomains(d ...string)` | Excludes results from these domains. |
+| `WithBoostDomains(d ...string)` | Boosts these domains in ranking. |
+| `WithCountry(c string)` | Sets the geographical focus of the results. |
+| `WithFreshness(f string)` | Sets the result freshness ("day", "week", "month", "year"). |
+| `WithLanguage(l string)` | Sets the result language (BCP 47). |
+| `WithSafesearch(s string)` | Sets the safesearch filter ("off", "moderate", "strict"). |
+| `WithOffset(o int)` | Sets the pagination offset (0-9). |
+| `WithCrawlTimeout(s int)` | Sets the livecrawl timeout in seconds (1-60, default 10). |
+| `WithSearchParams(p map[string]interface{})` | Merges extra query parameters into every request. |
+| `WithFormat(f string)` | Sets the output format: "json" (default) or "markdown". |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `YouSearch` | Search the web using the You.com Search API. |
+
+The model sees each function as `youcom_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/youcom)

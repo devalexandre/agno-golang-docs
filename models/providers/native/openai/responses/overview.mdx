@@ -1,0 +1,146 @@
+---
+title: OpenAI Responses
+sidebarTitle: OpenAI Responses
+description: Use the OpenAI Responses API with Agno-Go agents.
+---
+
+`responses.NewOpenAIResponses` connects an agent to the [OpenAI Responses API](https://platform.openai.com/docs/api-reference/responses) (`POST /v1/responses`). It runs the tool loop itself and, when responses are stored, chains tool rounds with `previous_response_id`.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/responses"
+)
+
+func main() {
+	model, err := responses.NewOpenAIResponses(
+		models.WithID("gpt-5.4-mini"),
+		models.WithClientParams(map[string]interface{}{
+			"reasoning_effort":  "low",
+			"reasoning_summary": "auto",
+		}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `OPENAI_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export OPENAI_API_KEY=***
+```
+
+```bash Windows
+setx OPENAI_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `gpt-5.4-mini` (`responses.DefaultModel`) |
+| API key | `models.WithAPIKey` | `OPENAI_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.openai.com/v1` |
+| Max output tokens | `models.WithClientMaxTokens` | provider default |
+| Factory string | `factory.GetModel` | `openai-responses:<model-id>` |
+
+`NewOpenAIResponses` reads these `ClientParams` keys:
+
+| Key | Type | Request field |
+| --- | ---- | ------------- |
+| `reasoning_effort` | `string` | `reasoning.effort` |
+| `reasoning_summary` | `string` | `reasoning.summary` |
+| `store` | `bool` | `store` |
+| `include` | `[]string` | `include` |
+| `previous_response_id` | `string` | `previous_response_id` on the first request |
+| `use_previous_response_id` | `bool` | `false` replays the full context instead of chaining |
+| `is_reasoning_model` | `bool` | overrides detection by model prefix (`o3`, `o4-mini`, `gpt-5`, `gpt-6`) |
+| `verbosity`, `truncation`, `user`, `service_tier` | `string` | same name |
+| `parallel_tool_calls` | `bool` | `parallel_tool_calls` |
+| `max_tool_calls` | `int` | `max_tool_calls` |
+| `metadata`, `extra_body` | `map[string]interface{}` | `metadata`, extra body fields |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images and files, sent as Responses input items. |
+
+## Configure with a struct
+
+`responses.New` takes a `responses.Config` directly. It returns `*responses.Responses`, which also exposes `LastResponseID()`.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models/openai/responses"
+)
+
+func main() {
+	store := false
+	model, err := responses.New(responses.Config{
+		ID:               "gpt-5.4-mini",
+		ReasoningEffort:  "medium",
+		ReasoningSummary: "auto",
+		Store:            &store, // stateless: replay reasoning items instead of chaining
+		MaxToolRounds:    10,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Plan a 3-day trip to Lisbon.", true, true)
+}
+```
+
+## Other Responses endpoints
+
+Use `responses.NewOpenResponses` for providers that implement the [Open Responses](https://openresponses.org) specification (stateless by default), and `azure.NewAzureResponses` for [Azure OpenAI](/models/providers/cloud/azure-openai/overview).
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- Built-in Responses tools: web search, file search, code interpreter, image generation.
+- Deep research models and background mode.
+
+## Next steps
+
+- [OpenAI Chat](/models/providers/native/openai/completion/overview)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

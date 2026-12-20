@@ -1,0 +1,111 @@
+---
+title: Workflow
+sidebarTitle: Workflow
+description: "v2.NewWorkflow options, run methods, events and WorkflowRunResponse."
+mode: wide
+---
+
+```go
+import v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+
+upper, err := v2.NewStep(
+	v2.WithName("upper"),
+	v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: strings.ToUpper(in.GetMessageAsString())}, nil
+	}),
+)
+if err != nil {
+	log.Fatal(err)
+}
+
+wf := v2.NewWorkflow(
+	v2.WithWorkflowName("shout"),
+	v2.WithWorkflowSteps([]*v2.Step{upper}),
+)
+
+resp, err := wf.Run(context.Background(), "hello")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(resp.Status, resp.Content)
+```
+
+`v2.NewWorkflow(options ...WorkflowOption) *Workflow` builds the workflow. A workflow ID is generated when none is given.
+
+## Options
+
+| Option | Description |
+|:--|:--|
+| `WithWorkflowID(id)` | Workflow ID. |
+| `WithWorkflowName(name)` | Name. AgentOS uses it in routes. |
+| `WithWorkflowDescription(desc)` | Description. |
+| `WithWorkflowSteps(steps)` | Steps to run in order. See [accepted step lists](#accepted-step-lists). |
+| `WithStorage(storage)` | `v2.Storage` for sessions and checkpoints. |
+| `WithSessionID(id)` | Session ID. |
+| `WithUserID(id)` | User ID. |
+| `WithDebugMode(bool)` | Debug output. |
+| `WithStreaming(stream, intermediateSteps bool)` | Stream the output and, optionally, the events of each step. |
+| `WithEventStorage(store bool, skip ...WorkflowRunEvent)` | Store events, except the ones listed. |
+| `WithInputSchema(schema)` | Struct the input must match. |
+| `WithWebSocketHandler(handler)` | Send events to a WebSocket handler. |
+| `WithDurable(bool)` | Save a checkpoint after each step and resume from it after a failure. Requires `WithStorage` and `WithSessionID`. |
+
+### Accepted step lists
+
+| Type | Contents |
+|:--|:--|
+| `[]*v2.Step` | Steps. |
+| `[]v2.ExecutorFunc` | Functions. |
+| `[]interface{}` | Any mix of `*v2.Step`, `v2.ExecutorFunc`, `func(*v2.StepInput) (*v2.StepOutput, error)`, `*v2.Loop`, `*v2.Parallel`, `*v2.Condition`, `*v2.Router`. |
+| `v2.ExecutorFunc` | One function. |
+
+See [Steps](/reference/workflows/step) for the step types.
+
+## Methods
+
+| Method | Description |
+|:--|:--|
+| `Run(ctx, input) (*WorkflowRunResponse, error)` | Run the workflow. |
+| `RunWithStream(ctx, input, stream bool) (*WorkflowRunResponse, error)` | Run with streaming on or off. |
+| `PrintResponse(input, markdown bool)` | Run and print in the terminal. |
+| `OnEvent(event, handler func(*WorkflowRunResponseEvent))` | Register an event handler. |
+| `GetStepOutput(stepName) *StepOutput` | Output of a step after the run. |
+| `GetMetrics() *WorkflowMetrics` | Metrics of the run. |
+
+## WorkflowRunResponse
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `RunID` | `string` | Run ID. |
+| `WorkflowID` | `string` | Workflow ID. |
+| `Status` | `v2.RunStatus` | Final state. |
+| `Content` | `interface{}` | Output of the last step. |
+| `Files` | `[]models.File` | Input files and every file produced by the steps. |
+| `Event` | `v2.WorkflowRunEvent` | Last event. |
+| `Metadata` | `map[string]interface{}` | Metadata. |
+| `Metrics` | `*v2.WorkflowMetrics` | Metrics. |
+| `CreatedAt`, `UpdatedAt` | `time.Time` | Timestamps. |
+
+## Events
+
+| Constant | Value |
+|:--|:--|
+| `WorkflowStartedEvent` / `WorkflowCompletedEvent` | `WorkflowStarted` / `WorkflowCompleted` |
+| `StepStartedEvent` / `StepCompletedEvent` / `StepOutputEvent` | `StepStarted` / `StepCompleted` / `StepOutput` |
+| `StepProgressEvent` | `StepProgress` |
+| `StepsExecutionStartedEvent` / `StepsExecutionCompletedEvent` | `StepsExecutionStarted` / `StepsExecutionCompleted` |
+| `LoopExecutionStartedEvent` / `LoopExecutionCompletedEvent` | `LoopExecutionStarted` / `LoopExecutionCompleted` |
+| `LoopIterationStartedEvent` / `LoopIterationCompletedEvent` | `LoopIterationStarted` / `LoopIterationCompleted` |
+| `ParallelExecutionStartedEvent` / `ParallelExecutionCompletedEvent` | `ParallelExecutionStarted` / `ParallelExecutionCompleted` |
+| `ConditionExecutionStartedEvent` / `ConditionExecutionCompletedEvent` | `ConditionExecutionStarted` / `ConditionExecutionCompleted` |
+| `RouterExecutionStartedEvent` / `RouterExecutionCompletedEvent` | `RouterExecutionStarted` / `RouterExecutionCompleted` |
+
+## Fluent builder
+
+`v2.NewFlow(name)` returns a `*FlowBuilder` with `Description`, `Storage`, `Durable`, `Debug`, `Step(name, executor, opts...)`, `If`, `IfElse`, `Loop`, `Parallel`, `Build() *Workflow` and `Run(ctx, input)`.
+
+## See also
+
+- [Steps](/reference/workflows/step)
+- [Building workflows](/workflows/building-workflows)
+- [Running workflows](/workflows/running-workflows)

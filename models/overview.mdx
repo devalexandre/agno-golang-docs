@@ -1,0 +1,145 @@
+---
+title: What are Models?
+sidebarTitle: Overview
+description: Models are the language models an agent calls to reason, use tools and answer. Agno-Go ships one package per provider.
+keywords: [models, llm, language models, model providers, openai, anthropic, gemini, ollama, model configuration]
+mode: wide
+---
+
+A model is the language model behind an agent. Pick a provider package, build the model, and pass it to the agent:
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:       model,
+		Description: "Share 15 minute healthy recipes.",
+		Markdown:    true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Share a breakfast recipe.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Println(resp.TextContent)
+}
+```
+
+Every provider constructor returns a `models.AgnoModelInterface`, so you can swap providers without touching the rest of the agent.
+
+## Configure a model
+
+Models take two kinds of options:
+
+| Kind | Type | Set where | Examples |
+| ---- | ---- | --------- | -------- |
+| Client options | `models.OptionClient` | Constructor arguments | `models.WithID`, `models.WithAPIKey`, `models.WithBaseURL`, `models.WithClientMaxTokens`, `models.WithDefaultHeaders`, `models.WithClientParams` |
+| Call options | `models.Option` | `AgentConfig.ModelOptions` (sent with every call) | `models.WithTemperature`, `models.WithTopP`, `models.WithMaxTokens`, `models.WithReasoningEffort`, `models.WithStop`, `models.WithSeed`, `models.WithRequestParams` |
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o"),
+		models.WithClientMaxTokens(500),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:        model,
+		ModelOptions: []models.Option{models.WithTemperature(0.2)},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Name three uses of a cast-iron pan.", true, true)
+}
+```
+
+Each provider reads its API key from an environment variable when `models.WithAPIKey` is not given. The provider pages list the variable, the default model and the default base URL.
+
+## Call a model directly
+
+Agents call the model for you. To call one yourself, use `Invoke` with a list of messages:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/anthropic"
+)
+
+func main() {
+	model, err := anthropic.NewAnthropic(models.WithID("claude-sonnet-4-5"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := model.Invoke(context.Background(), []models.Message{
+		{Role: models.TypeSystemRole, Content: "Answer in one sentence."},
+		{Role: models.TypeUserRole, Content: "What is a goroutine?"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+| Method | Returns |
+| ------ | ------- |
+| `Invoke(ctx, messages, opts...)` | `*models.MessageResponse` |
+| `InvokeStream(ctx, messages, opts...)` | `error`; chunks go to the function set with `models.WithStreamingFunc` |
+| `AInvoke`, `AInvokeStream` | a response channel and an error channel |
+| `GetID()` | the model ID |
+
+## Learn more
+
+<CardGroup cols={2}>
+  <Card title="Model providers" icon="layer-group" href="/models/providers/model-index">
+    Every provider package, its constructor and its API key variable.
+  </Card>
+  <Card title="Model as string" icon="code" href="/models/model-as-string">
+    Build a model from a `provider:model-id` string.
+  </Card>
+  <Card title="Fallback models" icon="shield" href="/models/fallback">
+    Retry with other models on errors, rate limits and context overflow.
+  </Card>
+  <Card title="Compatibility" icon="code-compare" href="/models/compatibility">
+    Tool calling, streaming and media support per provider.
+  </Card>
+</CardGroup>

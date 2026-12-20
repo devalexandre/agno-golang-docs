@@ -1,0 +1,45 @@
+---
+title: Markdown Reader
+description: Read Markdown files as one document with reader.MarkdownReader.
+keywords: [markdown, md, reader]
+---
+
+`MarkdownReader` returns the file as one document with `ContentType` `text/markdown`.
+
+```go markdown_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewMarkdownReader()
+
+	docs, err := r.Read(ctx, "docs/guide.md")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Name, len(d.Content))
+	}
+}
+```
+
+Split the document with [Markdown chunking](/knowledge/concepts/chunking/markdown-chunking) or [page chunking](/knowledge/concepts/chunking/page-chunking) before loading it.
+
+## Options
+
+`NewMarkdownReader()` takes no options. Supported extensions: `.md`, `.markdown`, `.mdx`.
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Readers overview](/knowledge/concepts/readers/overview)

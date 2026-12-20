@@ -1,0 +1,79 @@
+---
+title: Xiaomi MiMo
+sidebarTitle: Xiaomi MiMo
+description: Use Xiaomi MiMo models with Agno-Go agents.
+---
+
+`xiaomi.NewMiMoChat` connects an agent to Xiaomi MiMo through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/xiaomi"
+)
+
+func main() {
+	model, err := xiaomi.NewMiMoChat(
+		models.WithID("mimo-v2.5-pro"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `MIMO_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export MIMO_API_KEY=***
+```
+
+```bash Windows
+setx MIMO_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `mimo-v2.5-pro` |
+| API key | `models.WithAPIKey` | `MIMO_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.xiaomimimo.com/v1` |
+| Thinking mode | `ClientParams[xiaomi.ParamUseThinking]` (`bool`) | model default |
+| Factory string | `factory.GetModel` | `xiaomi:<model-id>`, `mimo:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

@@ -1,0 +1,108 @@
+---
+title: Memory Optimization
+description: "Shrink a user's memory list by summarizing it into one memory or keeping only the most recent ones."
+keywords: [memory optimization, summarize memories, recent memories, token reduction]
+---
+
+The `memory/optimization` package reduces a list of memories with a strategy. It returns the new list; you decide whether to replace the stored memories with it.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/memory"
+	"github.com/devalexandre/agno-golang/agno/memory/optimization"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	db, err := memorysqlite.NewSqliteMemoryDb("user_memories", "memory.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	userID := "ava@example.com"
+	stored, err := db.GetUserMemories(ctx, userID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if len(stored) == 0 {
+		return
+	}
+
+	// The strategies work on optimization.UserMemory.
+	input := make([]*optimization.UserMemory, 0, len(stored))
+	for _, m := range stored {
+		input = append(input, &optimization.UserMemory{
+			MemoryID:  m.ID,
+			Memory:    m.Memory,
+			UserID:    m.UserID,
+			UpdatedAt: m.UpdatedAt.Unix(),
+		})
+	}
+
+	strategy, err := optimization.NewFactory().Create(optimization.StrategyTypeSummarize)
+	if err != nil {
+		log.Fatal(err)
+	}
+	optimized, err := strategy.Optimize(ctx, input, model)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// Replace the stored memories with the optimized set.
+	if err := db.ClearUserMemories(ctx, userID); err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range optimized {
+		if err := db.CreateUserMemory(ctx, &memory.UserMemory{UserID: userID, Memory: m.Memory}); err != nil {
+			log.Fatal(err)
+		}
+	}
+	fmt.Printf("%d memories -> %d\n", len(input), len(optimized))
+}
+```
+
+## Strategies
+
+| Strategy | Constructor | Model call | Result |
+|----------|-------------|------------|--------|
+| Summarize | `NewSummarizeStrategy()` or `Factory.Create(StrategyTypeSummarize)` | Yes | One memory that combines all of them. Topics are merged and deduplicated. |
+| Recent only | `NewRecentOnlyStrategy(n)` or `Factory.Create(StrategyTypeRecentOnly, n)` | No | The last `n` memories of the list (default 5). |
+
+`StrategyTypeKeyword` and `StrategyTypeHierarchical` are declared but `Factory.Create` returns "not yet implemented" for them.
+
+<Note>
+Strategies take `[]*optimization.UserMemory`, a different type from `memory.UserMemory`, so convert as shown. `RecentOnly` keeps the end of the slice: the SQLite backend returns the newest memories first, so reverse the list (or take the first `n`) when you want the newest.
+</Note>
+
+## When to Optimize
+
+| Situation | Strategy |
+|-----------|----------|
+| Many overlapping facts about one user | Summarize |
+| Old facts lose value quickly | Recent only |
+| Memories feed semantic search | Summarize, to reduce embedding calls |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Edit memories from code | [Working with Memories](/memory/working-with-memories/overview) |
+| Production advice | [Best Practices](/memory/best-practices) |

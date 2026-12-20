@@ -1,0 +1,103 @@
+---
+title: AG-UI
+description: "Serve an agent or team to AG-UI frontends such as CopilotKit and Dojo from AgentOS."
+---
+
+Set `Protocols.AGUI` to serve one agent or team over the AG-UI protocol:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/os/agui"
+	"github.com/devalexandre/agno-golang/agno/os/component"
+)
+
+func main() {
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	chat, err := agent.NewAgent(agent.AgentConfig{
+		Context:     context.Background(),
+		Name:        "Chat",
+		Description: "Friendly chat agent",
+		Model:       model,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:     "agui-os",
+		Agents:   []*agent.Agent{chat},
+		Settings: &agnoos.AgentOSSettings{Host: "localhost", Port: 7777, EnableCORS: true},
+		Protocols: agnoos.ProtocolOptions{
+			AGUI: &agnoos.AGUIOptions{
+				Config:    agui.Config{Prefix: "/chat"},
+				Component: component.FromAgent(chat),
+			},
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(app.Serve())
+}
+```
+
+```bash
+curl -N -X POST http://localhost:7777/chat/agui -H 'Content-Type: application/json' \
+  -d '{"threadId":"t1","runId":"r1","messages":[{"id":"1","role":"user","content":"Hello!"}]}'
+```
+
+Point your AG-UI frontend at `http://localhost:7777/chat/agui`. Browser frontends on other origins need `CORSAllowedOrigins` in `AgentOSSettings`.
+
+## Routes
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `{prefix}/agui` | `RunAgentInput` in, AG-UI events out as SSE |
+| GET | `{prefix}/status` | Availability. Not mounted when the prefix is empty, because `/status` is an AgentOS route. |
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Component` | the first agent, else the first team | Use `component.FromAgent(a)` or `component.FromTeam(t)` |
+| `Config.Prefix` | none | Mount prefix |
+| `Config.Identity` | none | Returns the authenticated caller. Without it, `forwardedProps.user_id` attributes the run. |
+
+## Events
+
+| Run activity | AG-UI events |
+|--------------|--------------|
+| Run start and end | `RUN_STARTED`, `RUN_FINISHED`, `RUN_ERROR` |
+| Text output | `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT`, `TEXT_MESSAGE_END` |
+| Tool calls | `TOOL_CALL_START`, `TOOL_CALL_ARGS`, `TOOL_CALL_END`, `TOOL_CALL_RESULT` |
+
+The `threadId` is the session ID, so messages on the same thread share history.
+
+## Human-in-the-Loop
+
+A run that pauses on a tool that needs confirmation, user input, or external execution ends with `TOOL_CALL_START`, `TOOL_CALL_ARGS`, and `TOOL_CALL_END` for the pending call, then `RUN_FINISHED`. The frontend resumes it by sending a trailing `tool` message on the same thread:
+
+| Pause type | `tool` message content |
+|------------|------------------------|
+| Confirmation | `{"accepted": true, "note": "..."}` |
+| User input | `{"values": {"field": "value"}}` |
+| User feedback | `{"selections": {"question": ["label"]}}` |
+| External execution | The tool result |
+
+## Developer Resources
+
+- [AG-UI cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/agui)
+- [AG-UI human-in-the-loop cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/agui_hitl)
+- [AG-UI protocol](https://docs.ag-ui.com)

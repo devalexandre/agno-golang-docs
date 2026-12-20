@@ -1,0 +1,95 @@
+---
+title: "Startup and Shutdown"
+sidebarTitle: "Lifespan"
+description: "Run setup before the server starts and shut AgentOS down gracefully on SIGINT or SIGTERM."
+---
+
+In Go you own `main()`, so startup and shutdown logic is plain code around `Serve()` and `Shutdown()`:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Startup: anything that must exist before the first request.
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	assistant, err := agent.NewAgent(agent.AgentConfig{Context: context.Background(), Name: "assistant", Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:     "lifecycle-os",
+		Agents:   []*agent.Agent{assistant},
+		Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	go func() {
+		if err := app.Serve(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
+
+	<-ctx.Done()
+
+	// Shutdown: stop accepting requests, then release resources.
+	if err := app.Shutdown(); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
+	log.Println("AgentOS stopped")
+}
+```
+
+`Shutdown()` calls `Shutdown()` on every `AgentOSOptions.Interfaces` entry, then stops the HTTP server with a 5 second grace period for in-flight requests.
+
+## Common Use Cases
+
+| Use case | Where |
+|----------|-------|
+| Load a knowledge base | Before `NewAgentOS` |
+| Run database migrations (scheduler, job queue) | Before `NewAgentOS`, with `store.Migrate(ctx)` |
+| Start a scheduler or job queue worker | Before `Serve`, stop it after `Shutdown` |
+| Check configuration | `app.RunDiagnostics(ctx, "OPENAI_API_KEY")` before `Serve` |
+| Flush telemetry | After `Shutdown`, with `telemetry.Shutdown(ctx)` from `agno/utils/telemetry` |
+
+## Interface Hooks
+
+Types passed in `AgentOSOptions.Interfaces` implement:
+
+```go
+type AgentOSInterface interface {
+	GetID() string
+	GetName() string
+	Initialize() error // called by NewAgentOS; an error fails NewAgentOS
+	Shutdown() error   // called by AgentOS.Shutdown
+}
+```
+
+Use them for resources whose lifetime matches the AgentOS, such as a connection pool or a background poller.
+
+## Developer Resources
+
+- [AgentOS reference](/agent-os/overview)
+- [Diagnostics](/agent-os/diagnostics)

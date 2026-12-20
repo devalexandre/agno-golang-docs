@@ -1,0 +1,98 @@
+---
+title: Persistent History
+description: "Store a session's runs in a database so the agent continues the conversation after a restart."
+keywords: [persistent history, session history, database, sqlite, restart]
+mode: wide
+---
+
+<Steps>
+  <Step title="Create the program">
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	ctx := context.Background()
+
+	dbFile := "sessions.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{DBFile: &dbFile, TableName: "agno_sessions"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		SessionID:            "persistent-chat",
+		UserID:               "alice",
+		AddHistoryToMessages: true,
+		NumHistoryRuns:       5,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	input := "Hi, I'm Alice."
+	if len(os.Args) > 1 {
+		input = os.Args[1]
+	}
+	resp, err := ag.Run(input)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+  </Step>
+  <Step title="Set your API key">
+```bash
+export OPENAI_API_KEY=sk-***
+```
+  </Step>
+  <Step title="Run it twice">
+```bash
+go run main.go "Hi, I'm Alice. I work on payment systems."
+go run main.go "What do I work on?"
+```
+  </Step>
+</Steps>
+
+The second process answers "payment systems": on its first run of `persistent-chat`, the agent reads the stored runs of the session and replays the last 5.
+
+## What Is Stored
+
+Each completed run is saved as a `storage.AgentRun` with the input, the answer and the request messages. History is rebuilt from the input and the answer of each run, so tool calls of earlier processes are not replayed.
+
+Runs of other users are skipped: when Bob runs on Alice's session ID, he does not see her turns.
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Choose a database | [Database](/database/overview) |
+| Read stored runs from code | [Session Management](/sessions/session-management) |
+| Keep long sessions short | [Compaction](/compression/compaction) |

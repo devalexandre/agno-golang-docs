@@ -1,0 +1,155 @@
+---
+title: Running Teams
+sidebarTitle: Running Teams
+description: "Execute teams with Team.Run, Team.RunWithOptions and Team.RunStream, and read the RunResponse."
+---
+
+Run a team with `Team.Run(prompt)`. It returns a `models.RunResponse` and an error.
+
+## Basic Execution
+
+```go
+resp, err := researchTeam.Run("What are the trending AI stories?")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(resp.TextContent)
+```
+
+## Execution Flow
+
+When you call `Run`:
+
+1. **Input guardrails** check the prompt and may rewrite it. A rejection ends the run with an error.
+2. **The mode runs** the leader and the members. See [Delegation](/teams/delegation).
+3. **A member pause** (a tool that needs confirmation or input) pauses the team run and returns it. See [Human-in-the-Loop](/teams/human-in-the-loop).
+4. **Output guardrails** check the final answer and may rewrite it.
+5. **Memory and storage** save the run, when `Memory` or `Storage` and `SessionID` are set.
+6. **Follow-ups** are generated, when `Followups` is set.
+
+## Run Options
+
+`RunWithOptions` takes the same prompt plus options:
+
+```go
+resp, err := reportTeam.RunWithOptions(
+	"Summarize Go generics in one paragraph",
+	team.WithRunID("report-1"),
+	team.WithContext(timeoutCtx),
+)
+```
+
+| Option | Description |
+|--------|-------------|
+| `team.WithRunID(id)` | Names the run, so `Team.CancelRun(id)` can stop it. Generated when omitted |
+| `team.WithContext(ctx)` | Stops the run when `ctx` is done. The team's own `Context` still supplies values |
+
+## Cancelling Runs
+
+```go
+go func() {
+	time.Sleep(2 * time.Second)
+	reportTeam.CancelRun("report-1")
+}()
+
+resp, err := reportTeam.RunWithOptions("Write a 2000-word report on Go concurrency", team.WithRunID("report-1"))
+if resp.Status == models.RunStatusCancelled {
+	fmt.Println("cancelled at stage", resp.CancellationStage)
+}
+```
+
+`CancelRun` returns `false` when no run with that ID is running. A cancelled run stops the members it is running and returns `Status: models.RunStatusCancelled` with the context error. A paused run is not running, so `CancelRun` does not affect it. See [Team Run Cancellation](/run-cancellation/team-cancel-run).
+
+## Streaming
+
+```go
+err := researchTeam.RunStream("What are the trending AI stories?", func(chunk []byte) error {
+	fmt.Print(string(chunk))
+	return nil
+})
+```
+
+`RunStream` runs the team to completion, then sends the final answer to the callback in 50-character chunks. Leader and member tokens are not streamed live. Return an error from the callback to stop. `RunStreamWithOptions(prompt, fn, opts...)` accepts the run options above.
+
+<Note>
+A paused run has no text to stream. Use `Run` or `RunWithOptions` when members have tools that need confirmation.
+</Note>
+
+## Run Output
+
+| Field | Description |
+|-------|-------------|
+| `TextContent` | The final answer |
+| `Status` | `COMPLETED`, `PAUSED`, `CANCELLED` or `ERROR` (`models.RunStatus*`) |
+| `RunID` | The run ID, given or generated |
+| `Event` | `TeamRouteResponse`, `TeamCoordinateResponse`, `TeamCollaborateResponse` or `TeamCollaborateAsyncResponse` |
+| `Model` | The model that answered |
+| `Messages` | The final message; in route mode, the messages of the member |
+| `Requirements` | What a human must resolve, on a paused run |
+| `CancellationStage` | `PENDING` or `EXECUTING`, on a cancelled run |
+| `Followups` | Suggested follow-up prompts, when `Followups` is set |
+
+The response does not include per-member answers or token metrics. Use `Debug` and `ShowMembersResponses` to inspect members. See [Debugging Teams](/teams/debugging-teams).
+
+## Sessions
+
+```go
+memoryDB, err := memorysqlite.NewSqliteMemoryDb("team_memories", "tmp/team.db")
+if err != nil {
+	log.Fatal(err)
+}
+dbFile := "tmp/team.db"
+teamStorage, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+	TableName: "team_sessions",
+	DBFile:    &dbFile,
+	Mode:      storage.TeamMode,
+})
+if err != nil {
+	log.Fatal(err)
+}
+if err := teamStorage.Create(); err != nil {
+	log.Fatal(err)
+}
+
+researchTeam := team.NewTeam(team.TeamConfig{
+	Context:                ctx,
+	Name:                   "Research Team",
+	Model:                  model,
+	Members:                []*agent.Agent{assistant},
+	Memory:                 memory.NewMemory(model, memoryDB),
+	Storage:                teamStorage,
+	SessionID:              "session_123",
+	UserID:                 "john@example.com",
+	EnableUserMemories:     true,
+	EnableSessionSummaries: true,
+})
+```
+
+```go
+import (
+	"github.com/devalexandre/agno-golang/agno/memory"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/storage"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+```
+
+User and session are set on the team, not per run. After each completed run, the team creates a user memory, updates the session summary, and upserts a `storage.TeamSession` with the conversation messages. The stored history is not added to the leader prompts.
+
+## Serving a Team
+
+Register the team in AgentOS to expose `POST /teams/{team_id}/runs`, `.../cancel` and `.../resume`:
+
+```go
+agentOS, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:  "research-os",
+	Teams: []*team.Team{researchTeam},
+})
+```
+
+See [First Multi-Agent System](/first-multi-agent-system).
+
+## Developer Resources
+
+- [Team source](https://github.com/devalexandre/agno-golang/tree/main/agno/team)
+- [Team cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/teams)

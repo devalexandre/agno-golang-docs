@@ -1,0 +1,119 @@
+---
+title: Session Summaries
+sidebarTitle: Session Summaries
+description: "Write a summary of a session every five runs with the memory model, and read it back from the memory database."
+keywords: [session summaries, summarization, memory, long conversations]
+---
+
+With `EnableSessionSummaries`, the agent asks its memory manager to summarize the session every fifth run. The summary is stored in the memory database, one per user and session.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/memory"
+	memorysqlite "github.com/devalexandre/agno-golang/agno/memory/sqlite"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	dbFile := "sessions.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{DBFile: &dbFile, TableName: "agno_sessions"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+	memDB, err := memorysqlite.NewSqliteMemoryDb("user_memories", "memory.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+	mem := memory.NewMemory(model, memDB)
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:                ctx,
+		Model:                  model,
+		DB:                     db,
+		Memory:                 mem,
+		UserID:                 "alice",
+		SessionID:              "trip-planning",
+		EnableSessionSummaries: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, q := range []string{
+		"I want to visit Japan in April.",
+		"I'll stay in Tokyo and Kyoto.",
+		"My budget is 3000 dollars.",
+		"I prefer trains to flights.",
+		"Give me a short itinerary.", // 5th run: the summary is written
+	} {
+		if _, err := ag.Run(q); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	summary, err := mem.GetSessionSummary(ctx, "alice", "trip-planning")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(summary.Summary)
+}
+```
+
+## Requirements
+
+| Requirement | Why |
+|-------------|-----|
+| `Memory` | The memory manager writes the summary (`CreateSessionSummary`). |
+| `DB` | The runs being summarized are the ones the agent saves. |
+| User ID and session ID | The summary is keyed by both. |
+
+The summary covers the topics, questions, decisions and next steps of the session, in under 200 words. Each new summary replaces the previous one for the same user and session.
+
+<Warning>
+The run count is taken from the runs the agent keeps in memory, which `NumHistoryRuns` caps. With `NumHistoryRuns` below 5 no summary is ever written. Leave it at 0 (no cap) when you use summaries.
+</Warning>
+
+## Using the Summary
+
+The agent does not add the summary to its prompt. Read it with `Memory.GetSessionSummary(ctx, userID, sessionID)` and pass it on yourself, for example as `AgentConfig.AdditionalContext` of a new agent, or in the input of the next session.
+
+To shorten what the model sees during a long session, use [Compaction](/compression/compaction): it replaces older runs with a summary inside the request.
+
+You can also summarize any list of messages directly:
+
+```go
+summary, err := mem.CreateSessionSummary(ctx, userID, sessionID, []map[string]interface{}{
+	{"role": "user", "content": "I want to visit Japan in April."},
+	{"role": "assistant", "content": "April is cherry blossom season."},
+})
+```
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Keep long sessions inside the context window | [Compaction](/compression/compaction) |
+| Memory database | [Memory Storage](/memory/working-with-memories/sqlite-memory) |

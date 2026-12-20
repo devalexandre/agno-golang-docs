@@ -1,0 +1,56 @@
+---
+title: Tool Result Caching
+description: Cache toolkit results in memory with toolkit.CacheConfig to skip repeated calls.
+---
+
+```go main.go
+package main
+
+import (
+	"log"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	wiki := tools.NewWikipediaTool()
+	wiki.Cache = toolkit.CacheConfig{Enabled: true, TTL: 10 * time.Minute}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model: model,
+		Tools: []toolkit.Tool{wiki},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Who was Alan Turing?", true, true)
+	ag.PrintResponse("Search Wikipedia again for Alan Turing and list his main works.", true, true)
+}
+```
+
+With `Cache.Enabled`, `Toolkit.Execute` stores each result, keyed by the method name and the exact JSON arguments, for `TTL`. A repeated call with the same arguments returns the stored result and error without running the method.
+
+| Field | Description |
+| :--- | :--- |
+| `Enabled` | Turns caching on for every method of the toolkit. |
+| `TTL` | How long a result is kept. |
+
+Call `ClearCache()` on the toolkit to drop every stored result.
+
+The cache lives in memory, per toolkit value. Pre-hooks run before the cache lookup; post-hooks run only when the method actually executes. Toolkits that override `Execute` without calling `Toolkit.Execute` (for example `ShellTool`) do not use the cache.
+
+## Developer Resources
+
+- [Custom Toolkits](/tools/creating-tools/toolkits)
+- [Tool Hooks](/tools/hooks)

@@ -1,0 +1,72 @@
+---
+title: Confluence
+description: Search Confluence and read page content.
+---
+
+Search Confluence and read page content. The toolkit is `tools.ConfluenceTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export CONFLUENCE_URL=***
+export CONFLUENCE_USERNAME=***
+export CONFLUENCE_API_TOKEN=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewConfluenceTool(os.Getenv("CONFLUENCE_URL"), os.Getenv("CONFLUENCE_USERNAME"), os.Getenv("CONFLUENCE_API_TOKEN"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find the onboarding page and summarize it", true, true)
+}
+```
+
+`NewConfluenceTool(baseURL, username, apiToken)` does not read the environment; the variable names above are the ones the example reads.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewConfluenceTool(baseURL, username, apiToken string)` | `toolkit.Tool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchConfluence` | Search Confluence pages using CQL query. |
+| `GetPageContent` | Get Confluence page content by ID. |
+
+The model sees each function as `ConfluenceTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/confluence_tool.go)

@@ -1,0 +1,60 @@
+---
+title: Stdio Transport
+sidebarTitle: Stdio
+---
+
+The stdio transport starts the MCP server as a child process and talks to it over standard input and output. Use it for local servers.
+
+Pass the command to `mcp.NewMCPTool`. For example `uvx mcp-server-git`, a [git MCP server](https://github.com/modelcontextprotocol/servers/tree/main/src/git):
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/mcp"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	ctx := context.Background()
+
+	git, err := mcp.NewMCPTool("git", "uvx mcp-server-git")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := git.Connect(ctx); err != nil {
+		log.Fatal(err)
+	}
+	defer git.Close()
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	assistant, err := agent.NewAgent(agent.AgentConfig{
+		Context: ctx,
+		Model:   model,
+		Tools:   []toolkit.Tool{git},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	assistant.PrintResponse("What changed in the last commit?", true, true)
+}
+```
+
+The command is split on spaces and inherits the environment of your process. To set environment variables, the working directory, or arguments with spaces, build the `exec.Cmd` yourself:
+
+```go
+cmd := exec.Command("npx", "-y", "@modelcontextprotocol/server-google-maps")
+cmd.Env = append(os.Environ(), "GOOGLE_MAPS_API_KEY="+os.Getenv("GOOGLE_MAPS_API_KEY"))
+maps, err := mcp.NewMCPToolWithTransport("maps", &sdk.CommandTransport{Command: cmd})
+```
+
+`sdk` is `github.com/modelcontextprotocol/go-sdk/mcp`. To use several servers at once, see [Multiple MCP servers](/tools/mcp/multiple-servers).

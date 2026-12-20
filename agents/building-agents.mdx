@@ -1,0 +1,89 @@
+---
+title: Building Agents
+sidebarTitle: Building Agents
+description: "Start simple: a model, tools, and instructions."
+keywords: [agent, agents, ai agents, agentconfig]
+mode: wide
+---
+
+Start with a model, tools, and instructions. Add memory, knowledge, and storage once that works.
+
+```go search_agent.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	searchAgent, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		Tools:        []toolkit.Tool{tools.NewDuckDuckGoTool()},
+		Instructions: "Write a report on the topic. Output only the report.",
+		Markdown:     true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := searchAgent.Run("Trending open source Go projects this week.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+```bash
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=sk-***
+go run search_agent.go
+```
+
+`NewAgent` returns an error when the config is invalid, for example when semantic compression is enabled without a model, or when `Followups` has an invalid count.
+
+## Core Options
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `Model` | `models.AgnoModelInterface` | Model that drives the agent. Required to run. |
+| `Context` | `context.Context` | Base context for every run. Defaults to `context.Background()`. |
+| `Name`, `Role` | `string` | Identify the agent in teams, workflows, and AgentOS. |
+| `Description`, `Goal`, `Instructions`, `ExpectedOutput` | `string` | Build the system message. See [Context](/context/agent/overview). |
+| `Tools` | `[]toolkit.Tool` | Tools the model can call. See [Tools](/tools/overview). |
+| `Markdown` | `bool` | Ask the model to format answers in Markdown. |
+| `DB` | `storage.DB` | Persists sessions and runs. See [agent with storage](/agents/usage/agent-with-storage). |
+| `AddHistoryToMessages`, `NumHistoryRuns` | `bool`, `int` | Replay earlier runs of the session to the model. |
+| `Memory` | `memory.MemoryManager` | User memories. See [agent with memory](/agents/usage/agent-with-memory). |
+| `Knowledge` | `knowledge.Knowledge` | Documents searched on every run. See [agent with knowledge](/agents/usage/agent-with-knowledge). |
+| `OutputSchema` | `interface{}` | Pointer to a struct or slice the answer is parsed into. See [structured output](/input-output/structured-output/agent). |
+| `PreRunHooks`, `PostRunHooks` | `[]agent.Hook` | Run code before and after the model. See [Hooks](/hooks/overview). |
+| `Debug`, `ShowToolsCall` | `bool` | Print the system message and tool calls. See [debugging](/agents/debugging-agents). |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Run agents | [Running agents](/agents/running-agents) |
+| Debug agents | [Debugging agents](/agents/debugging-agents) |
+| Manage sessions | [Agent sessions](/sessions/overview) |
+| Handle input/output | [Input and output](/input-output/overview) |
+| Add tools | [Tools](/tools/overview) |
+| Manage context | [Context engineering](/context/overview) |
+| Add knowledge | [Knowledge](/knowledge/overview) |
+| Handle images, audio, video, files | [Multimodal input](/input-output/multimodal) |
+| Add guardrails | [Guardrails](/guardrails/overview) |

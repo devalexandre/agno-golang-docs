@@ -1,0 +1,73 @@
+---
+title: Web Browser
+description: Open a URL in the user's default web browser.
+---
+
+Open a URL in the user's default web browser. The toolkit is `webbrowser.WebBrowserTools`, in package `github.com/devalexandre/agno-golang/agno/tools/webbrowser`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/webbrowser"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{webbrowser.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Open the Go documentation", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `webbrowser.New(opts ...Option)` | `*WebBrowserTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithEnableOpenPage(b bool)` | Toggles OpenPage (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithOpener(o Opener)` | Replaces the function used to launch the browser (useful in tests). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `OpenPage` | Open a URL in a browser window or tab. |
+
+The model sees each function as `webbrowser_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/webbrowser)

@@ -1,0 +1,110 @@
+---
+title: Knowledge Tools
+description: Let an agent think, search a knowledge base and analyze the results with KnowledgeTools.
+---
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/knowledgetools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+// recipes is a keyword-matching stand-in for a vector knowledge base.
+type recipes []string
+
+func (kb recipes) Search(_ context.Context, query string, n int) ([]*knowledge.SearchResult, error) {
+	var out []*knowledge.SearchResult
+	for _, text := range kb {
+		for _, w := range strings.Fields(strings.ToLower(query)) {
+			if len(w) > 3 && strings.Contains(strings.ToLower(text), w) {
+				out = append(out, &knowledge.SearchResult{Document: &document.Document{Content: text}, Score: 1})
+				break
+			}
+		}
+		if len(out) >= n {
+			break
+		}
+	}
+	return out, nil
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := recipes{
+		"Pad Thai is a stir-fried rice noodle dish with tamarind, fish sauce, peanuts and egg.",
+		"Tom Yum is a hot and sour Thai soup flavoured with lemongrass, galangal and lime leaves.",
+	}
+
+	kt, err := knowledgetools.NewKnowledgeTools(kb, knowledgetools.WithNumDocuments(3))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:         model,
+		Instructions:  kt.Instructions,
+		Tools:         []toolkit.Tool{kt},
+		ShowToolsCall: true,
+		Markdown:      true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Which Thai dish uses lemongrass, and what else goes into it?", true, true)
+}
+```
+
+`NewKnowledgeTools` takes any `knowledgetools.Searcher`:
+
+| Method | Description |
+| :--- | :--- |
+| `Search(ctx context.Context, query string, numDocuments int) ([]*knowledge.SearchResult, error)` | Returns the documents that match the query. |
+
+A knowledge base from `agno/knowledge` can be passed directly. The example uses a small in-memory type so it runs without a vector database.
+
+<Note>
+The agent does not read `AddInstructions`. Pass `kt.Instructions` in `AgentConfig.Instructions`.
+</Note>
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithThink(b bool)` | Enables or disables Think (default true). |
+| `WithSearch(b bool)` | Enables or disables SearchKnowledge (default true). |
+| `WithAnalyze(b bool)` | Enables or disables Analyze (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithInstructions(s string)` | Replaces the default instructions. |
+| `WithAddInstructions(b bool)` | Controls whether instructions are added to the prompt. |
+| `WithFewShot(examples string)` | Appends few-shot examples ("" uses the defaults). |
+| `WithNumDocuments(n int)` | Sets how many documents a search returns (default 10). |
+| `WithSessionState(m map[string]interface{})` | Backs the thoughts/analysis logs with the given map. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Think` | Use this tool as a scratchpad to reason about the question, refine your approach, brainstorm search terms, or revise your plan. Call Think whenever you need to figure out what to do next, analyze the user's question, or plan your approach. Returns the full log of reasoning and the new thought. |
+| `SearchKnowledge` | Use this tool to search the knowledge base for relevant information. After thinking through the question, use this tool as many times as needed to search for relevant information. |
+| `Analyze` | Use this tool to evaluate whether the returned documents are correct and sufficient. If not, go back to Think or Search with refined queries. Returns the full log of thoughts and the new thought. |
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/knowledgetools)
+- [Custom Toolkits](/tools/creating-tools/toolkits)

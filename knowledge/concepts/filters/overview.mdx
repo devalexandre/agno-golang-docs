@@ -1,0 +1,117 @@
+---
+title: Knowledge Filters
+sidebarTitle: Overview
+description: Restrict knowledge base searches by document metadata, statically on the knowledge base, per search, or per agent run.
+keywords: [filters, metadata, knowledge filters, search]
+---
+
+Filters narrow a search to documents whose metadata matches. Add metadata when you load documents, then filter on it when you search.
+
+```go knowledge_filters.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "cvs",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	kb := knowledge.NewBaseKnowledge("cvs", db)
+
+	// 1. Metadata on load
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "cv1", Content: "Jordan: 8 years of Go, Kubernetes, PostgreSQL.", Metadata: map[string]interface{}{"user_id": "jordan", "year": 2025}},
+		{ID: "cv2", Content: "Taylor: 5 years of Python, Django, AWS.", Metadata: map[string]interface{}{"user_id": "taylor", "year": 2025}},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// 2. Static filter applied to every search
+	kb.Filters = &knowledge.SearchFilters{Include: map[string]interface{}{"year": 2025}}
+
+	// 3. Extra filter for one search
+	results, err := kb.SearchWithFilters(ctx, "backend experience", 3, map[string]interface{}{"user_id": "jordan"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(results), "results for jordan")
+
+	// 4. Filter for one agent run
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	recruiter, err := agent.NewAgent(agent.AgentConfig{Context: ctx, Model: model, Knowledge: kb})
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp, err := recruiter.Run("Summarize this candidate's experience.",
+		agent.WithKnowledgeFilters(map[string]interface{}{"user_id": "taylor"}))
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Where Filters Apply
+
+| Level | How | Scope |
+|-------|-----|-------|
+| Knowledge base | `kb.Filters = &knowledge.SearchFilters{Include: map}` | Every `Search` and `SearchWithFilters` call |
+| Search | `kb.SearchWithFilters(ctx, query, n, map)` | One search. Merged with `Include`, the per-search value wins on the same key |
+| Agent run | `agent.WithKnowledgeFilters(map)` as a `Run` option | The knowledge injected for that run |
+| Expression | `kb.SearchWithFilterExpr(ctx, query, n, expr)` | One search with AND, OR, NOT, ranges and IN. See [Filter expressions](/knowledge/concepts/filters/filter-expressions) |
+
+Equality maps go to the vector database, which applies them natively. `SearchFilters.Exclude` is declared but not applied.
+
+<Warning>
+`PDFKnowledgeBase.Search` ignores `kb.Filters.Include`. Use `SearchWithFilters` or `agent.WithKnowledgeFilters` with PDF knowledge bases.
+</Warning>
+
+## Adding Metadata
+
+| Source | Where metadata goes |
+|--------|---------------------|
+| Documents you build | `document.Document.Metadata` |
+| Readers | Each reader sets fields such as `source` or `page`. Add your own to `doc.Metadata` before loading |
+| PDF knowledge base | `knowledge.PDFConfig{Path, Metadata}` or `kb.LoadDocumentFromPath(ctx, path, metadata)` |
+| Chunking | Chunks copy the parent's metadata |
+
+## Store Support
+
+| Store | Equality filters | Notes |
+|-------|------------------|-------|
+| PgVector | Yes | `metadata ->> 'key' = 'value'`, compared as strings |
+| Qdrant | Yes | Payload match. Use `SearchWithAdvancedFilters` for IN and ranges |
+| Chroma, Pinecone | Yes | The map is sent as-is, so native operators (`$in`, `$gte`) work |
+| Elasticsearch, OpenSearch, Couchbase, Cassandra, Upstash | Yes | |
+| Valkey | TAG fields only | `id`, `name`, `source`, `status`, `category`, `tag`, `mode`, `linked_to`, `content_id`, `content_hash` |
+| Weaviate, Milvus, MongoDB, Redis, ClickHouse, SingleStore, SurrealDB, LightRAG | No | Metadata is not stored |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Combine conditions | [Filter expressions](/knowledge/concepts/filters/filter-expressions) |
+| Track metadata per content | [Contents DB](/knowledge/concepts/contents-db) |

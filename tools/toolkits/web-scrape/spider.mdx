@@ -1,0 +1,85 @@
+---
+title: Spider
+description: Search, scrape and crawl the web with the Spider API.
+---
+
+Search, scrape and crawl the web with the Spider API. The toolkit is `spider.SpiderTools`, in package `github.com/devalexandre/agno-golang/agno/tools/spider`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SPIDER_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/spider"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{spider.New(spider.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Scrape https://go.dev and summarize it", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `spider.New(opts ...Option)` | `*SpiderTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: SPIDER_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithMaxResults(n int)` | Sets the default number of search results (default 5). |
+| `WithOptionalParams(p map[string]interface{})` | Sets extra request parameters merged into every call. |
+| `WithEnableSearch(v bool)` | Toggles SearchWeb (default true). |
+| `WithEnableScrape(v bool)` | Toggles Scrape (default true). |
+| `WithEnableCrawl(v bool)` | Toggles Crawl (default true). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchWeb` | Use this function to search the web. |
+| `Scrape` | Use this function to scrape the content of a webpage. Returns markdown of the webpage. |
+| `Crawl` | Use this function to crawl the web. |
+
+The model sees each function as `spider_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/spider)

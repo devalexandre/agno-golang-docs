@@ -1,0 +1,93 @@
+---
+title: Trafilatura
+description: Extract the main text and metadata of web pages.
+---
+
+Extract the main text and metadata of web pages. The toolkit is `trafilatura.TrafilaturaTools`, in package `github.com/devalexandre/agno-golang/agno/tools/trafilatura`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/trafilatura"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{trafilatura.New(trafilatura.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Extract the main text of https://go.dev/doc/", true, true)
+}
+```
+
+The toolkit is a Go implementation of the same extraction tools. No API key or external service is needed.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `trafilatura.New(opts ...Option)` | `*TrafilaturaTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithOutputFormat(f string)` | Sets the default output format: txt (default), markdown, json or html. |
+| `WithIncludeComments(b bool)` | Keeps comment sections in the text (default true). |
+| `WithIncludeTables(b bool)` | Keeps table content (default true). |
+| `WithIncludeImages(b bool)` | Includes image references (default false). |
+| `WithIncludeLinks(b bool)` | Keeps links in markdown output (default false). |
+| `WithMetadata(b bool)` | Prepends page metadata to extractions (default false). |
+| `WithDeduplicate(b bool)` | Removes duplicate text segments (default false). |
+| `WithMaxCrawlURLs(n int)` | Sets the maximum number of pages visited by CrawlWebsite (default 10). |
+| `WithMaxKnownURLs(n int)` | Sets the maximum number of known URLs during crawling (default 100000). |
+| `WithEnableExtractText(b bool)` | Toggles ExtractText (default true). |
+| `WithEnableExtractMetadataOnly(b bool)` | Toggles ExtractMetadataOnly (default true). |
+| `WithEnableHTMLToText(b bool)` | Toggles HtmlToText (default true). |
+| `WithEnableExtractBatch(b bool)` | Toggles ExtractBatch (default true). |
+| `WithEnableCrawlWebsite(b bool)` | Toggles CrawlWebsite (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ExtractText` | Extract main text content from a web page URL. |
+| `ExtractMetadataOnly` | Extract only metadata (title, author, date, description, tags...) from a web page URL. |
+| `HtmlToText` | Convert HTML content to plain text. |
+| `ExtractBatch` | Extract content from multiple URLs in batch. Returns JSON with batch extraction results. |
+| `CrawlWebsite` | Crawl a website and optionally extract content from discovered pages. Returns JSON with crawl results. |
+
+The model sees each function as `trafilatura_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/trafilatura)

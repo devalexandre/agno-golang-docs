@@ -1,0 +1,46 @@
+---
+title: JSON Reader
+description: Read JSON files with reader.JSONReader, one document per array element.
+keywords: [json, reader]
+---
+
+`JSONReader` returns one document per element of a top-level array, or one document for any other value. Content is the compact JSON of the value.
+
+```go json_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewJSONReader()
+
+	docs, err := r.Read(ctx, "data/products.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Metadata["page"], d.Content)
+	}
+}
+```
+
+Array elements carry their 1-based position in `Metadata["page"]`. `ReadBytes(ctx, data, name)` parses in-memory JSON.
+
+## Options
+
+`NewJSONReader()` takes no options.
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [JSON reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/json)
+- [Readers overview](/knowledge/concepts/readers/overview)

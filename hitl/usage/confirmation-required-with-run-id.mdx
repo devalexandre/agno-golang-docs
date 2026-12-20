@@ -1,0 +1,111 @@
+---
+title: Continue a Run by ID
+sidebarTitle: Continue by Run ID
+description: Store a paused run in SQLite and continue it later, from another agent instance, using only the run ID.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    type DeleteParams struct {
+    	Path string `json:"path" description:"File to delete" required:"true"`
+    }
+
+    type FileTool struct{ toolkit.Toolkit }
+
+    func (f *FileTool) Delete(p DeleteParams) (interface{}, error) {
+    	return "deleted " + p.Path, nil
+    }
+
+    func newAgent(db *sqlite.SqliteStorage) *agent.Agent {
+    	tool := &FileTool{Toolkit: toolkit.NewToolkit()}
+    	tool.Name, tool.Description = "Files", "File operations"
+    	tool.RegisterWithOptions("Delete", "Delete a file", tool, tool.Delete, DeleteParams{},
+    		toolkit.WithConfirmation())
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:   context.Background(),
+    		Name:      "file-assistant",
+    		Model:     model,
+    		Tools:     []toolkit.Tool{tool},
+    		DB:        db,
+    		SessionID: "hitl-session",
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	return ag
+    }
+
+    func main() {
+    	file := "tmp/hitl.db"
+    	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{TableName: "agno_sessions", DBFile: &file})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	if err := db.CreateTables(context.Background()); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	// Request: the run pauses and its state is written to the session.
+    	resp, err := newAgent(db).Run("Delete /tmp/report.txt")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	runID := resp.RunID
+    	fmt.Println("paused run:", runID)
+
+    	// Later, possibly in another process: load the paused run by ID.
+    	approver := newAgent(db)
+    	paused, err := approver.PausedRun(runID)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	for _, req := range paused.Requirements {
+    		_ = req.Confirm()
+    	}
+
+    	out, err := approver.ContinueRun(context.Background(), runID, paused.Requirements...)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(out.TextContent)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+With a `DB`, the paused state is saved in the session under `paused_runs`. Any agent with the same `DB` and `SessionID` can load it with `PausedRun(runID)` and continue it with `ContinueRun(ctx, runID, requirements...)`.

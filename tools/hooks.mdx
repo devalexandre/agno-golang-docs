@@ -1,0 +1,115 @@
+---
+title: Tool Hooks
+description: Run code before and after tool calls with agent tool hooks and toolkit pre and post hooks.
+---
+
+Hooks run around tool calls. Use them to log calls, validate arguments or block a call.
+
+## Agent tool hooks
+
+`ToolBeforeHooks` and `ToolAfterHooks` run around every tool of the agent.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	logCall := func(ctx context.Context, toolName string, args map[string]interface{}) error {
+		fmt.Printf("calling %s with %v\n", toolName, args)
+		return nil
+	}
+
+	blockEtc := func(ctx context.Context, toolName string, args map[string]interface{}) error {
+		if path, ok := args["path"].(string); ok && strings.HasPrefix(path, "/etc") {
+			return fmt.Errorf("access to %s is not allowed", path)
+		}
+		return nil
+	}
+
+	logResult := func(ctx context.Context, toolName string, args map[string]interface{}, result interface{}) error {
+		fmt.Printf("%s returned %v\n", toolName, result)
+		return nil
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:           model,
+		Tools:           []toolkit.Tool{tools.NewFileTool(false)},
+		ToolBeforeHooks: []func(context.Context, string, map[string]interface{}) error{logCall, blockEtc},
+		ToolAfterHooks:  []func(context.Context, string, map[string]interface{}, interface{}) error{logResult},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the files in the current directory", true, true)
+}
+```
+
+| Field | Signature | Runs |
+| :--- | :--- | :--- |
+| `ToolBeforeHooks` | `func(ctx context.Context, toolName string, args map[string]interface{}) error` | Before the tool, in order. An error cancels the call and is sent to the model. |
+| `ToolAfterHooks` | `func(ctx context.Context, toolName string, args map[string]interface{}, result interface{}) error` | After a successful call. An error is sent to the model with the result. |
+
+`toolName` is the toolkit name and the called method joined by a dot, for example `FileTool.FileTool_ListDirectory`. Hooks apply to the tools in `AgentConfig.Tools`; tools added later with `AddTool` are not wrapped.
+
+## Toolkit hooks
+
+Hooks on a toolkit run inside `Toolkit.Execute`, for every agent that uses the toolkit.
+
+```go main.go
+package main
+
+import (
+	"encoding/json"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/tools"
+)
+
+func main() {
+	calc := tools.NewCalculatorTool()
+
+	calc.AddPreHook(func(methodName string, input json.RawMessage) error {
+		log.Printf("pre %s %s", methodName, input)
+		return nil
+	})
+	calc.AddPostHook(func(methodName string, input json.RawMessage, result interface{}, err error) {
+		log.Printf("post %s -> %v (err=%v)", methodName, result, err)
+	})
+
+	out, err := calc.Execute("CalculatorTool_Calculate", json.RawMessage(`{"expression":"2+2"}`))
+	log.Println(out, err)
+}
+```
+
+| Hook | Type | Behavior |
+| :--- | :--- | :--- |
+| `AddPreHook(hook)` | `toolkit.HookFunc`: `func(methodName string, input json.RawMessage) error` | Runs before every method. An error stops the call. |
+| `AddPostHook(hook)` | `toolkit.PostHookFunc`: `func(methodName string, input json.RawMessage, result interface{}, err error)` | Runs after every method, with its result and error. |
+| `toolkit.WithMethodPreHook(hook)` | `toolkit.HookFunc` | Same as `AddPreHook`, for one method. Pass it to `RegisterWithOptions`. |
+| `toolkit.WithMethodPostHook(hook)` | `toolkit.PostHookFunc` | Same as `AddPostHook`, for one method. |
+
+Order: toolkit pre-hooks, method pre-hooks, cache lookup, the method, method post-hooks, toolkit post-hooks.
+
+## Developer Resources
+
+- [Custom Toolkits](/tools/creating-tools/toolkits)
+- [Tool Result Caching](/tools/caching)
+- [Human-in-the-loop](/hitl/overview)

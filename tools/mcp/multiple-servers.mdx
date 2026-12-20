@@ -1,0 +1,89 @@
+---
+title: Multiple MCP Servers
+description: Give one agent the tools of several MCP servers by passing one MCPTool per server.
+---
+
+Create one `MCPTool` per server, connect each, and pass them all in `AgentConfig.Tools`. Servers can use different transports.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+	"os/exec"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/mcp"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func main() {
+	ctx := context.Background()
+
+	airbnb, err := mcp.NewMCPTool("airbnb", "npx -y @openbnb/mcp-server-airbnb --ignore-robots-txt")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	cmd := exec.Command("npx", "-y", "@modelcontextprotocol/server-google-maps")
+	cmd.Env = append(os.Environ(), "GOOGLE_MAPS_API_KEY="+os.Getenv("GOOGLE_MAPS_API_KEY"))
+	maps, err := mcp.NewMCPToolWithTransport("maps", &sdk.CommandTransport{Command: cmd})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, server := range []*mcp.MCPTool{airbnb, maps} {
+		if err := server.Connect(ctx); err != nil {
+			log.Fatal(err)
+		}
+		defer server.Close()
+	}
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	planner, err := agent.NewAgent(agent.AgentConfig{
+		Context:  ctx,
+		Model:    model,
+		Tools:    []toolkit.Tool{airbnb, maps},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	planner.PrintResponse("What listings are available in Cape Town for 2 people for 3 nights from 1 to 4 August?", true, true)
+}
+```
+
+`NewMCPTool` splits the command on spaces and inherits the environment of the process. To set environment variables or arguments with spaces, build an `exec.Cmd` and pass it with `sdk.CommandTransport`.
+
+## Failures
+
+`Connect` returns an error per server. To keep running when an optional server is down, log the error and leave that `MCPTool` out of `Tools`:
+
+```go
+tools := []toolkit.Tool{}
+for _, server := range []*mcp.MCPTool{airbnb, maps} {
+	if err := server.Connect(ctx); err != nil {
+		log.Printf("skipping %s: %v", server.GetName(), err)
+		continue
+	}
+	defer server.Close()
+	tools = append(tools, server)
+}
+```
+
+## Tool Name Collisions
+
+The tools of every server are offered to the model under their original names. If two servers publish a tool with the same name, connect only one of them to the agent.
+
+## Developer Resources
+
+- [MCP overview](/tools/mcp/overview)
+- [Transports](/tools/mcp/transports/stdio)

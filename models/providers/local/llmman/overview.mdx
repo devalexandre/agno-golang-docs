@@ -1,0 +1,66 @@
+---
+title: Llmman
+sidebarTitle: Llmman
+description: Run local models with Llmman in Agno-Go agents.
+---
+
+`llmman.NewLlmmanChat` connects an agent to a local Llmman server through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/llmman"
+)
+
+func main() {
+	model, err := llmman.NewLlmmanChat(
+		models.WithID("qwen3:0.6b-q4_K_M"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+A local server needs no API key. Pass `models.WithAPIKey` if the server was started with one.
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `qwen3:0.6b-q4_K_M` |
+| API key | `models.WithAPIKey` | none |
+| Base URL | `models.WithBaseURL` | `http://127.0.0.1:17434/v1` |
+| Factory string | `factory.GetModel` | `llmman:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

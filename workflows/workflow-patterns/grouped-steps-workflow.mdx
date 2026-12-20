@@ -1,0 +1,84 @@
+---
+title: Grouped Steps Workflow
+description: "Define a step sequence once as a slice and reuse it in workflows, routes, conditions, and loops."
+---
+
+A group is a `[]interface{}` of steps. Spread it with `...` wherever a list of steps is accepted. Containers run their children in order, so a group inside a route or a condition branch runs as a sequence.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func step(name string) *v2.Step {
+	s, err := v2.NewStep(v2.WithName(name), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		prev := in.PreviousStepContent
+		if prev == nil {
+			prev = in.GetMessageAsString()
+		}
+		return &v2.StepOutput{Content: fmt.Sprintf("%v -> %s", prev, name)}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+	return s
+}
+
+func main() {
+	imageSequence := []interface{}{step("generate_image"), step("describe_image")}
+	videoSequence := []interface{}{step("generate_video"), step("describe_video")}
+
+	media := v2.NewRouter(
+		v2.WithRouterName("media_router"),
+		v2.WithRouteFunc(func(in *v2.StepInput) string {
+			if strings.Contains(strings.ToLower(in.GetMessageAsString()), "video") {
+				return "video"
+			}
+			return "image"
+		}),
+		v2.WithRoute("image", imageSequence...),
+		v2.WithRoute("video", videoSequence...),
+	)
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Media Generation"),
+		v2.WithWorkflowSteps([]interface{}{media}),
+	)
+
+	for _, prompt := range []string{"An image of a forest", "A video of a city timelapse"} {
+		resp, err := workflow.Run(context.Background(), prompt)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(resp.Content)
+	}
+}
+```
+
+## Where Groups Fit
+
+| Target | How |
+|--------|-----|
+| A workflow | `v2.WithWorkflowSteps(group)` or `append(group, more...)` |
+| A route | `v2.WithRoute("name", group...)` |
+| A condition branch | `v2.WithThen(group...)`, `v2.WithElse(group...)` |
+| A loop body | `v2.WithLoopSteps(group...)` |
+| One branch of a parallel | Wrap the group in a container with a single route or branch, such as `v2.NewCondition(v2.WithIf(func(*v2.StepInput) bool { return true }), v2.WithThen(group...))` |
+
+A `*v2.Step` records its retry count when it runs. Do not put the same step value in two members of one `Parallel`. Build separate step values instead.
+
+<Warning>
+`v2.NewSteps`, `v2.Sequential`, `v2.Pipeline`, and `v2.TryAll` return a `*v2.Steps`. Workflows and containers reject it with `unsupported step type`. Use plain slices until `*v2.Steps` is supported.
+</Warning>
+
+## Developer Resources
+
+- [Branching workflow](/workflows/workflow-patterns/branching-workflow)
+- [Combined patterns](/workflows/workflow-patterns/advanced-workflow-patterns)

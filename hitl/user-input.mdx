@@ -1,0 +1,111 @@
+---
+title: User Input
+sidebarTitle: User Input
+description: Hide selected tool parameters from the model and pause the run until the user provides them.
+keywords: [user input, HITL, human-in-the-loop, input collection, user parameters]
+mode: wide
+---
+
+`toolkit.WithUserInput("to")` removes the `to` parameter from the schema the model sees. When the model calls the method, the run pauses and the requirement lists the fields the user must fill in.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type EmailParams struct {
+	To      string `json:"to" description:"Recipient address" required:"true"`
+	Subject string `json:"subject" description:"Subject" required:"true"`
+	Body    string `json:"body" description:"Body" required:"true"`
+}
+
+type EmailTool struct{ toolkit.Toolkit }
+
+func (e *EmailTool) Send(p EmailParams) (interface{}, error) {
+	return fmt.Sprintf("email %q sent to %s", p.Subject, p.To), nil
+}
+
+func main() {
+	tool := &EmailTool{Toolkit: toolkit.NewToolkit()}
+	tool.Name, tool.Description = "Email", "Email tools"
+	tool.RegisterWithOptions("Send", "Send an email", tool, tool.Send, EmailParams{},
+		toolkit.WithUserInput("to"))
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context: context.Background(),
+		Model:   model,
+		Tools:   []toolkit.Tool{tool},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Send the quarterly report summary by email")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, req := range resp.RequirementsNeedingUserInput() {
+		values := map[string]interface{}{}
+		for _, field := range req.UserInputSchema() {
+			fmt.Printf("%s (%s): %s\n", field.Name, field.FieldType, field.Description)
+			values[field.Name] = "cfo@example.com" // read from the user
+		}
+		if err := req.ProvideUserInput(values); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	out, err := ag.ContinueRun(context.Background(), &resp)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(out.TextContent)
+}
+```
+
+The model fills `subject` and `body`. The user provides `to`. `ContinueRun` merges the values into the call arguments and executes the method.
+
+## Choosing the fields
+
+| Registration | User provides | Model provides |
+|---|---|---|
+| `toolkit.WithUserInput("to")` | `to` | Every other parameter |
+| `toolkit.WithUserInput("to", "subject")` | `to` and `subject` | `body` |
+| `toolkit.WithUserInput()` | Every parameter | Nothing. It only decides when to call |
+
+## UserInputField
+
+`req.UserInputSchema()` returns `[]*models.UserInputField`:
+
+| Field | Description |
+|---|---|
+| `Name` | Parameter name |
+| `FieldType` | JSON schema type, such as `string` or `number` |
+| `Description` | From the `description` struct tag |
+| `Value` | Set by `ProvideUserInput` |
+
+`ProvideUserInput` can be called several times. The requirement is resolved once every field has a value.
+
+## Fields chosen by the model
+
+When the model should decide which fields to ask for, use [dynamic user input](/hitl/dynamic-user-input).
+
+## Developer Resources
+
+- [Example](/hitl/usage/user-input-required)
+- [User confirmation](/hitl/user-confirmation)
+- [External execution](/hitl/external-execution)

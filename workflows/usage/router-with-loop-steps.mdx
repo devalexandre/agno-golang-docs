@@ -1,0 +1,95 @@
+---
+title: Router with Loop Steps
+sidebarTitle: Router with Loop
+description: "Route in-depth questions to a three-pass research loop and the rest to a single search."
+---
+
+A route accepts any step type, including a `Loop`. Runs offline.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"strings"
+
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func main() {
+    	deepDive, err := v2.NewStep(v2.WithName("deep_dive"), v2.WithMaxRetries(0), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		pass := 1
+    		if n, ok := in.PreviousStepContent.(int); ok {
+    			pass = n + 1
+    		}
+    		fmt.Printf("deep research pass %d on %q\n", pass, in.GetMessageAsString())
+    		return &v2.StepOutput{Content: pass}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	quick, err := v2.NewStep(v2.WithName("quick_search"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		return &v2.StepOutput{Content: "quick answer for " + in.GetMessageAsString()}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	deepResearch := v2.NewLoop(
+    		v2.WithLoopName("deep_research"),
+    		v2.WithLoopSteps(deepDive),
+    		v2.WithLoopCondition(v2.ForN(3)),
+    	)
+
+    	router := v2.NewRouter(
+    		v2.WithRouterName("depth_router"),
+    		v2.WithRouteFunc(func(in *v2.StepInput) string {
+    			if strings.Contains(strings.ToLower(in.GetMessageAsString()), "in depth") {
+    				return "deep"
+    			}
+    			return "quick"
+    		}),
+    		v2.WithRoute("deep", deepResearch),
+    		v2.WithRoute("quick", quick),
+    	)
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Adaptive Research"),
+    		v2.WithWorkflowSteps([]interface{}{router}),
+    	)
+    	for _, q := range []string{"Explain Go generics in depth", "What is Go?"} {
+    		resp, err := workflow.Run(context.Background(), q)
+    		if err != nil {
+    			log.Fatal(err)
+    		}
+    		fmt.Println("result:", resp.Content)
+    	}
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+Output:
+
+```text
+deep research pass 1 on "Explain Go generics in depth"
+deep research pass 2 on "Explain Go generics in depth"
+deep research pass 3 on "Explain Go generics in depth"
+result: 3
+result: quick answer for What is Go?
+```

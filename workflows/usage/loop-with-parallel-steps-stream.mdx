@@ -1,0 +1,87 @@
+---
+title: Loop with Parallel Steps
+sidebarTitle: Loop with Parallel
+description: "Run a parallel research group in every loop iteration until enough findings are collected."
+---
+
+Each iteration runs two sources in parallel, then a function collects their findings. The loop stops at six findings. Runs offline.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"sync/atomic"
+
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func source(name string, hits *int64) *v2.Step {
+    	s, err := v2.NewStep(v2.WithName(name), v2.WithMaxRetries(0), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		n := atomic.AddInt64(hits, 1)
+    		return &v2.StepOutput{Content: fmt.Sprintf("%s finding #%d", name, n)}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	return s
+    }
+
+    func main() {
+    	var hits int64
+
+    	research := v2.NewParallel(
+    		v2.WithParallelName("sources"),
+    		v2.WithParallelSteps(source("hackernews", &hits), source("web", &hits)),
+    	)
+
+    	collected := []string{}
+    	collect := v2.ExecutorFunc(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		for _, finding := range in.PreviousStepContent.(map[string]interface{}) {
+    			collected = append(collected, fmt.Sprint(finding))
+    		}
+    		return &v2.StepOutput{Content: len(collected)}, nil
+    	})
+
+    	loop := v2.NewLoop(
+    		v2.WithLoopName("research_loop"),
+    		v2.WithLoopSteps(research, collect),
+    		v2.WithMaxIterations(5),
+    		v2.WithLoopCondition(func(i int, last *v2.StepOutput) bool {
+    			return last == nil || last.Content.(int) < 6
+    		}),
+    	)
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Loop with Parallel Research"),
+    		v2.WithWorkflowSteps([]interface{}{loop}),
+    	)
+    	resp, err := workflow.Run(context.Background(), "AI agents")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println("findings:", resp.Content)
+    	for _, f := range collected {
+    		fmt.Println("-", f)
+    	}
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+Inside an iteration, the step after the `Parallel` reads its content map from `PreviousStepContent`. Members run concurrently, so the counter uses `sync/atomic`.

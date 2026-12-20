@@ -1,0 +1,168 @@
+---
+title: Knowledge Bases
+description: The knowledge base types in Agno Go, how to load documents into them, and the methods they share.
+keywords: [knowledge, knowledge base, pdf, rag, documents]
+---
+
+A knowledge base wraps a vector database. It loads documents into it and runs the search the agent uses.
+
+```go knowledge_base.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "products",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("products", db)
+	kb.NumDocuments = 3
+
+	err = kb.Upsert(ctx, []document.Document{
+		{ID: "p1", Content: "The X100 laptop has 32 GB of RAM.", Metadata: map[string]interface{}{"category": "laptop"}},
+		{ID: "p2", Content: "The S20 phone has a 6.1 inch screen.", Metadata: map[string]interface{}{"category": "phone"}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.Search(ctx, "How much memory does the laptop have?", 0)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+`Search` with `0` uses `NumDocuments`. Each result carries the `*document.Document`, its `Score` and `Distance`.
+
+## Knowledge Base Types
+
+All types embed `*knowledge.BaseKnowledge` and implement the `knowledge.Knowledge` interface accepted by `AgentConfig.Knowledge`.
+
+| Type | Constructor | `Load` reads | Chunking |
+|------|-------------|--------------|----------|
+| `BaseKnowledge` | `NewBaseKnowledge(name, vectorDB)` | Nothing. Use `LoadDocuments`, `Upsert` or `Add` | None |
+| `DocumentKnowledgeBase` | `NewDocumentKnowledgeBase(name, vectorDB)` | Documents added with `AddDocument` / `AddDocuments` | None |
+| `TextKnowledgeBase` | `NewTextKnowledgeBase(name, path, vectorDB)` | `.txt`, `.md`, `.text` files under `path` | None, one document per file |
+| `JSONKnowledgeBase` | `NewJSONKnowledgeBase(name, path, vectorDB)` | `.json` files under `path` | None, one document per file |
+| `PDFKnowledgeBase` | `NewPDFKnowledgeBase(name, vectorDB)` | `Paths`, `URLs` and `Configs` | Word-based, `ChunkSize` 500 characters, `ChunkOverlap` 50 words |
+
+For any other format, read and chunk the content yourself and pass the documents to `LoadDocuments` or `Upsert`. See [Readers](/knowledge/concepts/readers/overview) and [Chunking](/knowledge/concepts/chunking/overview).
+
+## Loading Documents
+
+| Method | Behavior |
+|--------|----------|
+| `LoadDocuments(ctx, docs, recreate)` | Drops the collection when `recreate` is true, creates it, then inserts in batches of 100. More than 500 documents are inserted by 10 goroutines. Prints a progress bar |
+| `Add(ctx, docs)` | Inserts without creating the collection first |
+| `Upsert(ctx, docs)` / `UpsertDocument(ctx, doc)` | Inserts or replaces documents by ID. Safe to re-run |
+| `LoadDocument(ctx, doc)` | Loads one document. `PDFKnowledgeBase` chunks it first |
+| `Load(ctx, recreate)` | Reads the sources configured on the typed knowledge bases |
+
+Give every document an `ID`. Readers do not set one for most formats, and stores such as PgVector use the ID as primary key.
+
+## PDF Knowledge Base
+
+```go pdf_knowledge.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/qdrant"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := qdrant.NewQdrant(qdrant.QdrantConfig{
+		Host:       "localhost",
+		Port:       6334,
+		Collection: "recipes",
+		Embedder:   embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewPDFKnowledgeBase("recipes", db)
+	kb.URLs = []string{"https://agno-public.s3.amazonaws.com/recipes/ThaiRecipes.pdf"}
+	kb.Configs = []knowledge.PDFConfig{
+		{Path: "docs/menu.pdf", Metadata: map[string]interface{}{"source": "menu"}},
+	}
+	kb.ChunkSize = 800
+
+	if err := kb.Load(ctx, true); err != nil {
+		log.Fatal(err)
+	}
+
+	// Add one more file later without recreating the collection.
+	if err := kb.LoadDocumentFromPath(ctx, "docs/specials.pdf", map[string]interface{}{"source": "specials"}); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+PDF text is extracted with `pdftotext` (poppler) when it is on `PATH`, otherwise with a built-in extractor for simple PDFs. `LoadParallel(ctx, recreate, numWorkers)` reads the sources with a worker pool.
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Paths` | `nil` | Local files or directories |
+| `URLs` | `nil` | PDF URLs, downloaded before extraction |
+| `Configs` | `nil` | `PDFConfig{Path, URL, Metadata}` entries with per-source metadata |
+| `ExcludeFiles` | `nil` | Files whose path contains one of these strings are skipped when reading a directory |
+| `ChunkSize` | `500` | Maximum chunk length in characters |
+| `ChunkOverlap` | `50` | Words carried from one chunk to the next |
+
+## BaseKnowledge Fields
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Name` | constructor argument | Knowledge base name |
+| `VectorDB` | constructor argument | Any `vectordb.VectorDB` |
+| `NumDocuments` | `5` | Results returned when `Search` gets `0` |
+| `Filters` | `nil` | `*SearchFilters{Include}` applied to every search. See [Filtering](/knowledge/concepts/filters/overview) |
+| `Reranker` | `nil` | Reorders results. See [Reranking](/knowledge/concepts/search-and-retrieval/reranking) |
+| `QueryTransformer` | `nil` | Rewrites the query before the search. See [Query transformation](/knowledge/concepts/search-and-retrieval/query-transformation) |
+| `ContentsDB` | SQLite file `<name>_knowledge.db` | Content tracking. See [Contents DB](/knowledge/concepts/contents-db) |
+
+## Other Methods
+
+| Method | Description |
+|--------|-------------|
+| `Search(ctx, query, n)` | Search with the static filters |
+| `SearchWithFilters(ctx, query, n, filters)` | Search with extra equality filters |
+| `SearchWithFilterExpr(ctx, query, n, expr)` | Search with a `filters.Expr` (AND, OR, NOT, GT, IN, ...) |
+| `Exists(ctx)` / `Drop(ctx)` / `GetCount(ctx)` | Collection management |
+| `GetEmbedder()` | `Embedder` if set, otherwise the vector database's embedder |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Use a knowledge base with an agent | [Agents with knowledge](/knowledge/agents/overview) |
+| Choose a vector database | [Vector stores](/knowledge/vector-stores) |
+| Track loaded content | [Contents DB](/knowledge/concepts/contents-db) |

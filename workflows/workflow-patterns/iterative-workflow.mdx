@@ -1,0 +1,110 @@
+---
+title: Iterative Workflows
+description: "Repeat steps with a Loop until a condition on the last output stops it or the iteration cap is reached."
+---
+
+A `Loop` runs its steps, then asks its condition whether to run again. The condition gets the iteration number and the last iteration's output.
+
+<img
+  className="block dark:hidden"
+  src="/images/workflows-loop-steps-light.png"
+  alt="Workflows loop steps diagram"
+/>
+
+<img
+  className="hidden dark:block"
+  src="/images/workflows-loop-steps.png"
+  alt="Workflows loop steps diagram"
+/>
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	sources := []string{"hackernews", "web", "papers", "blogs"}
+
+	search, err := v2.NewStep(v2.WithName("search"), v2.WithMaxRetries(0), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		found := []string{}
+		if prev, ok := in.PreviousStepContent.([]string); ok {
+			found = append(found, prev...)
+		}
+		found = append(found, sources[len(found)])
+		return &v2.StepOutput{Content: found}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	enough := func(iteration int, last *v2.StepOutput) bool {
+		if last == nil {
+			return true
+		}
+		return len(last.Content.([]string)) < 3
+	}
+
+	research := v2.NewLoop(
+		v2.WithLoopName("research_loop"),
+		v2.WithLoopSteps(search),
+		v2.WithLoopCondition(enough),
+		v2.WithMaxIterations(len(sources)),
+	)
+
+	summarize := func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: "Sources: " + strings.Join(in.PreviousStepContent.([]string), ", ")}, nil
+	}
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Iterative Research"),
+		v2.WithWorkflowSteps([]interface{}{research, v2.ExecutorFunc(summarize)}),
+	)
+	resp, err := workflow.Run(context.Background(), "AI agents")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+The loop runs three times and stops when three sources are collected.
+
+## How It Works
+
+1. Before each iteration, the loop calls the condition with the iteration number (from 0) and the previous iteration's output (`nil` the first time). It continues while the condition returns `true`.
+2. The loop never runs more than `MaxIterations` times, whatever the condition returns.
+3. Inside an iteration, steps run in order. The first step's `PreviousStepContent` is the previous iteration's content, and `nil` in the first iteration. Read the step before the loop with `GetStepContent(name)`.
+4. The loop's output has the last iteration's `Content`, every iteration's output in `LoopStepOutputs`, and `Metadata["iterations"]`.
+
+## Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `WithLoopName(name)` | `""` | Name of the loop's output |
+| `WithLoopSteps(steps...)` | none | Steps run in each iteration |
+| `WithMaxIterations(n)` | `10` | Hard cap |
+| `WithLoopCondition(fn)` | `iteration < MaxIterations` | Continue while it returns true |
+| `WithBreakOnError(bool)` | `false` | Fail the loop on an iteration error. When `false`, the iteration is skipped |
+| `WithCollectOutputs(bool)` | `true` | Keep every iteration's output in `LoopStepOutputs` |
+
+## Ready-made Conditions
+
+| Function | Continues while |
+|----------|-----------------|
+| `v2.ForN(n)` | `iteration < n` |
+| `v2.UntilContent(s)` | The last content is not the string `s` |
+| `v2.UntilSuccess()` | The last output's `Metadata["success"]` is not `true` |
+| `v2.WhileError()` | The last output's `Metadata` has an `"error"` key |
+| `v2.WhileTrue(fn)` | `fn` returns true |
+
+## Developer Resources
+
+- [Loop steps example](/workflows/usage/loop-steps-workflow)
+- [Loop with parallel steps](/workflows/usage/loop-with-parallel-steps-stream)

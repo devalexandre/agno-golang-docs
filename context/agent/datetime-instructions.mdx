@@ -1,0 +1,62 @@
+---
+title: Date, Time, and Timezone
+description: "Add the current date, time, and timezone to the system message."
+---
+
+Set `AddDatetimeToContext` so the agent can resolve relative dates such as "tomorrow" or "next Friday".
+
+```go datetime.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              context.Background(),
+		Model:                model,
+		AddDatetimeToContext: true,
+		AddLocationToContext: true,
+		TimezoneIdentifier:   "America/Sao_Paulo",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("What day of the week is it, and how many days until Friday?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+The system message starts with:
+
+```
+Current date and time: Tuesday, March 3, 2026 at 10:42 AM -03
+
+Your timezone: America/Sao_Paulo
+```
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `AddDatetimeToContext` | `false` | Adds the current date and time |
+| `TimezoneIdentifier` | UTC | IANA timezone for the date and time. An invalid name falls back to UTC. |
+| `AddLocationToContext` | `false` | Adds `Your timezone: <TimezoneIdentifier>`. Nothing is added without `TimezoneIdentifier`. |
+
+The date is computed at the start of every run.

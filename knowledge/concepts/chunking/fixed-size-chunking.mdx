@@ -1,0 +1,56 @@
+---
+title: Fixed Size Chunking
+description: "Split content into fixed-size character windows with overlap using chunking.NewFixedChunking."
+---
+
+Fixed size chunking cuts the text every `chunkSize` characters and repeats the last `overlap` characters at the start of the next chunk.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+)
+
+func main() {
+	doc := document.NewDocument("Agno loads documents into a vector database. Each chunk is embedded and stored with its metadata.")
+	doc.ID = "doc-1"
+	doc.Name = "example"
+
+	chunker := chunking.NewFixedChunking(40, 10)
+	chunks, err := chunker.Chunk(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range chunks {
+		fmt.Printf("%s %q\n", c.ID, c.Content)
+	}
+}
+```
+
+Sizes are counted in runes, so multi-byte characters count as one.
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `chunkSize` | `1000` (when `<= 0`) | Maximum characters per chunk. |
+| `overlap` | `100` | Characters repeated from the end of the previous chunk. Values below `0` become `0`. |
+
+## When to Use
+
+| Content | Fit |
+|---------|-----|
+| Unstructured text, logs, transcripts | Good |
+| Prose where sentences must stay intact | Use [recursive chunking](/knowledge/concepts/chunking/recursive-chunking) |
+| Markdown or code | Use [markdown](/knowledge/concepts/chunking/markdown-chunking) or [code](/knowledge/concepts/chunking/code-chunking) chunking |
+
+## Developer Resources
+
+- [Chunking overview](/knowledge/concepts/chunking/overview)
+- [Readers](/knowledge/concepts/readers/overview)
+- [chunking package source](https://github.com/devalexandre/agno-golang/tree/main/agno/knowledge/chunking)

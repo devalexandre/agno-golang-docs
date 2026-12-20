@@ -1,0 +1,87 @@
+---
+title: Multimodal Input
+description: "Attach images, audio, video, and files to an agent run."
+---
+
+Attach media to a run with `agent.WithImages`, `agent.WithAudio`, `agent.WithVideos`, and `agent.WithFiles`. The media is added to the user message and converted to the provider's format.
+
+```go multimodal.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context: context.Background(),
+		Model:   model,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Describe this image in one paragraph.",
+		agent.WithImages(agent.Image{URL: "https://upload.wikimedia.org/wikipedia/commons/0/0c/GoldenGateBridge-001.jpg"}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+
+	pdf, err := os.ReadFile("invoice.pdf")
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp, err = ag.Run("What is the total amount due?",
+		agent.WithFiles(agent.File{Name: "invoice.pdf", Data: pdf, MimeType: "application/pdf"}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+## Media Types
+
+Each type takes a `URL` or raw `Data`:
+
+| Type | Fields | Run option |
+|------|--------|------------|
+| `agent.Image` | `ID`, `URL`, `Data`, `MimeType` | `agent.WithImages(...)` |
+| `agent.Audio` | `ID`, `URL`, `Data`, `MimeType` | `agent.WithAudio(...)` |
+| `agent.Video` | `ID`, `URL`, `Data`, `MimeType` | `agent.WithVideos(...)` |
+| `agent.File` | `ID`, `Name`, `URL`, `Data`, `MimeType` | `agent.WithFiles(...)` |
+
+## Provider Support
+
+Providers skip media they cannot represent.
+
+| Provider | Images | Audio | Video | Files (PDF) |
+|----------|--------|-------|-------|-------------|
+| OpenAI | Yes | Yes (sent inline) | No | Yes |
+| Anthropic | Yes | No | No | Yes |
+| Google Gemini, Vertex AI | Yes | Yes | Yes | Yes |
+| Groq, Mistral, xAI, Ollama, OpenRouter, Together, Fireworks | Yes | No | No | No |
+
+`models.CapabilitiesFor` reports what a provider accepts.
+
+Media is attached by `Run`. `RunStream` and `RunStreamWithResponse` ignore media options.
+
+## Related
+
+- [Multimodal agents](/multimodal/overview)
+- [Running agents](/agents/running-agents)

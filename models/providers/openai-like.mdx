@@ -1,0 +1,139 @@
+---
+title: OpenAI-compatible models
+sidebarTitle: OpenAI-compatible models
+description: Connect any OpenAI-compatible endpoint with like.NewLikeOpenAIChat, or package one as a reusable preset with like.NewPreset.
+---
+
+`like.NewLikeOpenAIChat` talks to any server that implements the OpenAI Chat Completions API. Set the base URL, the model ID and the key:
+
+```go main.go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/like"
+)
+
+func main() {
+	model, err := like.NewLikeOpenAIChat(
+		models.WithBaseURL("https://api.together.xyz/v1"),
+		models.WithID("mistralai/Mixtral-8x7B-Instruct-v0.1"),
+		models.WithAPIKey(os.Getenv("TOGETHER_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Model: model, Markdown: true})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+The model supports tool calling, streaming and media input like [OpenAI Chat](/models/providers/native/openai/completion/overview). Most provider packages in Agno-Go are this client with preset defaults.
+
+| Option | Purpose |
+| ------ | ------- |
+| `models.WithBaseURL` | Endpoint root. The client appends `/chat/completions` |
+| `models.WithID` | Model name sent to the endpoint |
+| `models.WithAPIKey` | Sent as `Authorization: Bearer`. Pass it explicitly: the underlying SDK otherwise falls back to `OPENAI_API_KEY` |
+| `models.WithDefaultHeaders`, `models.WithDefaultQuery` | Headers and query parameters on every request |
+| `models.WithClientMaxTokens` | Default `max_tokens` for every call |
+
+## Package a provider as a preset
+
+`like.NewPreset` builds the same client from a `like.Preset`: the base URL, the environment variable for the key and the default model. Caller options always override the preset.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/like"
+)
+
+func NewAcmeChat(options ...models.OptionClient) (models.AgnoModelInterface, error) {
+	return like.NewPreset(like.Preset{
+		BaseURL:      "https://llm.acme.internal/v1",
+		EnvAPIKey:    "ACME_LLM_API_KEY",
+		DefaultModel: "acme-large",
+		CallDefaults: []models.Option{
+			models.WithRequestParams(like.ThinkingParams(false)),
+		},
+	}, options...)
+}
+
+func main() {
+	model, err := NewAcmeChat()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Summarize the Go memory model in one paragraph.", true, true)
+}
+```
+
+| `like.Preset` field | Description |
+| ------------------- | ----------- |
+| `BaseURL` | OpenAI-compatible endpoint |
+| `EnvAPIKey` | Environment variable read when no key is passed |
+| `DefaultModel` | Model used when `models.WithID` is not passed |
+| `FallbackAPIKey` | Key sent when neither is set (local servers accept any value) |
+| `Headers` | Provider headers. Caller `DefaultHeaders` win on conflicts |
+| `CallDefaults` | `models.Option` values prepended to every call |
+
+`like.ThinkingParams(enabled)` returns the `{"thinking": {"type": "enabled"|"disabled"}}` body used by Moonshot and Xiaomi MiMo.
+
+## Responses API endpoints
+
+For servers that implement the [Open Responses](https://openresponses.org) specification, use `responses.NewOpenResponses`. It is stateless by default (`store` is false):
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/responses"
+)
+
+func main() {
+	model, err := responses.NewOpenResponses(
+		models.WithBaseURL("http://localhost:8080/v1"),
+		models.WithID("my-model"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Next steps
+
+- [Model providers](/models/providers/model-index)
+- [OpenAI Responses](/models/providers/native/openai/responses/overview)
+- [Model as string](/models/model-as-string)

@@ -1,0 +1,137 @@
+---
+title: Reasoning Models
+description: Models that reason internally before answering, and how to set their reasoning effort and read their thinking in Go.
+keywords: [reasoning models, o4-mini, gpt-5, deepseek reasoner, reasoning effort, reasoning summary, thinking]
+---
+
+A reasoning model produces a chain of thought before its answer. Pick the model and, where the provider supports it, the reasoning effort.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/responses"
+)
+
+func main() {
+	model, err := responses.NewOpenAIResponses(
+		models.WithID("o4-mini"),
+		models.WithClientParams(map[string]interface{}{
+			"reasoning_effort": "high",
+		}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:  context.Background(),
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Solve the trolley problem. Evaluate multiple ethical frameworks.", false, true)
+}
+```
+
+## Providers
+
+| Provider | Constructor | Reasoning control | Where the thinking goes |
+|---|---|---|---|
+| OpenAI Responses API (o-series, GPT-5) | `responses.NewOpenAIResponses` | `reasoning_effort` and `reasoning_summary` in `models.WithClientParams` | `MessageResponse.ReasoningContent` when you call the model directly |
+| DeepSeek | `deepseek.NewDeepSeekChat(models.WithID(deepseek.ModelDeepSeekReasoner))` | Always on | `resp.Messages[0].Thinking` of the agent's `RunResponse` |
+| DashScope (Qwen) | `dashscope.NewDashScopeChat` | `dashscope.WithEnableThinking(true)`, `dashscope.WithThinkingBudget(n)` | `resp.Messages[0].Thinking` when the API returns it |
+| OpenAI-compatible providers returning `reasoning_content` or `reasoning` | `like.NewLikeOpenAIChat` and the providers built on it | Provider-specific | `resp.Messages[0].Thinking` |
+
+`reasoning_effort` accepts `low`, `medium` or `high` (and `minimal` on GPT-5). `reasoning_summary` accepts `auto`, `concise` or `detailed`.
+
+## Reading the thinking
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/deepseek"
+)
+
+func main() {
+	model, err := deepseek.NewDeepSeekChat(models.WithID(deepseek.ModelDeepSeekReasoner))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{Context: context.Background(), Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("9.11 and 9.9: which is bigger?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if len(resp.Messages) > 0 {
+		fmt.Println("thinking:", resp.Messages[0].Thinking)
+	}
+	fmt.Println("answer:", resp.TextContent)
+}
+```
+
+The OpenAI Responses API returns a summary of the reasoning instead of the full chain. The agent's `RunResponse` does not carry it. Call the model directly to read it:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/responses"
+)
+
+func main() {
+	model, err := responses.NewOpenAIResponses(
+		models.WithID("gpt-5-mini"),
+		models.WithClientParams(map[string]interface{}{
+			"reasoning_effort":  "medium",
+			"reasoning_summary": "auto",
+		}),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := model.Invoke(context.Background(), []models.Message{
+		{Role: models.TypeUserRole, Content: "How many r's are in 'strawberry'?"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("reasoning summary:", resp.ReasoningContent)
+	fmt.Println("answer:", resp.Content)
+}
+```
+
+## Reasoning models with tools
+
+Reasoning models call tools like any other model. When the task needs several tool calls with checks in between, [reasoning tools](/reasoning/reasoning-tools) work on models without native reasoning too.
+
+## Developer Resources
+
+- [OpenAI reasoning effort example](/reasoning/usage/models/openai/reasoning-effort)
+- [DeepSeek Reasoner example](/reasoning/usage/models/deepseek/deepseek-reasoner)
+- [Reasoning model step](/reasoning/reasoning-agents)

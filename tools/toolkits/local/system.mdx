@@ -1,0 +1,69 @@
+---
+title: System
+description: Read CPU, memory, disk, host and process information.
+---
+
+Read CPU, memory, disk, host and process information. The toolkit is `system.SystemTools`, in package `github.com/devalexandre/agno-golang/agno/tools/system`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/system"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{system.NewSystemTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What is the current CPU usage and free memory?", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `system.NewSystemTools()` | `*SystemTools` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetCPUUsage` | Returns current CPU usage percentage. |
+| `GetMemoryUsage` | Returns current memory usage information. |
+| `GetDiskUsage` | Returns disk usage for a given path. |
+| `GetHostInfo` | Returns general information about the host system. |
+| `ListProcesses` | Lists top processes by CPU or memory usage. |
+
+The model sees each function as `system_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/system)

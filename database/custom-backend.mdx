@@ -1,0 +1,136 @@
+---
+title: Custom Backend
+description: "Plug any key-value or document store into every storage contract by implementing kvstore.Backend."
+keywords: [kvstore, custom database, backend, storage]
+---
+
+`kvstore.Store` implements `storage.DB`, `storage.Storage`, `storage.SessionSearcher`, `storage.MetricsStore`, `storage.KnowledgeStorage` and `approval.Store` on top of a keyed JSON document store. Implement the six methods of `kvstore.Backend` and your store works with agents, teams, session search and metrics.
+
+```go backend.go
+package main
+
+import (
+	"context"
+	"sync"
+
+	"github.com/devalexandre/agno-golang/agno/storage/kvstore"
+)
+
+type mapBackend struct {
+	mu   sync.RWMutex
+	docs map[string]map[string][]byte            // collection -> id -> JSON
+	idx  map[string]map[string]map[string]string // collection -> id -> index fields
+}
+
+func newMapBackend() *mapBackend {
+	return &mapBackend{
+		docs: map[string]map[string][]byte{},
+		idx:  map[string]map[string]map[string]string{},
+	}
+}
+
+func (b *mapBackend) Init(ctx context.Context) error { return nil }
+
+func (b *mapBackend) Put(ctx context.Context, coll, id string, doc []byte, index map[string]string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.docs[coll] == nil {
+		b.docs[coll] = map[string][]byte{}
+		b.idx[coll] = map[string]map[string]string{}
+	}
+	b.docs[coll][id] = append([]byte(nil), doc...)
+	b.idx[coll][id] = index
+	return nil
+}
+
+func (b *mapBackend) Get(ctx context.Context, coll, id string) ([]byte, error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.docs[coll][id], nil // nil, nil when missing
+}
+
+func (b *mapBackend) Delete(ctx context.Context, coll, id string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.docs[coll], id)
+	delete(b.idx[coll], id)
+	return nil
+}
+
+func (b *mapBackend) List(ctx context.Context, coll string, where map[string]string) ([][]byte, error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	var out [][]byte
+	for id, doc := range b.docs[coll] {
+		match := true
+		for k, v := range where {
+			if b.idx[coll][id][k] != v {
+				match = false
+				break
+			}
+		}
+		if match {
+			out = append(out, doc)
+		}
+	}
+	return out, nil
+}
+
+func (b *mapBackend) Drop(ctx context.Context, coll string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.docs, coll)
+	delete(b.idx, coll)
+	return nil
+}
+
+var _ kvstore.Backend = (*mapBackend)(nil)
+```
+
+Wrap it in a store and use it like any other backend:
+
+```go
+db := kvstore.New(newMapBackend(), kvstore.WithID("my-store"))
+if err := db.CreateTables(ctx); err != nil {
+	log.Fatal(err)
+}
+
+ag, err := agent.NewAgent(agent.AgentConfig{
+	Context:   ctx,
+	Model:     model,
+	DB:        db,
+	SessionID: "s1",
+})
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+## Backend Contract
+
+| Method | Requirement |
+|--------|-------------|
+| `Init(ctx)` | Prepare tables or indexes. Must be idempotent. Called by `CreateTables` |
+| `Put(ctx, coll, id, doc, index)` | Insert or replace a document. `index` holds string fields that `List` may filter on |
+| `Get(ctx, coll, id)` | Return `nil, nil` when the document does not exist |
+| `Delete(ctx, coll, id)` | Remove a document |
+| `List(ctx, coll, where)` | Documents of a collection. Push `where` down when you can; the store re-checks every filter |
+| `Drop(ctx, coll)` | Remove every document of a collection |
+
+Optionally implement `kvstore.Inserter` (`Insert(ctx, coll, id, doc, index) (bool, error)`) for an atomic insert-if-absent. It returns `false` when the ID exists.
+
+The store writes the collections listed in `kvstore.AllCollections`: `sessions`, `runs`, `team_sessions`, `workflow_sessions`, `workflow_v2_sessions`, `knowledge`, `component_metrics`, `metrics_state` and `approvals`.
+
+## Store Options
+
+| Option | Description |
+|--------|-------------|
+| `kvstore.WithID(id)` | Value returned by `GetID()` (default `"kvstore"`) |
+| `kvstore.WithMode(mode)` | Mode used by the `storage.Storage` methods. Use `storage.TeamMode` for teams |
+
+For tests, `kvstore.NewMemoryBackend()` is a ready in-process backend.
+
+## Developer Resources
+
+- [Supported Databases](/database/providers/overview)
+- [Cookbook: kvstore](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/kvstore)

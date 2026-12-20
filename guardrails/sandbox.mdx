@@ -1,0 +1,167 @@
+---
+title: Sandboxed Execution
+sidebarTitle: Sandbox
+description: Run model-written commands in a per-session workspace, locally or in a hardened Docker container, with checkpoints.
+keywords: [sandbox, docker, code execution, isolation, checkpoint]
+---
+
+`agno/sandbox` gives each session its own workspace where an agent runs commands and edits files. `sandbox.NewTools` exposes it to the agent as a toolkit.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/sandbox"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	ctx := context.Background()
+
+	provider := &sandbox.DockerProvider{Image: "python:3.12-slim", MemoryMB: 512, CPUs: 1}
+	sb, err := provider.Create(ctx, "session-42", sandbox.CreateOptions{AgentID: "coder"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer sb.Close(ctx) // removes the container
+
+	store, err := sandbox.NewFileCheckpointStore("./checkpoints")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Name:         "Coder",
+		Model:        model,
+		Instructions: "Write and run Python in the sandbox to answer. Checkpoint before risky edits.",
+		Tools:        []toolkit.Tool{sandbox.NewTools(sb, store)},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Compute the first 20 Fibonacci numbers with a Python script.", false, true)
+}
+```
+
+## Providers
+
+| Provider | Isolation | Use for |
+|---|---|---|
+| `sandbox.DockerProvider` | One container per session through the `docker` CLI. No network, all capabilities dropped, `no-new-privileges`, memory, CPU and PID limits | Untrusted or model-written code |
+| `sandbox.LocalProvider` | A private directory on the host. Commands run with the host user's privileges and network | Development and trusted scripts |
+
+`LocalProvider` is a convenience. It is not an isolation boundary.
+
+### DockerProvider fields
+
+| Field | Default |
+|---|---|
+| `Image` | Required, for example `alpine:3` |
+| `Network` | `none`. `host` and `container:*` are rejected |
+| `MemoryMB` / `CPUs` / `PidsLimit` | `2048` / `2` / `256` |
+| `User` | The image user |
+| `Workdir` | `/workspace` |
+| `Binary` | `docker` |
+| `Namespace` | `default`. Used in container names and labels |
+
+### LocalProvider fields
+
+| Field | Default |
+|---|---|
+| `Root` | `os.TempDir()/agno-sandboxes` |
+| `InheritEnv` | `false`. Commands only get `PATH`, `HOME` and `LANG` |
+| `KeepWorkspace` | `false`. `Close` deletes the directory |
+
+## Agent tools
+
+| Tool | Arguments |
+|---|---|
+| `SandboxTools_RunCommand` | `argv`, `dir`, `stdin`, `timeout_seconds` |
+| `SandboxTools_RunShell` | `command` (run with `sh -c`), `dir`, `timeout_seconds` |
+| `SandboxTools_WriteFile` | `path`, `content` |
+| `SandboxTools_ReadFile` | `path` |
+| `SandboxTools_Checkpoint` | None. Registered only when a checkpoint store is given |
+
+The `Tools` struct caps what the model can request: `DefaultTimeout` (60s), `MaxTimeout` (10 minutes) and `MaxOutputBytes` per stream (64 KiB). A non-zero exit code is returned as a result, not as an error.
+
+## Using a sandbox directly
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/sandbox"
+)
+
+func main() {
+	ctx := context.Background()
+	sb, err := (&sandbox.LocalProvider{}).Create(ctx, "session-1", sandbox.CreateOptions{
+		Env: map[string]string{"APP_ENV": "demo"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer sb.Close(ctx)
+
+	store, err := sandbox.NewFileCheckpointStore("./checkpoints")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if err := sb.PutFile(ctx, "app/greet.sh", []byte(`echo "hello from $APP_ENV"`), 0o644); err != nil {
+		log.Fatal(err)
+	}
+	ref, err := sb.Checkpoint(ctx, store)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	res, err := sb.Exec(ctx, []string{"sh", "app/greet.sh"}, sandbox.ExecOptions{Timeout: 10 * time.Second})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("exit=%d stdout=%q\n", res.ExitCode, res.Stdout)
+
+	// Roll the workspace back to the checkpoint.
+	if err := sb.Restore(ctx, store, ref); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+`ExecOptions` sets `Timeout` (default 60s), `MaxOutputBytes` (default 1 MiB), `Stdin`, `Env` and `Dir`. `ExecResult` reports `ExitCode`, `Stdout`, `Stderr`, `TimedOut` and `OutputLimited`.
+
+## Checkpoint stores
+
+Checkpoints are content-addressed archives of the whole workspace. A `sandbox.CheckpointRef` holds the SHA-256 and the size.
+
+| Store | Constructor |
+|---|---|
+| Filesystem | `sandbox.NewFileCheckpointStore(root)` |
+| SQL (Postgres, SQLite) | `sandbox.NewSQLCheckpointStore(db, dialect, table)` |
+| S3-compatible | `&sandbox.S3CheckpointStore{Endpoint, Bucket, AccessKey, SecretKey, ...}` |
+
+Restore a checkpoint into a new sandbox to continue a session on another machine.
+
+## Developer Resources
+
+- [Local sandbox cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/sandbox/local)
+- [Docker sandbox cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/sandbox/docker)
+- [User confirmation](/hitl/user-confirmation)

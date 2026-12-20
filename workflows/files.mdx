@@ -1,0 +1,96 @@
+---
+title: Files in Workflows
+sidebarTitle: Files
+description: "Pass documents into a workflow, produce files from steps, and collect them in WorkflowRunResponse.Files."
+---
+
+Files given as input are visible to every step in `StepInput.Files`. A step publishes files by returning them in `StepOutput.Files`. Later steps see them, and the run response lists them all.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/models"
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func findFile(files []models.File, name string) *models.File {
+	for i := range files {
+		if files[i].Name == name {
+			return &files[i]
+		}
+	}
+	return nil
+}
+
+func main() {
+	summarize, err := v2.NewStep(v2.WithName("summarize"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		csv := findFile(in.Files, "sales.csv")
+		rows := len(strings.Split(strings.TrimSpace(string(csv.Data)), "\n")) - 1
+		text := fmt.Sprintf("%d sales rows", rows)
+		return &v2.StepOutput{
+			Content: text,
+			Files:   []models.File{{Name: "summary.txt", MimeType: "text/plain", Data: []byte(text)}},
+		}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	report, err := v2.NewStep(v2.WithName("report"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		summary := findFile(in.Files, "summary.txt")
+		body := "# Sales report\n\n" + string(summary.Data) + "\n"
+		return &v2.StepOutput{
+			Content: "report ready",
+			Files:   []models.File{{Name: "report.md", MimeType: "text/markdown", Data: []byte(body)}},
+		}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Sales Report"),
+		v2.WithWorkflowSteps([]*v2.Step{summarize, report}),
+	)
+
+	resp, err := workflow.Run(context.Background(), &v2.WorkflowExecutionInput{
+		Message: "Build the sales report",
+		Files: []models.File{{
+			Name:     "sales.csv",
+			MimeType: "text/csv",
+			Data:     []byte("region,amount\nnorth,120\nsouth,95\n"),
+		}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, f := range resp.Files {
+		fmt.Printf("%s (%s, %d bytes)\n", f.Name, f.MimeType, len(f.Data))
+	}
+}
+```
+
+Output order: `sales.csv`, `summary.txt`, `report.md`.
+
+## File Flow
+
+| Where | Files available |
+|-------|-----------------|
+| First step | The input files |
+| Each later step | The input files plus every file produced by earlier steps |
+| `Parallel` members | The files available before the parallel group. Members do not see each other's files |
+| After a container | The files its members produced. A `Parallel` merges them in declaration order |
+| `WorkflowRunResponse.Files` | Input files first, then produced files in run order |
+
+`models.File` has `Name`, `MimeType`, and `Data` fields, among others.
+
+## Developer Resources
+
+- [Built-in step functions](/workflows/builtin-functions): `ContentToFile`, `JSONToCSV`
+- Cookbook: `cookbook/workflow_prompt/files`

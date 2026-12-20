@@ -1,0 +1,108 @@
+---
+title: Confirmation with Streaming
+sidebarTitle: Streaming
+description: Stream a run that pauses on a tool needing confirmation, then continue it.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"errors"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    type DeployParams struct {
+    	Service string `json:"service" description:"Service to deploy" required:"true"`
+    }
+
+    type DeployTool struct{ toolkit.Toolkit }
+
+    func (d *DeployTool) Deploy(p DeployParams) (interface{}, error) {
+    	return "deployed " + p.Service, nil
+    }
+
+    func main() {
+    	tool := &DeployTool{Toolkit: toolkit.NewToolkit()}
+    	tool.Name, tool.Description = "Ops", "Deployment operations"
+    	tool.RegisterWithOptions("Deploy", "Deploy a service", tool, tool.Deploy, DeployParams{},
+    		toolkit.WithConfirmation())
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context: context.Background(),
+    		Name:    "deployer",
+    		Model:   model,
+    		Tools:   []toolkit.Tool{tool},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	printChunk := func(chunk []byte) error {
+    		fmt.Print(string(chunk))
+    		return nil
+    	}
+
+    	// RunStream returns a *agent.RunPausedError when the run pauses.
+    	err = ag.RunStream("Deploy the billing service", printChunk)
+    	var paused *agent.RunPausedError
+    	if !errors.As(err, &paused) {
+    		log.Fatalf("expected a paused run, got %v", err)
+    	}
+    	for _, req := range paused.Response.RequirementsNeedingConfirmation() {
+    		fmt.Printf("\nconfirming %s(%v)\n", req.ToolExecution.ToolName, req.ToolExecution.ToolArgs)
+    		_ = req.Confirm()
+    	}
+    	out, err := ag.ContinueRun(context.Background(), &paused.Response)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(out.TextContent)
+
+    	// RunStreamWithResponse returns the paused response and accepts run options.
+    	resp, err := ag.RunStreamWithResponse("Deploy the billing service", printChunk, agent.WithRunID("deploy-42"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	for _, req := range resp.RequirementsNeedingConfirmation() {
+    		_ = req.Reject("No deploys during business hours.")
+    	}
+    	out, err = ag.ContinueRun(context.Background(), &resp)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(out.TextContent)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+`RunStream` reports the pause as a `*agent.RunPausedError`. `RunStreamWithResponse` returns the paused response and accepts run options such as `agent.WithRunID`.

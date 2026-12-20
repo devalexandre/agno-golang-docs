@@ -1,0 +1,96 @@
+---
+title: Workflow Events and Streaming
+sidebarTitle: Events and Streaming
+description: "Follow a run with OnEvent handlers, step progress, and streamed agent chunks."
+---
+
+`RunWithStream` streams the agent step chunk by chunk as `StepOutput` events. `WithEventStorage(false, v2.StepStartedEvent)` drops `StepStarted` events before handlers see them.
+
+<Steps>
+  <Step title="Create main.go">
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+    )
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	writer, err := agent.NewAgent(agent.AgentConfig{
+    		Name: "Writer", Model: model,
+    		Instructions: "Write a short paragraph about the topic.",
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	outline, err := v2.NewStep(v2.WithName("outline"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+    		in.ReportProgress("building outline", map[string]interface{}{"sections": 3})
+    		return &v2.StepOutput{Content: "intro, body, conclusion"}, nil
+    	}))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	write, err := v2.NewStep(v2.WithName("write"), v2.WithAgent(writer))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	workflow := v2.NewWorkflow(
+    		v2.WithWorkflowName("Streaming Writer"),
+    		v2.WithWorkflowSteps([]*v2.Step{outline, write}),
+    		v2.WithEventStorage(false, v2.StepStartedEvent),
+    	)
+
+    	workflow.OnEvent(v2.WorkflowStartedEvent, func(e *v2.WorkflowRunResponseEvent) {
+    		fmt.Println("[workflow started]", e.Metadata["run_id"])
+    	})
+    	workflow.OnEvent(v2.StepProgressEvent, func(e *v2.WorkflowRunResponseEvent) {
+    		fmt.Printf("[progress] %v: %s\n", e.Metadata["step_name"], e.Data.(*v2.StepProgress).Content)
+    	})
+    	workflow.OnEvent(v2.StepOutputEvent, func(e *v2.WorkflowRunResponseEvent) {
+    		fmt.Print(e.Data.(*v2.StepOutput).Content)
+    	})
+    	workflow.OnEvent(v2.StepCompletedEvent, func(e *v2.WorkflowRunResponseEvent) {
+    		fmt.Printf("\n[step completed] %v\n", e.Metadata["step_name"])
+    	})
+    	workflow.OnEvent(v2.WorkflowCompletedEvent, func(e *v2.WorkflowRunResponseEvent) {
+    		fmt.Println("[workflow completed]", e.Metadata["status"])
+    	})
+
+    	if _, err := workflow.RunWithStream(context.Background(), "Go in 2026", true); err != nil {
+    		log.Fatal(err)
+    	}
+    }
+    ```
+  </Step>
+  <Step title="Install the module">
+    ```bash
+    go mod init example
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+</Steps>
+
+See [Running workflows](/workflows/running-workflows#events) for every event and its payload.

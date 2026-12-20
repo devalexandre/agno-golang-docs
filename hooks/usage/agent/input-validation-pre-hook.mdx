@@ -1,0 +1,93 @@
+---
+title: Input Validation Pre-Hook
+description: "Reject inputs before the model is called with a pre-run hook."
+---
+
+A pre-run hook returns a `*guardrails.CheckError` to reject the input. The model is never called, and `Run` returns the error.
+
+<Steps>
+  <Step title="Create the file">
+    ```go input_validation.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"strings"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/guardrails"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    )
+
+    var blockedTopics = []string{"password", "credit card"}
+
+    func validateInput(ctx context.Context, args *agent.HookArgs) error {
+    	text := strings.ToLower(args.Input.Content)
+    	if len(text) < 5 {
+    		return guardrails.NewInputCheckError("input too short", guardrails.TriggerValidationFailed, nil)
+    	}
+    	for _, topic := range blockedTopics {
+    		if strings.Contains(text, topic) {
+    			return guardrails.NewInputCheckError(
+    				"requests about "+topic+" are not allowed",
+    				guardrails.TriggerInputNotAllowed,
+    				map[string]interface{}{"topic": topic},
+    			)
+    		}
+    	}
+    	return nil
+    }
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:     context.Background(),
+    		Model:       model,
+    		PreRunHooks: []agent.Hook{agent.HookFunc(validateInput)},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	for _, input := range []string{"hi", "Reset my password for me", "How do I rotate API keys safely?"} {
+    		resp, err := ag.Run(input)
+    		if ce, ok := guardrails.AsCheckError(err); ok {
+    			fmt.Printf("rejected (%s): %s\n", ce.Trigger, ce.Message)
+    			continue
+    		}
+    		if err != nil {
+    			log.Fatal(err)
+    		}
+    		fmt.Println(resp.TextContent)
+    	}
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run input_validation.go
+    ```
+  </Step>
+</Steps>
+
+## How It Works
+
+| Return value | Result |
+|--------------|--------|
+| `nil` | The run continues |
+| `guardrails.NewInputCheckError(...)` | The run stops. `guardrails.AsCheckError(err)` gives the trigger and message. |
+| Any other error | Logged. The run continues. |
+
+For checks that call a model, such as topic or relevance classification, call the model inside the hook and return a `CheckError` on rejection. For common checks, use the built-in [guardrails](/guardrails/overview) with `agent.GuardrailHook`.

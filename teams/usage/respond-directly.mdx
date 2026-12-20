@@ -1,0 +1,110 @@
+---
+title: Route Mode
+sidebarTitle: Route Mode
+description: "A language router: the leader picks one member and returns its answer without synthesis."
+---
+
+`team.RouteMode` sends each request to one member and returns that member's answer. This example routes by language:
+
+1. **English Agent**: answers in English
+2. **Japanese Agent**: answers in Japanese
+3. **Spanish Agent**: answers in Spanish
+
+<Steps>
+
+  <Step title="Create a Go file">
+
+    ```go main.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"os"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/team"
+    )
+
+    func main() {
+    	ctx := context.Background()
+    	model, err := chat.NewOpenAIChat(
+    		models.WithID("gpt-4o-mini"),
+    		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+    	)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	newAgent := func(name, language string) *agent.Agent {
+    		a, err := agent.NewAgent(agent.AgentConfig{
+    			Context:      ctx,
+    			Name:         name,
+    			Role:         "Answer questions in " + language,
+    			Model:        model,
+    			Instructions: "You only answer in " + language + ".",
+    		})
+    		if err != nil {
+    			log.Fatal(err)
+    		}
+    		return a
+    	}
+
+    	router := team.NewTeam(team.TeamConfig{
+    		Context: ctx,
+    		Name:    "Language Router",
+    		Mode:    team.RouteMode,
+    		Model:   model,
+    		Members: []*agent.Agent{
+    			newAgent("English Agent", "English"),
+    			newAgent("Japanese Agent", "Japanese"),
+    			newAgent("Spanish Agent", "Spanish"),
+    		},
+    		Instructions: []string{"If the language is not supported, route to the English Agent."},
+    	})
+
+    	for _, question := range []string{"How are you?", "お元気ですか?", "¿Cómo estás?"} {
+    		resp, err := router.Run(question)
+    		if err != nil {
+    			log.Fatal(err)
+    		}
+    		fmt.Printf("> %s\n%s\n\n", question, resp.TextContent)
+    	}
+    }
+    ```
+
+  </Step>
+
+  <Step title="Initialize the module">
+    ```bash
+    go mod init language-router
+    go get github.com/devalexandre/agno-golang
+    ```
+  </Step>
+
+  <Step title="Export your OpenAI API key">
+
+    <CodeGroup>
+
+    ```bash Mac/Linux
+    export OPENAI_API_KEY="your_openai_api_key_here"
+    ```
+
+    ```bash Windows
+    $Env:OPENAI_API_KEY="your_openai_api_key_here"
+    ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Run the team">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+See [Delegation](/teams/delegation#route-mode) for how the leader reply is matched to a member.

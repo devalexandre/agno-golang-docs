@@ -1,0 +1,164 @@
+---
+title: Session Storage
+description: "What agents and teams write to the database, and how to read, list and delete it with storage.DB."
+keywords: [sessions, storage, database, persistence]
+---
+
+Every agent run with a `DB` and a session ID is stored. Read it back with the `storage.DB` methods:
+
+```go
+ctx := context.Background()
+db := ag.GetStorage()
+
+session, err := db.ReadSession(ctx, "session_123")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(session.SessionID, session.UserID, session.SessionData["session_state"])
+
+runs, err := db.GetRunsForSession(ctx, "session_123")
+if err != nil {
+	log.Fatal(err)
+}
+for _, run := range runs {
+	fmt.Println(run.CreatedAt.Format(time.RFC3339), run.UserMessage, "->", run.AgentMessage)
+}
+```
+
+## Session Record
+
+`storage.AgentSession` embeds `storage.Session`:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `SessionID` | `string` | Session identifier |
+| `UserID` | `string` | Owner of the session |
+| `AgentID` | `string` | Agent identifier |
+| `Memory` | `map[string]interface{}` | Free-form memory data |
+| `SessionData` | `map[string]interface{}` | Session state (`session_state`), session name and compaction data |
+| `AgentData` | `map[string]interface{}` | Agent data |
+| `ExtraData` | `map[string]interface{}` | Custom data |
+| `TeamSessionID` | `*string` | Parent team session, if any |
+| `CreatedAt`, `UpdatedAt` | `int64` | Unix seconds |
+
+## Run Record
+
+`storage.AgentRun`:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `ID` | `string` | Run identifier |
+| `SessionID`, `UserID` | `string` | Owners of the run |
+| `RunName` | `string` | Run name |
+| `UserMessage` | `string` | Input of the run |
+| `AgentMessage` | `string` | Final answer |
+| `Messages` | `[]map[string]interface{}` | Every message of the run (`role`, `content`) |
+| `RunData` | `map[string]interface{}` | Extra run data |
+| `Metrics` | `map[string]interface{}` | Token counts, cost and model, read by [metrics](/database/metrics) |
+| `CreatedAt`, `UpdatedAt` | `time.Time` | Timestamps |
+
+## storage.DB Methods
+
+| Method | Description |
+|--------|-------------|
+| `CreateTables(ctx)` | Create tables, collections or indexes. Idempotent |
+| `CreateSession`, `ReadSession`, `UpdateSession`, `DeleteSession` | Session CRUD |
+| `GetAllSessionIDs(ctx, userID)` | Session IDs of a user |
+| `GetAllSessions(ctx, userID)` | Sessions of a user |
+| `CreateRun`, `ReadRun`, `UpdateRun`, `DeleteRun` | Run CRUD |
+| `GetRunsForSession(ctx, sessionID)` | Runs of a session |
+| `UpgradeSchema(ctx)`, `DropTables(ctx)` | Schema management |
+
+## Write Sessions Directly
+
+Create or seed sessions without running an agent:
+
+```go
+sess := storage.NewAgentSession("support-1", "alice", "support-agent")
+sess.SessionData["session_name"] = "Billing question"
+if err := db.CreateSession(ctx, sess); err != nil {
+	log.Fatal(err)
+}
+```
+
+## Delete a User's Sessions
+
+```go
+ids, err := db.GetAllSessionIDs(ctx, "alice")
+if err != nil {
+	log.Fatal(err)
+}
+for _, id := range ids {
+	if err := db.DeleteSession(ctx, id); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+`DeleteSession` removes the session record. Delete its runs with `DeleteRun` when you need them gone too.
+
+## Teams
+
+Teams use the mode-based `storage.Storage` interface. The backend must be set to team mode. `SqliteStorage` and the document backends (Redis, Valkey, MongoDB, DynamoDB, Firestore, GCS, SurrealDB, ClickHouse) implement it.
+
+```go
+dbFile := "team.db"
+teamDB, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+	DBFile:    &dbFile,
+	TableName: "team_sessions",
+	Mode:      storage.TeamMode,
+})
+if err != nil {
+	log.Fatal(err)
+}
+if err := teamDB.Create(); err != nil {
+	log.Fatal(err)
+}
+
+t := team.NewTeam(team.TeamConfig{
+	Context:   ctx,
+	Name:      "research-team",
+	Model:     model,
+	Members:   []*agent.Agent{researcher, writer},
+	Mode:      team.CoordinateMode,
+	Storage:   teamDB,
+	SessionID: "team-session-1",
+	UserID:    "alice",
+})
+
+resp, err := t.Run("Write a short brief on Go generics.")
+```
+
+The team saves its messages in `TeamData["messages"]` after each run and reloads them when a team is created with the same `SessionID`. For a document backend, pass `kvstore.WithMode(storage.TeamMode)`:
+
+```go
+teamDB, err := redis.New(redis.Config{Prefix: "agno"}, kvstore.WithMode(storage.TeamMode))
+```
+
+Read a team session back with `Read`:
+
+```go
+userID := "alice"
+raw, err := teamDB.Read("team-session-1", &userID)
+if err != nil {
+	log.Fatal(err)
+}
+if ts, ok := raw.(*storage.TeamSession); ok {
+	msgs, _ := ts.TeamData["messages"].([]interface{})
+	fmt.Println(ts.TeamID, len(msgs))
+}
+```
+
+<Note>
+The SQL stores built on `sqlstore` (`postgres.New`, `mysql.New`, `singlestore.New`) and the in-memory and JSON backends do not implement `storage.Storage`. They cannot be used as `TeamConfig.Storage`.
+</Note>
+
+## Workflows
+
+Workflow v2 persistence uses its own `v2.Storage` interface (`SaveSession`, `LoadSession`, `DeleteSession`, `SaveCheckpoint`, `LoadCheckpoint`). The backends in `agno/storage` do not implement it. Provide your own implementation, as in the [durable workflow cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/durable_workflow).
+
+## Developer Resources
+
+- [Chat History](/database/chat-history)
+- [Session Search](/database/session-search)
+- [Supported Databases](/database/providers/overview)

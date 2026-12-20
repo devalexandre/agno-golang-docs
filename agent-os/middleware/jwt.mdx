@@ -1,0 +1,75 @@
+---
+title: JWT Middleware
+sidebarTitle: JWT
+description: "JWTConfig: verification keys, token sources, claim names, audience, and the identity passed to runs."
+---
+
+Set `AgentOSOptions.JWT` to authenticate every request with a JWT:
+
+```go
+app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "jwt-os",
+	Agents: []*agent.Agent{support},
+	JWT: &agnoos.JWTConfig{
+		VerificationKeys:   []string{os.Getenv("JWT_SECRET")},
+		Algorithm:          "HS256",
+		TokenSource:        agnoos.TokenSourceBoth,
+		CookieName:         "access_token",
+		UserIDClaim:        "sub",
+		ScopesClaim:        "scopes",
+		ExcludedRoutePaths: []string{"/", "/health", "/info"},
+	},
+	Settings: &agnoos.AgentOSSettings{Host: "0.0.0.0", Port: 7777, EnableCORS: true},
+})
+```
+
+The middleware validates the signature and expiry, then puts the claims in the request context. Without `Authorization: true`, any valid token reaches every route. Turn it on to check scopes (see [RBAC](/agent-os/security/rbac)).
+
+## JWTConfig
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `VerificationKeys` | required | Shared secrets (HS*) or PEM public keys (RS*, ES*, PS*, EdDSA). Each key is tried in turn, so you can rotate keys. |
+| `Algorithm` | `RS256` | Expected signing algorithm |
+| `TokenSource` | `TokenSourceHeader` | `TokenSourceHeader`, `TokenSourceCookie`, or `TokenSourceBoth` (header first) |
+| `CookieName` | `access_token` | Cookie that holds the token |
+| `UserIDClaim` | `sub` | Claim used as the user ID |
+| `SessionIDClaim` | `session_id` | Claim used as the session ID |
+| `ScopesClaim` | `scopes` | Claim with the scopes (list or space-separated string) |
+| `AudienceClaim` | `aud` | Claim with the audience |
+| `VerifyAudience` | `false` | Require the audience to match `Audience` |
+| `Audience` | the OS ID | Accepted audiences |
+| `Authorization` | `false` | Enforce RBAC scopes per route |
+| `AdminScope` | `agent_os:admin` | Scope that grants everything |
+| `ScopeMappings` | defaults | Route to scope overrides |
+| `ExcludedRoutePaths` | `/`, `/health`, `/info`, `/docs`, `/redoc`, `/openapi.json`, `/docs/oauth2-redirect` | Routes that skip authentication (`*` wildcards) |
+| `UserIsolation` | `false` | Scope sessions and memories to the token's user for non-admins |
+
+## Token in a Cookie
+
+With `TokenSourceCookie` or `TokenSourceBoth`, browsers can send the token as a cookie:
+
+```bash
+curl --cookie "access_token=$TOKEN" http://localhost:7777/agents
+```
+
+Set the cookie from your own login route. AgentOS only reads it.
+
+## Identity in Runs
+
+The middleware builds a `RunAuthorization` from the claims:
+
+| Field | Source |
+|-------|--------|
+| `Context.UserID` | `UserIDClaim` |
+| `Context.SessionID` | `SessionIDClaim` |
+| `Context.Scopes` | `ScopesClaim` |
+| `Context.Audience` | `AudienceClaim` |
+| `Context.Claims` | All claims |
+
+A run started by the request uses `Context.UserID` as its `user_id`. Handlers and tools read the value with `agnoos.RunAuthorizationFromContext(ctx)`.
+
+## Developer Resources
+
+- [RBAC](/agent-os/security/rbac)
+- [JWT and RBAC cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/os/jwt_auth)

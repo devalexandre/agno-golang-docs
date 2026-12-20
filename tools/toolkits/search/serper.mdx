@@ -1,0 +1,72 @@
+---
+title: Serper
+description: Search Google web, news and images through Serper.
+---
+
+Search Google web, news and images through Serper. The toolkit is `tools.SerperTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SERPER_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewSerperTool("")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find the latest news about the James Webb telescope", true, true)
+}
+```
+
+`NewSerperTool(apiKey)` reads `SERPER_API_KEY` when `apiKey` is empty.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewSerperTool(apiKey string)` | `*SerperTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Search` | Search Google for web results. |
+| `News` | Search Google News for recent articles. |
+| `Images` | Search Google Images. |
+
+The model sees each function as `SerperTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/serper.go)

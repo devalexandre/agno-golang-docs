@@ -1,0 +1,71 @@
+---
+title: Git
+description: Run git status, log, commit, branch, pull and push.
+---
+
+Run git status, log, commit, branch, pull and push. The toolkit is `tools.GitTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewGitTool()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Show the status of the repository in the current directory", true, true)
+}
+```
+
+The toolkit runs the `git` binary, which must be on `PATH`. No method requires confirmation: wrap the agent with [tool hooks](/tools/hooks) or use a custom toolkit with `WithConfirmation` if pushes need approval.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewGitTool()` | `*GitTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `InitRepository` | Initialize a new Git repository. |
+| `GetStatus` | Get the current status of the repository. |
+| `GetLog` | Get the commit history. |
+| `CreateCommit` | Create a commit with the staged changes. |
+| `CreateBranch` | Create a new branch. |
+| `PullChanges` | Pull changes from the remote. |
+| `PushChanges` | Push commits to the remote. |
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/git_version_control_tool.go)

@@ -1,0 +1,101 @@
+---
+title: User Input Required
+sidebarTitle: User Input
+description: Hide the recipient parameter from the model and ask the user for it when the tool is called.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"bufio"
+    	"context"
+    	"fmt"
+    	"log"
+    	"os"
+    	"strings"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    )
+
+    type EmailParams struct {
+    	Subject string `json:"subject" description:"Subject of the email" required:"true"`
+    	Body    string `json:"body" description:"Body of the email" required:"true"`
+    	ToAddr  string `json:"to_address" description:"Recipient address" required:"true"`
+    }
+
+    type EmailTool struct{ toolkit.Toolkit }
+
+    func (e *EmailTool) Send(p EmailParams) (interface{}, error) {
+    	return fmt.Sprintf("Sent email to %s with subject %q", p.ToAddr, p.Subject), nil
+    }
+
+    func main() {
+    	tool := &EmailTool{Toolkit: toolkit.NewToolkit()}
+    	tool.Name, tool.Description = "Email", "Email tools"
+    	tool.RegisterWithOptions("Send", "Send an email", tool, tool.Send, EmailParams{},
+    		toolkit.WithUserInput("to_address"))
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:  context.Background(),
+    		Model:    model,
+    		Tools:    []toolkit.Tool{tool},
+    		Markdown: true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("Send an email with the subject 'Hello' and the body 'Hello, world!'")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	reader := bufio.NewReader(os.Stdin)
+    	for resp.IsPaused() {
+    		for _, req := range resp.RequirementsNeedingUserInput() {
+    			values := map[string]interface{}{}
+    			for _, f := range req.UserInputSchema() {
+    				fmt.Printf("%s (%s): ", f.Name, f.Description)
+    				answer, _ := reader.ReadString('\n')
+    				values[f.Name] = strings.TrimSpace(answer)
+    			}
+    			if err := req.ProvideUserInput(values); err != nil {
+    				log.Fatal(err)
+    			}
+    		}
+    		if resp, err = ag.ContinueRun(context.Background(), &resp); err != nil {
+    			log.Fatal(err)
+    		}
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+The model fills `subject` and `body`. `to_address` is asked in the terminal. See [User Input](/hitl/user-input).

@@ -1,0 +1,54 @@
+---
+title: Web Search Reader
+description: Search the web with DuckDuckGo and read the result pages with reader.WebSearchReader.
+keywords: [web search, duckduckgo, reader]
+---
+
+`WebSearchReader` takes a search query, finds results with DuckDuckGo and returns one document per fetched page.
+
+```go web_search_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewWebSearchReader().WithPublicOnly(true)
+	r.MaxResults = 3
+
+	docs, err := r.Read(ctx, "agno go agent framework")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Metadata["url"], d.Metadata["search_title"])
+	}
+}
+```
+
+Document IDs are the result URLs. Results also carry `search_description`, `source` (`web_search`) and `search_engine` metadata.
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `MaxResults` | `5` | Results to fetch |
+| `Searcher` | `&DuckDuckGoSearcher{}` | Any `reader.WebSearcher` |
+| `DelayBetweenRequests` | 2s | Pause between page fetches |
+| `MaxRetries` / `RetryDelay` | `3` / 1s | Retries per page |
+| `SearchEngine` | `duckduckgo` | Value stored in metadata |
+| `PublicOnly` | `false` | Refuse non-public addresses. Set with `WithPublicOnly(true)` |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Web search reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/web_search)
+- [Readers overview](/knowledge/concepts/readers/overview)

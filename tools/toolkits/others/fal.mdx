@@ -1,0 +1,87 @@
+---
+title: Fal
+description: Generate images and videos with fal.ai models.
+---
+
+Generate images and videos with fal.ai models. The toolkit is `fal.FalTools`, in package `github.com/devalexandre/agno-golang/agno/tools/fal`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export FAL_API_KEY=***
+export FAL_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/fal"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{fal.NewFalTools(fal.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Generate an image of a cat wearing sunglasses", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `fal.NewFalTools(opts ...Option)` | `*FalTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default FAL_API_KEY, then FAL_KEY). |
+| `WithBaseURL(u string)` | Overrides the queue API base URL. |
+| `WithHTTPClient(c *http.Client)` | Sets a custom HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the per-request timeout. |
+| `WithModel(m string)` | Sets the model used by GenerateMedia (default fal-ai/hunyuan-video). |
+| `WithPollInterval(d time.Duration)` | Sets the queue polling interval (default 1s). |
+| `WithMaxWait(d time.Duration)` | Bounds how long a job is awaited (default 10 minutes). |
+| `WithGenerateMedia(b bool)` | Toggles GenerateMedia (default true). |
+| `WithImageToImage(b bool)` | Toggles ImageToImage (default false). |
+| `WithAll()` | Enables every method. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GenerateMedia` | Use this function to run a model with a given prompt. |
+| `ImageToImage` | Use this function to transform an input image based on a text prompt using the Fal AI image-to-image model. The model takes an existing image and generates a new version modified according to your prompt. Off by default. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `fal-tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/fal)

@@ -1,0 +1,81 @@
+---
+title: Webex
+description: Send messages and list rooms in Webex.
+---
+
+Send messages and list rooms in Webex. The toolkit is `webex.WebexTools`, in package `github.com/devalexandre/agno-golang/agno/tools/webex`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export WEBEX_ACCESS_TOKEN=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/webex"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{webex.New(webex.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List my Webex rooms", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `webex.New(opts ...Option)` | `*WebexTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAccessToken(s string)` | Sets the access token (default: WEBEX_ACCESS_TOKEN). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithEnableSendMessage(v bool)` | Toggles SendMessage (default true). |
+| `WithEnableListRooms(v bool)` | Toggles ListRooms (default true). |
+| `WithAll()` | Registers every tool regardless of the enable flags. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SendMessage` | Send a message to a Webex Room. Returns the Webex response as JSON. |
+| `ListRooms` | List all rooms in Webex as JSON. |
+
+The model sees each function as `webex_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/webex)

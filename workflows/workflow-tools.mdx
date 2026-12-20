@@ -1,0 +1,98 @@
+---
+title: Workflow Tools
+sidebarTitle: Execute Workflow from an Agent
+description: "Give an agent a workflow to run as a tool with workflowtools.NewWorkflowTools."
+mode: wide
+---
+
+`workflowtools` wraps a workflow as a toolkit. The agent calls `RunWorkflow` with the input it chooses and gets the run response as JSON.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/workflowtools"
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	slugify, err := v2.NewStep(v2.WithName("slugify"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		words := strings.Fields(strings.ToLower(in.GetMessageAsString()))
+		return &v2.StepOutput{Content: strings.Join(words, "-")}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+	slugWorkflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Slug Workflow"),
+		v2.WithWorkflowSteps([]*v2.Step{slugify}),
+	)
+
+	wt, err := workflowtools.NewWorkflowTools(slugWorkflow, workflowtools.WithAll())
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Name:         "Workflow Runner",
+		Model:        model,
+		Instructions: wt.Instructions,
+		Tools:        []toolkit.Tool{wt},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Create a URL slug for the title 'Ten Tips For Writing Go Toolkits'.", true, true)
+}
+```
+
+## Tools
+
+| Tool | Enabled by default | Purpose |
+|------|--------------------|---------|
+| `RunWorkflow` | Yes | Runs the workflow with `input_data` and returns the run response as JSON |
+| `Think` | No | Scratchpad for planning the workflow input |
+| `Analyze` | No | Scratchpad for checking the result |
+
+## Options
+
+| Option | Description |
+|--------|-------------|
+| `WithRunWorkflow(bool)`, `WithThink(bool)`, `WithAnalyze(bool)` | Enable or disable each tool |
+| `WithAll()` | Enable all three |
+| `WithInstructions(s)` | Replace the default instructions in `wt.Instructions` |
+| `WithFewShot(examples)` | Append examples to the default instructions |
+| `WithSessionState(m)` | Store thoughts, analyses, and results in `m` |
+
+Pass `wt.Instructions` to the agent's `Instructions` so the model knows when to call the tools.
+
+## Additional Data
+
+`RunWorkflow` accepts an `additional_data` object, but `NewWorkflowTools` ignores it. To use it, build the toolkit from a function:
+
+```go
+wt, err := workflowtools.NewWorkflowToolsFromFunc(
+	func(ctx context.Context, input string, data map[string]interface{}) (interface{}, error) {
+		return slugWorkflow.Run(ctx, &v2.WorkflowExecutionInput{Message: input, AdditionalData: data})
+	},
+)
+```
+
+## Developer Resources
+
+- [Running workflows](/workflows/running-workflows)
+- Cookbook: `cookbook/tools/workflowtools`

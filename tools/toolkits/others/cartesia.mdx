@@ -1,0 +1,87 @@
+---
+title: Cartesia
+description: Text-to-speech, voice listing and voice localization with Cartesia.
+---
+
+Text-to-speech, voice listing and voice localization with Cartesia. The toolkit is `cartesia.CartesiaTools`, in package `github.com/devalexandre/agno-golang/agno/tools/cartesia`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export CARTESIA_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/cartesia"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{cartesia.NewCartesiaTools(cartesia.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Say 'Welcome to the demo' in a calm voice", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `cartesia.NewCartesiaTools(opts ...Option)` | `*CartesiaTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default CARTESIA_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Sets a custom HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout. |
+| `WithModelID(id string)` | Sets the TTS model (default sonic-3.6). |
+| `WithDefaultVoiceID(id string)` | Sets the default voice. |
+| `WithTextToSpeech(b bool)` | Toggles TextToSpeech (default true). |
+| `WithListVoices(b bool)` | Toggles ListVoices (default true). |
+| `WithLocalizeVoice(b bool)` | Toggles LocalizeVoice (default false). |
+| `WithAll()` | Enables every method. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `LocalizeVoice` | Create a new voice localized to a different language. Returns JSON with the new voice information, including its 'id'. Off by default. |
+| `TextToSpeech` | Convert text to speech. |
+| `ListVoices` | List available voices from Cartesia (first page). Returns JSON with id, name, description and language of each voice. |
+
+Functions marked off by default are registered only when enabled with their option (or `WithAll`).
+
+The model sees each function as `cartesia_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/cartesia)

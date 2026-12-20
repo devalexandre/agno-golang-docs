@@ -1,0 +1,84 @@
+---
+title: xAI
+sidebarTitle: xAI
+description: Use xAI Grok models with Agno-Go agents.
+---
+
+`xai.NewXaiChat` connects an agent to [xAI](https://docs.x.ai/docs/models) Grok models through the OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/xai"
+)
+
+func main() {
+	model, err := xai.NewXaiChat(
+		models.WithID("grok-2-latest"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `XAI_API_KEY` or pass `models.WithAPIKey`. Get a key from [console.x.ai](https://console.x.ai/).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export XAI_API_KEY=***
+```
+
+```bash Windows
+setx XAI_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `grok-2-latest` |
+| API key | `models.WithAPIKey` | `XAI_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.x.ai/v1` |
+| Factory string | `factory.GetModel` | `xai:<model-id>`, `grok:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- Live search (`search_parameters`).
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

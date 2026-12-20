@@ -1,0 +1,86 @@
+---
+title: Database
+description: List and describe tables and run queries or transactions on PostgreSQL, MySQL or SQLite.
+---
+
+List and describe tables and run queries or transactions on PostgreSQL, MySQL or SQLite. The toolkit is `tools.DatabaseTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export DATABASE_URL=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"database/sql"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	_ "github.com/lib/pq"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	db, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	tk := tools.NewDatabaseTool(db, tools.DatabaseConfig{
+		Type:     "postgres",
+		ReadOnly: true,
+		MaxRows:  100,
+	})
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Describe the orders table and show the five most recent orders", true, true)
+}
+```
+
+`DatabaseConfig` fields: `Type` (`postgres`, `mysql` or `sqlite3`), `ReadOnly` (only SELECT queries), `MaxRows` (default 1000), `MaxOpenConns` (default 10) and `MaxIdleConns` (default 5). With `ReadOnly: true`, `ExecuteQuery` and `ExecuteTransaction` reject write statements. Compared with [SQL](/tools/toolkits/database/sql), this toolkit adds `GetTableInfo` and transactions.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewDatabaseTool(sqlDB *sql.DB, config DatabaseConfig)` | `toolkit.Tool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListTables` | List all tables in the database. |
+| `DescribeTable` | Describe the structure of a table. |
+| `ExecuteSelect` | Execute a SELECT query. |
+| `ExecuteQuery` | Execute any SQL query. |
+| `GetTableInfo` | Get comprehensive information about a table. |
+| `ExecuteTransaction` | Execute multiple queries in a transaction. |
+
+The model sees each function as `DatabaseTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/database_tool.go)

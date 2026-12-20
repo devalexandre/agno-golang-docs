@@ -1,0 +1,70 @@
+---
+title: Google Search
+description: Search Google with the Custom Search JSON API.
+---
+
+Search Google with the Custom Search JSON API. The toolkit is `tools.GoogleSearchTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export GOOGLE_API_KEY=***
+export GOOGLE_CSE_ID=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewGoogleSearchTool(os.Getenv("GOOGLE_API_KEY"), os.Getenv("GOOGLE_CSE_ID"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Search for the Go 1.26 release notes", true, true)
+}
+```
+
+`NewGoogleSearchTool(apiKey, cx)` takes a Google API key and a Programmable Search Engine ID. The variable names above are the ones the example reads; the toolkit does not read the environment itself.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewGoogleSearchTool(apiKey, cx string)` | `*GoogleSearchTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Search` | Search Google for a query. |
+
+The model sees each function as `GoogleSearch_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/google_search.go)

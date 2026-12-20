@@ -1,0 +1,85 @@
+---
+title: Nano Banana
+description: Generate images with Gemini image models.
+---
+
+Generate images with Gemini image models. The toolkit is `nanobanana.NanoBananaTools`, in package `github.com/devalexandre/agno-golang/agno/tools/nanobanana`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export GOOGLE_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/nanobanana"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk, err := nanobanana.NewNanoBananaTools()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Create an image of a futuristic library", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `nanobanana.NewNanoBananaTools(opts ...Option)` | `(*NanoBananaTools, error)` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default GOOGLE_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Sets a custom HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the request timeout. |
+| `WithModel(m string)` | Sets the model (default gemini-2.5-flash-image). |
+| `WithAspectRatio(r string)` | Sets the aspect ratio (default 1:1). |
+| `WithCreateImage(b bool)` | Toggles CreateImage (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `CreateImage` | Generate an image from a text prompt. |
+
+The model sees each function as `nano_banana_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/nanobanana)

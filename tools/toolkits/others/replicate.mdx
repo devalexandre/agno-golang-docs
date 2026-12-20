@@ -1,0 +1,82 @@
+---
+title: Replicate
+description: Generate images and videos with Replicate models.
+---
+
+Generate images and videos with Replicate models. The toolkit is `replicate.ReplicateTools`, in package `github.com/devalexandre/agno-golang/agno/tools/replicate`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export REPLICATE_API_KEY=***
+export REPLICATE_API_TOKEN=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/replicate"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{replicate.NewReplicateTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Generate an image of a mountain lake", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `replicate.NewReplicateTools(opts ...Option)` | `*ReplicateTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API token (default REPLICATE_API_KEY, then REPLICATE_API_TOKEN). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Sets a custom HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the per-request timeout. |
+| `WithModel(m string)` | Sets the model ("owner/name" or "owner/name:version"; default minimax/video-01). |
+| `WithPollInterval(d time.Duration)` | Sets the prediction polling interval (default 1s). |
+| `WithMaxWait(d time.Duration)` | Bounds how long a prediction is awaited (default 10 minutes). |
+| `WithGenerateMedia(b bool)` | Toggles GenerateMedia (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GenerateMedia` | Use this function to generate an image or a video using a replicate model. |
+
+The model sees each function as `replicate_toolkit_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/replicate)

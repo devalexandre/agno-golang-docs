@@ -1,0 +1,148 @@
+---
+title: Readers
+sidebarTitle: Overview
+description: Turn files, URLs and search queries into documents with the readers in agno/knowledge/reader, then load them into a knowledge base.
+keywords: [readers, pdf, csv, excel, website, youtube, ingestion]
+---
+
+A reader takes a source (a path, URL or query) and returns `[]*document.Document`. Chunk the documents if needed and load them into a knowledge base.
+
+```go read_and_load.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"path/filepath"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "company_docs",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	kb := knowledge.NewBaseKnowledge("company_docs", db)
+	chunker := chunking.NewRecursiveChunking(1000, 100)
+
+	var chunks []document.Document
+	for _, path := range []string{"docs/handbook.pdf", "docs/faq.md", "docs/prices.csv"} {
+		r := reader.ReaderForExtension(filepath.Ext(path))
+		docs, err := r.Read(ctx, path)
+		if err != nil {
+			log.Fatal(err)
+		}
+		for i, d := range docs {
+			d.ID = fmt.Sprintf("%s-%d", filepath.Base(path), i)
+			d.Metadata["department"] = "support"
+			parts, err := chunker.Chunk(d)
+			if err != nil {
+				log.Fatal(err)
+			}
+			chunks = append(chunks, knowledge.ConvertDocumentPointers(parts)...)
+		}
+	}
+
+	if err := kb.Upsert(ctx, chunks); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("loaded", len(chunks), "chunks")
+}
+```
+
+## Load into a Knowledge Base
+
+1. **Read**: `r.Read(ctx, source)`.
+2. **Set IDs**: most readers leave `Document.ID` empty. Set a stable ID so re-runs replace documents instead of duplicating them.
+3. **Chunk** (optional): `strategy.Chunk(doc)` returns chunks whose IDs derive from the parent ID. See [Chunking](/knowledge/concepts/chunking/overview).
+4. **Load**: `kb.Upsert(ctx, docs)` or `kb.LoadDocuments(ctx, docs, recreate)`. Both take `[]document.Document`; `knowledge.ConvertDocumentPointers` converts reader output.
+
+## Available Readers
+
+| Reader | Constructor | Source | Output |
+|--------|-------------|--------|--------|
+| [PDF](/knowledge/concepts/readers/pdf-reader) | `NewPDFReader()` | File path | One document per page |
+| [CSV](/knowledge/concepts/readers/csv-reader) | `NewCSVReader()` | File path | One document per row |
+| [Field labeled CSV](/knowledge/concepts/readers/field-labeled-csv-reader) | `NewFieldLabeledCSVReader()` | File path | One `Label: value` document per row |
+| [Excel](/knowledge/concepts/readers/excel-reader) | `NewExcelReader()` | File path | One document per sheet |
+| [DOCX](/knowledge/concepts/readers/docx-reader) | `NewDocxReader()` | File path | One document |
+| [PPTX](/knowledge/concepts/readers/pptx-reader) | `NewPPTXReader()` | File path | One document with all slides |
+| [JSON](/knowledge/concepts/readers/json-reader) | `NewJSONReader()` | File path | One document per array element |
+| [Markdown](/knowledge/concepts/readers/markdown-reader) | `NewMarkdownReader()` | File path | One document |
+| [Text](/knowledge/concepts/readers/text-reader) | `NewTextReader()` | File path | One document |
+| [Website](/knowledge/concepts/readers/website-reader) | `NewWebsiteReader()` | URL | One document for the page |
+| [Sitemap](/knowledge/concepts/readers/sitemap-reader) | `NewSitemapReader()` | Site or sitemap URL | One document per page |
+| [llms.txt](/knowledge/concepts/readers/llms-txt-reader) | `NewLLMsTxtReader()` | llms.txt URL | Overview plus one document per linked page |
+| [Firecrawl](/knowledge/concepts/readers/firecrawl-reader) | `NewFirecrawlReader(apiKey)` | URL | Scraped page or crawled site |
+| [Tavily](/knowledge/concepts/readers/tavily-reader) | `NewTavilyReader(apiKey)` | URL | Extracted page |
+| [Web search](/knowledge/concepts/readers/web-search-reader) | `NewWebSearchReader()` | Search query | One document per result page |
+| [YouTube](/knowledge/concepts/readers/youtube-reader) | `NewYouTubeReader()` | Video URL or ID | Transcript |
+| [arXiv](/knowledge/concepts/readers/arxiv-reader) | `NewArxivReader(max)` | Search query | One abstract per paper |
+| [Wikipedia](/knowledge/concepts/readers/wikipedia-reader) | `NewWikipediaReader(lang)` | Article title | One article |
+| [Docling](/knowledge/concepts/readers/docling-reader) | `NewDoclingReader(baseURL)` | File path or URL | Converted document |
+| [S3](/knowledge/concepts/readers/s3-reader) | `NewS3Reader()` | `s3://` URI | Documents for each object |
+
+All readers are synchronous. Read several sources concurrently with goroutines.
+
+## Reader Factory
+
+| Function | Returns |
+|----------|---------|
+| `reader.ReaderForExtension(ext)` | File reader for an extension (`".pdf"`, `"csv"`) or MIME type, or `nil` |
+| `reader.ReaderForURL(url)` | YouTube, sitemap, S3 or website reader |
+| `reader.CreateReader(key)` | Reader by key: `pdf`, `csv`, `field_labeled_csv`, `excel`, `docx`, `pptx`, `json`, `markdown`, `text`, `website`, `firecrawl`, `tavily`, `youtube`, `arxiv`, `wikipedia`, `web_search`, `llms_txt`, `sitemap`, `docling`, `s3` |
+| `reader.ReaderKeys()` | Every registered key |
+| `reader.RegisterReader(reader.ReaderInfo{...})` | Registers a custom reader |
+
+## Custom Readers
+
+Implement `reader.Reader` and embed `reader.BaseReader` for `Name` and `SupportedExtensions`:
+
+```go custom_reader.go
+package main
+
+import (
+	"context"
+	"os"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+type upperReader struct{ reader.BaseReader }
+
+func (u *upperReader) Read(_ context.Context, source string) ([]*document.Document, error) {
+	data, err := os.ReadFile(source)
+	if err != nil {
+		return nil, err
+	}
+	return []*document.Document{document.NewDocument(strings.ToUpper(string(data)))}, nil
+}
+
+func main() {
+	reader.RegisterReader(reader.ReaderInfo{
+		Key:  "upper",
+		Name: "UpperReader",
+		New:  func() reader.Reader { return &upperReader{reader.BaseReader{ID: "upper"}} },
+	})
+}
+```
+
+## Developer Resources
+
+- [Reader cookbooks](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader)
+- [Chunking](/knowledge/concepts/chunking/overview)

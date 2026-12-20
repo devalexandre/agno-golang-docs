@@ -1,0 +1,85 @@
+---
+title: ClickUp
+description: Manage ClickUp spaces, lists and tasks.
+---
+
+Manage ClickUp spaces, lists and tasks. The toolkit is `clickup.ClickUpTools`, in package `github.com/devalexandre/agno-golang/agno/tools/clickup`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export CLICKUP_API_KEY=***
+export MASTER_SPACE_ID=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/clickup"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{clickup.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List the tasks in my workspace", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `clickup.New(opts ...Option)` | `*ClickUpTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API token (default: CLICKUP_API_KEY). |
+| `WithMasterSpaceID(id string)` | Sets the workspace (team) ID (default: MASTER_SPACE_ID). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(h *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ListTasks` | List all tasks in a space (across all its lists). |
+| `CreateTask` | Create a new task in the first list of a space. |
+| `GetTask` | Get details of a specific task. |
+| `UpdateTask` | Update a task (name, description, status, priority, due_date). |
+| `DeleteTask` | Delete a specific task. |
+| `ListSpaces` | List all spaces in the workspace. |
+| `ListLists` | List all lists in a space. |
+
+The model sees each function as `clickup_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/clickup)

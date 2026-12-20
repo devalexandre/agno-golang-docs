@@ -1,0 +1,78 @@
+---
+title: Meta
+sidebarTitle: Meta
+description: Use Meta Llama API models with Agno-Go agents.
+---
+
+`meta.NewMetaChat` connects an agent to the [Meta Llama API](https://llama.developer.meta.com/docs/overview) through its OpenAI-compatible endpoint.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/meta"
+)
+
+func main() {
+	model, err := meta.NewMetaChat(
+		models.WithID("Llama-3.3-70B-Instruct"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `LLAMA_API_KEY` or pass `models.WithAPIKey`.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export LLAMA_API_KEY=***
+```
+
+```bash Windows
+setx LLAMA_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `Llama-3.3-70B-Instruct` |
+| API key | `models.WithAPIKey` | `LLAMA_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.llama.com/compat/v1` |
+| Factory string | `factory.GetModel` | `meta:<model-id>`, `llama:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

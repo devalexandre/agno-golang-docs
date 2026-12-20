@@ -1,0 +1,128 @@
+---
+title: Agentic State
+sidebarTitle: Agentic State
+description: "Let the model read and change persistent session state through the state_manager tools."
+keywords: [agentic state, session state, state tools, EnableAgenticState, SetState]
+mode: wide
+---
+
+With `EnableAgenticState` and the `state_manager` toolkit, the model keeps its own notes for the session: a list, a counter, the stage of a process. With a `DB` they survive restarts.
+
+<Steps>
+  <Step title="Create the program">
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	ctx := context.Background()
+
+	dbFile := "sessions.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{DBFile: &dbFile, TableName: "agno_sessions"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:            ctx,
+		Model:              model,
+		DB:                 db,
+		SessionID:          "shopping-list",
+		UserID:             "alice",
+		EnableAgenticState: true,
+		Instructions:       "Keep the user's shopping list in session state under the key \"items\". Read it with ListState before answering.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// Give the model the state_manager tools: SetState, GetState, DeleteState, ListState.
+	if err := ag.AddTool(agent.NewAgenticStateTool(ag)); err != nil {
+		log.Fatal(err)
+	}
+
+	for _, q := range []string{
+		"Add milk, eggs and bread to my list.",
+		"I already bought the eggs.",
+		"What's left on my list?",
+	} {
+		resp, err := ag.Run(q)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(resp.TextContent)
+	}
+
+	// Read and write the same state from code.
+	fmt.Println(ag.GetSessionState())
+	if err := ag.SetSessionState("store", "Corner Market"); err != nil {
+		log.Fatal(err)
+	}
+	if v, ok := ag.GetSessionStateValue("store"); ok {
+		fmt.Println("store:", v)
+	}
+}
+```
+  </Step>
+  <Step title="Set your API key">
+```bash
+export OPENAI_API_KEY=sk-***
+```
+  </Step>
+  <Step title="Run">
+```bash
+go run main.go
+```
+  </Step>
+</Steps>
+
+## Tools
+
+`agent.NewAgenticStateTool(ag)` returns the `state_manager` toolkit, or nil when `EnableAgenticState` is off. The agent does not add it on its own.
+
+| Tool | Parameters | Effect |
+|------|------------|--------|
+| `SetState` | `key`, `value` | Stores a value |
+| `GetState` | `key` | Returns a value, or an error when the key is missing |
+| `DeleteState` | `key` | Removes a key |
+| `ListState` | none | Returns the whole map |
+
+Each tool call saves the state of the run's session. The tools always act on the session of the run, so one agent can serve many sessions.
+
+## Tips
+
+| Tip | Why |
+|-----|-----|
+| Name the keys in the instructions | The model reuses `items` instead of inventing `shopping_list`, `list`, ... |
+| Ask for `ListState` before answering | The state is not added to the prompt; the model reads it only through tools. |
+| Store JSON-friendly values | State is saved as JSON in `SessionData["session_state"]`. |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Read and write state from code | [Agent State](/state/agent/overview) |
+| Choose a database | [Database](/database/overview) |

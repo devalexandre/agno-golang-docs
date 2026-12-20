@@ -1,0 +1,87 @@
+---
+title: Trello
+description: Manage Trello boards, lists and cards.
+---
+
+Manage Trello boards, lists and cards. The toolkit is `trello.TrelloTools`, in package `github.com/devalexandre/agno-golang/agno/tools/trello`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export TRELLO_API_KEY=***
+export TRELLO_API_SECRET=***
+export TRELLO_TOKEN=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/trello"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{trello.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List my boards and the lists of the first one", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `trello.New(opts ...Option)` | `*TrelloTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: TRELLO_API_KEY). |
+| `WithAPISecret(s string)` | Sets the API secret (default: TRELLO_API_SECRET). |
+| `WithToken(token string)` | Sets the user token (default: TRELLO_TOKEN). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `CreateCard` | Create a new card in the specified board and list. |
+| `GetBoardLists` | Get all lists on a board. |
+| `MoveCard` | Move a card to a different list. |
+| `GetCards` | Get all cards in a list. |
+| `CreateBoard` | Create a new Trello board. |
+| `CreateList` | Create a new list on a specified board. |
+| `ListBoards` | Get a list of all boards for the authenticated user. |
+
+The model sees each function as `trello_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/trello)

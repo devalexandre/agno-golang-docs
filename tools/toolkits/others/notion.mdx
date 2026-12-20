@@ -1,0 +1,73 @@
+---
+title: Notion
+description: Search, read and create Notion pages and query databases.
+---
+
+Search, read and create Notion pages and query databases. The toolkit is `tools.NotionTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export NOTION_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewNotionTool("")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Find my meeting notes page and summarize it", true, true)
+}
+```
+
+`NewNotionTool(apiKey)` reads `NOTION_API_KEY` when `apiKey` is empty. Share the pages with the integration first.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewNotionTool(apiKey string)` | `*NotionTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `SearchPages` | Search Notion for pages and databases. |
+| `GetPage` | Get a Notion page by ID. |
+| `CreatePage` | Create a new Notion page. |
+| `QueryDatabase` | Query a Notion database. |
+
+The model sees each function as `NotionTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/notion.go)

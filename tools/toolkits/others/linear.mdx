@@ -1,0 +1,84 @@
+---
+title: Linear
+description: Read and create Linear issues, users and teams.
+---
+
+Read and create Linear issues, users and teams. The toolkit is `linear.LinearTools`, in package `github.com/devalexandre/agno-golang/agno/tools/linear`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export LINEAR_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/linear"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{linear.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("List my high priority issues", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `linear.New(opts ...Option)` | `*LinearTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(key string)` | Sets the API key (default: LINEAR_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the GraphQL endpoint URL. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetUserDetails` | Fetch the authenticated user's id, name and email. |
+| `GetTeamsDetails` | Fetch the id and name of every team. |
+| `GetIssueDetails` | Retrieve id, title and description of an issue by ID. |
+| `CreateIssue` | Create a new issue within a team (and optionally a project / assignee). |
+| `UpdateIssue` | Update the title of an issue by ID. |
+| `GetUserAssignedIssues` | Retrieve issues assigned to a user by user ID. |
+| `GetWorkflowIssues` | Retrieve issues within a workflow state by workflow state ID. |
+| `GetHighPriorityIssues` | Retrieve issues with a high priority (priority <= 2). |
+
+The model sees each function as `linear_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/linear)

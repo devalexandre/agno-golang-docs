@@ -1,0 +1,85 @@
+---
+title: Visualization
+description: Create bar, line, pie, scatter and histogram charts as image files.
+---
+
+Create bar, line, pie, scatter and histogram charts as image files. The toolkit is `visualization.VisualizationTools`, in package `github.com/devalexandre/agno-golang/agno/tools/visualization`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/visualization"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tk, err := visualization.NewVisualizationTools(visualization.WithOutputDir("./charts"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tk},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Create a bar chart of monthly sales: Jan 120, Feb 150, Mar 90", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `visualization.NewVisualizationTools(opts ...Option)` | `(*VisualizationTools, error)` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithOutputDir(d string)` | Sets the output directory (default "charts"). |
+| `WithBarChart(b bool)` | Toggles CreateBarChart (default true). |
+| `WithLineChart(b bool)` | Toggles CreateLineChart (default true). |
+| `WithPieChart(b bool)` | Toggles CreatePieChart (default true). |
+| `WithScatterPlot(b bool)` | Toggles CreateScatterPlot (default true). |
+| `WithHistogram(b bool)` | Toggles CreateHistogram (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `CreateBarChart` | Create a bar chart from the provided data. Returns JSON with chart information and file path. |
+| `CreateLineChart` | Create a line chart from the provided data. Returns JSON with chart information and file path. |
+| `CreatePieChart` | Create a pie chart from the provided data. Returns JSON with chart information and file path. |
+| `CreateScatterPlot` | Create a scatter plot from the provided data. Returns JSON with chart information and file path. |
+| `CreateHistogram` | Create a histogram from the provided data. Returns JSON with chart information and file path. |
+
+The model sees each function as `visualization_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/visualization)

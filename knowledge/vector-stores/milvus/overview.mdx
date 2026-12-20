@@ -1,0 +1,78 @@
+---
+title: Milvus
+sidebarTitle: Overview
+description: Store knowledge in Milvus or Zilliz Cloud through the Milvus v2 REST API.
+keywords: [milvus, zilliz, vector database]
+---
+
+```go milvus_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/milvus"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db := milvus.New(milvus.Options{
+		BaseURL:    "http://localhost:19530",
+		Collection: "recipes",
+		Embedder:   embedder.NewOpenAIEmbedder(),
+	})
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err := kb.LoadDocuments(ctx, []document.Document{
+		{ID: "1", Name: "tom-kha-gai", Content: "Tom Kha Gai is a Thai chicken soup with coconut milk."},
+		{ID: "2", Name: "minestrone", Content: "Minestrone is an Italian vegetable soup."},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.Search(ctx, "coconut soup", 3)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+## Setup
+
+```bash
+curl -sfL https://raw.githubusercontent.com/milvus-io/milvus/master/scripts/standalone_embed.sh -o standalone_embed.sh
+bash standalone_embed.sh start
+```
+
+For Zilliz Cloud, set `BaseURL` to the cluster endpoint and `Token` to an API key.
+
+`Create` creates a collection with a `VarChar` primary key, a `vector` field sized from `Dimension` and the `COSINE` metric.
+
+## Search
+
+`Search` runs vector search. `KeywordSearch` and `HybridSearch` return an error. Only the ID, content and vector are stored: filters are ignored and `Document.Metadata` is not persisted.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `BaseURL` | `string` | `http://localhost:19530` | Milvus or Zilliz endpoint |
+| `Token` | `string` | | `user:password` or API key |
+| `Collection` | `string` | `agno_documents` | Collection name |
+| `Dimension` | `int` | embedder dimensions | Vector size |
+| `Embedder` | `embedder.Embedder` | | Embedder for documents and queries |
+
+## Developer Resources
+
+- [Vector stores](/knowledge/vector-stores)
+- [Vector DB interface](/knowledge/concepts/vector-db)

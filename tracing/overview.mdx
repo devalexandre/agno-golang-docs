@@ -1,0 +1,113 @@
+---
+title: Tracing
+description: Spans, canonical attributes, and token/cost metrics for agent runs, model calls, and tool calls, exportable over OpenTelemetry.
+sidebarTitle: Overview
+keywords: [tracing, observability, opentelemetry, spans, debugging, monitoring]
+---
+
+The `tracing` package gives you a `Tracer` that starts spans for agent, team, and workflow runs, model calls, and tool calls. Spans carry a fixed set of attribute names and numeric metrics (tokens, cost, latency), and export to any OpenTelemetry backend.
+
+```go
+ctx, runSpan := tracing.StartAgentRun(ctx, nil, tracing.AgentRun{
+	AgentName: "Research Agent",
+	RunID:     "run-1",
+	Input:     "What is agno?",
+})
+_, toolSpan := tracing.StartToolCall(ctx, nil, tracing.ToolCall{Name: "web_search"})
+tracing.EndToolCall(toolSpan, "3 results", 20*time.Millisecond, nil)
+tracing.EndAgentRun(runSpan, tracing.Metrics{RunID: "run-1"}, "agno is a framework", nil)
+```
+
+Passing `nil` as the tracer uses the global tracer, set with `tracing.SetGlobalTracer`. The tool span is a child of the run span because it starts from the run's context.
+
+<Warning>
+Agents, teams, and workflows do not emit spans on their own. You start and end spans around the code you want to trace. [Trace an Agent Run](/tracing/usage/basic-agent-tracing) wraps `Agent.Run` with a run span and the run's metrics.
+</Warning>
+
+## Tracers
+
+| Tracer | Use it for |
+|--------|-----------|
+| `tracing.NoopTracer` | Default global tracer. Does nothing and costs nothing. |
+| `tracing.OTelTracer` | Production. Exports over OTLP/HTTP or through any OpenTelemetry `SpanExporter` or `TracerProvider`. |
+| `tracing.Recorder` | Tests and local debugging. Keeps spans in memory. |
+
+All three implement:
+
+```go
+type Tracer interface {
+	StartSpan(ctx context.Context, name string, attrs map[string]any) (context.Context, Span)
+	Shutdown(ctx context.Context) error
+}
+
+type Span interface {
+	SetAttribute(key string, value any)
+	RecordError(err error)
+	AddMetric(name string, value float64)
+	End()
+}
+```
+
+## Spans
+
+| Helper | Span name | `agno.span.kind` |
+|--------|-----------|------------------|
+| `StartAgentRun` with `AgentRun{}` | `agent.run` | `agent` |
+| `StartAgentRun` with `TeamID` set | `team.run` | `team` |
+| `StartAgentRun` with `WorkflowID` set | `workflow.run` | `workflow` |
+| `StartModelCall` | `model.response` | `llm` |
+| `StartToolCall` | `tool.call` | `tool` |
+
+Each `Start*` helper has a matching `End*`:
+
+| Function | Records |
+|----------|---------|
+| `EndAgentRun(span, Metrics, output, err)` | Tokens, cost, tool call count, latency, output, error |
+| `EndModelCall(span, Usage, output, err)` | Tokens, cost, latency, output, error |
+| `EndToolCall(span, result, duration, err)` | Result, latency, error |
+
+Zero values are skipped. An error sets `error=true` and `error.message`, and marks the OpenTelemetry span status as error. The constants `SpanReasoning`, `SpanMemory`, and `SpanRetrieval` name other spans you start with `tracing.StartSpan`.
+
+## Attributes
+
+Use the `Attr*` constants instead of raw strings:
+
+| Group | Keys |
+|-------|------|
+| Identity | `agent.id`, `agent.name`, `team.id`, `team.name`, `workflow.id`, `session.id`, `run.id`, `user.id` |
+| Model | `model.provider`, `model.id`, `model.streaming`, `model.temperature`, `model.max_tokens` |
+| Tokens | `tokens.input`, `tokens.output`, `tokens.total`, `tokens.cached`, `tokens.reasoning` |
+| Cost | `cost`, `cost.currency` (defaults to `USD`) |
+| Tools | `tool.name`, `tool.call_id`, `tool.arguments`, `tool.result`, `tool.call_count` |
+| Payloads | `input.value`, `output.value` |
+| Status | `latency.ms`, `error`, `error.message` |
+
+## Aggregate Metrics
+
+`tracing.MetricsCollector` sums usage per run and per session. Feed it the same values you put on spans, and pass the run's totals to `EndAgentRun`:
+
+```go
+collector := tracing.NewMetricsCollector()
+collector.StartRun("run-1", "session-1", "agent-1")
+collector.RecordUsage("run-1", tracing.Usage{InputTokens: 842, OutputTokens: 173, Cost: 0.00042})
+collector.RecordToolCall("run-1", 25*time.Millisecond, nil)
+
+metrics := collector.EndRun("run-1")
+tracing.EndAgentRun(runSpan, metrics, output, nil)
+
+session, _ := collector.SessionMetrics("session-1")
+```
+
+`Metrics` holds token counts, `Cost`, `Currency`, `ModelCalls`, `ToolCalls`, `Errors`, `Duration`, `StartTime`, and `EndTime`.
+
+## Learn More
+
+| Task | Guide |
+|------|-------|
+| Configure an exporter, sampling, and shutdown | [Basic setup](/tracing/basic-setup) |
+| Trace a real agent run | [Trace an agent run](/tracing/usage/basic-agent-tracing) |
+| Send traces to Langfuse, Phoenix, or Jaeger | [OpenTelemetry backends](/observability/overview) |
+
+## Developer Resources
+
+- [cookbook/tracing](https://github.com/devalexandre/agno-golang/tree/main/cookbook/tracing)

@@ -1,0 +1,77 @@
+---
+title: Introduction to Skills
+sidebarTitle: Overview
+description: Skills are folders of instructions, reference documents and scripts that an agent loads on demand.
+keywords: [skills, agent skills, skill instructions, skill scripts, skill references, lazy loading, LocalSkills]
+---
+
+A skill packages domain knowledge in a folder: a `SKILL.md` with instructions, plus optional reference documents and scripts. The agent sees a one-line summary of each skill and loads the rest only when a task needs it.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/skill"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:            context.Background(),
+		Model:              model,
+		Instructions:       "You are a senior Go reviewer.",
+		CustomSkillsLoader: skill.NewLocalSkills("./my-skills"),
+		Markdown:           true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Review this function: func add(a int, b int) int { return a+b }", false, true)
+}
+```
+
+The agent gets a `Skills` toolkit and a description of the available skills in its system prompt.
+
+## Progressive discovery
+
+| Step | What the agent does | Tool |
+|---|---|---|
+| Browse | Reads the name, description, scripts and references of each skill in the system prompt | None |
+| Load | Loads the full instructions of a matching skill | `Skills_GetInstructions(skill_name)` |
+| Reference | Reads a document from `references/` | `Skills_GetReference(skill_name, reference_path)` |
+| Execute | Reads or runs a script from `scripts/` | `Skills_GetScript(skill_name, script_path, execute, args, timeout)` |
+
+Only the summaries cost tokens on every run. Instructions and references are loaded when the model asks for them.
+
+## Skill structure
+
+```
+my-skill/
+├── SKILL.md           # Instructions with YAML frontmatter
+├── scripts/           # Optional executable scripts
+│   └── check_style.sh
+└── references/        # Optional reference documentation
+    └── style-guide.md
+```
+
+## Learn more
+
+<CardGroup cols={2}>
+  <Card title="Creating Skills" icon="hammer" href="/skills/creating-skills">
+    Write SKILL.md, references and scripts that pass validation
+  </Card>
+  <Card title="Loading Skills" icon="download" href="/skills/loading-skills">
+    Load skill folders into an agent and choose which are active
+  </Card>
+</CardGroup>

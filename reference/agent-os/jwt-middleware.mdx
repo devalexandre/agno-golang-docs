@@ -1,0 +1,80 @@
+---
+title: JWT Middleware
+sidebarTitle: JWT Middleware
+description: "agnoos.JWTConfig fields, defaults and RBAC scopes for AgentOS."
+mode: wide
+---
+
+```go
+server, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+	OSID:   "secure-os",
+	Agents: agents,
+	JWT: &agnoos.JWTConfig{
+		VerificationKeys: []string{os.Getenv("JWT_SECRET")},
+		Algorithm:        "HS256",
+		Authorization:    true,
+		UserIsolation:    true,
+	},
+})
+```
+
+When `JWT` is set, every route outside `ExcludedRoutePaths` needs a valid token and `AgentOSSettings.SecurityKey` is ignored. Without `Authorization`, the token is only authenticated and its claims are passed to the handlers.
+
+## JWTConfig
+
+| Field | Type | Default | Description |
+|:--|:--|:--|:--|
+| `VerificationKeys` | `[]string` | | Shared secrets (HS*) or PEM public keys (RS*, ES*, PS*, EdDSA). Each is tried in turn. |
+| `Algorithm` | `string` | `RS256` | Expected signing algorithm. |
+| `TokenSource` | `string` | `header` | `agnoos.TokenSourceHeader`, `agnoos.TokenSourceCookie` or `agnoos.TokenSourceBoth`. |
+| `CookieName` | `string` | `access_token` | Cookie holding the token. |
+| `ScopesClaim` | `string` | `scopes` | Claim with the scopes. |
+| `UserIDClaim` | `string` | `sub` | Claim with the user ID. |
+| `SessionIDClaim` | `string` | `session_id` | Claim with the session ID. |
+| `AudienceClaim` | `string` | `aud` | Claim with the audience. |
+| `VerifyAudience` | `bool` | `false` | Check the audience against `Audience`. |
+| `Audience` | `[]string` | the OS ID | Accepted audiences. |
+| `Authorization` | `bool` | `false` | Check RBAC scopes per route. |
+| `AdminScope` | `string` | `agent_os:admin` | Scope that grants access to every route. |
+| `ScopeMappings` | `map[string][]string` | | Override or extend the default mappings, keyed by `"METHOD /path"`. |
+| `ExcludedRoutePaths` | `[]string` | `/`, `/health`, `/info`, `/docs`, `/redoc`, `/openapi.json`, `/docs/oauth2-redirect` | Routes without authentication (fnmatch patterns). |
+| `UserIsolation` | `bool` | `false` | Limit sessions and memories to the token user for non-admins. |
+
+## Scopes
+
+| Format | Example | Grants |
+|:--|:--|:--|
+| `resource:action` | `agents:read` | The action on every resource of that type. |
+| `resource:<id>:action` | `agents:web-agent:run` | The action on one resource. |
+| `resource:*:action` | `agents:*:run` | The action on every resource of that type. |
+| admin | `agent_os:admin` | Everything. |
+
+Default mappings, from `agnoos.DefaultScopeMappings()`:
+
+| Routes | Scope |
+|:--|:--|
+| `GET /config`, `GET /models`, `GET /diagnostics` | `config:read` |
+| `GET /agents`, `GET /agents/*` | `agents:read` |
+| `POST /agents/*/runs`, `.../continue`, `.../cancel`, `.../resume` | `agents:run` |
+| `GET /teams`, `GET /teams/*` / team runs | `teams:read` / `teams:run` |
+| `GET /workflows`, `GET /workflows/*` / workflow runs | `workflows:read` / `workflows:run` |
+| `/metrics` | `metrics:read`, `metrics:write` |
+| `/eval-runs` | `evals:read`, `evals:write`, `evals:delete` |
+| `/knowledge/...` | `knowledge:read`, `knowledge:write`, `knowledge:delete` |
+| `/schedules` | `schedules:read`, `schedules:write`, `schedules:delete` |
+
+`system:*` scopes are accepted as aliases of `config:*`.
+
+## Errors
+
+| Status | Message |
+|:--|:--|
+| 401 | `Authorization header missing` |
+| 401 | `Token has expired` |
+| 401 | `Invalid token: ...` |
+| 403 | Missing scope for the route. |
+
+## See also
+
+- [AgentOS reference](/reference/agent-os/agent-os)
+- [JWT example](/examples/os/jwt-auth)

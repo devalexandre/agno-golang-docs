@@ -1,0 +1,137 @@
+---
+title: Running Agents
+sidebarTitle: Running Agents
+description: "Execute agents with Agent.Run or Agent.RunStream and read the RunResponse."
+---
+
+Call `Agent.Run` with the input first and run options after it. The execution flow:
+
+1. The agent builds the context: system message, replayed history, memories, knowledge, and the user message.
+2. The model answers with text or with tool calls.
+3. The agent runs the tool calls and sends the results back to the model.
+4. The loop repeats until the model answers without tool calls.
+5. Post-run hooks and output guardrails check the answer, then the run is stored.
+
+## Basic Run
+
+```go
+resp, err := ag.Run("What is a goroutine?")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(resp.TextContent)
+```
+
+`Run(input interface{}, opts ...interface{})` accepts:
+
+| Input | Behavior |
+|-------|----------|
+| `string` | Sent as the user message |
+| Struct, pointer to struct, or map | Marshalled to JSON and sent as the user message. Validated when `InputSchema` is set. See [structured input](/input-output/structured-input/agent). |
+
+## Run Options
+
+Options apply to one run only:
+
+```go
+resp, err := ag.Run("Summarize our conversation.",
+	agent.WithUserID("ava@example.com"),
+	agent.WithSessionID("support-42"),
+	agent.WithRetries(2),
+	agent.WithMetadata(map[string]interface{}{"channel": "web"}),
+)
+```
+
+| Option | Description |
+|--------|-------------|
+| `WithSessionID(id)` | Session the run belongs to. History and session state are loaded per session. |
+| `WithUserID(id)` | User the run belongs to. Scopes memories. |
+| `WithRunID(id)` | Sets the run ID so the run can be cancelled with `Agent.CancelRun`. Generated when omitted. |
+| `WithContext(ctx)` | Cancels the run when `ctx` is done. |
+| `WithRetries(n)` | Retries the model call `n` times. Delay comes from `DelayBetweenRetries` (seconds, default 1) and `ExponentialBackoff`. |
+| `WithImages`, `WithAudio`, `WithVideos`, `WithFiles` | Attach media to the user message. See [multimodal input](/input-output/multimodal). |
+| `WithDependencies(map)`, `WithAddDependenciesToContext(true)` | Add run-time values to the context. See [dependencies](/dependencies/overview). |
+| `WithSessionState(map)`, `WithAddSessionStateToContext(true)` | Add session state to the context. |
+| `WithAddHistoryToContext(bool)` | Override `AddHistoryToMessages` for this run. |
+| `WithKnowledgeFilters(map)` | Filter the knowledge search of this run. |
+| `WithMetadata(map)` | Metadata passed to hooks. |
+| `WithDebugMode(bool)` | Override `Debug` for this run. |
+| `WithOnInput(fn)` | Receives the input after hooks and guardrails rewrote it, before the model is called. |
+| `WithStream(true)` | Renders the answer live in a terminal panel and returns the full response. |
+
+## Run Response
+
+`Run` returns a `models.RunResponse`:
+
+| Field | Description |
+|-------|-------------|
+| `TextContent` | The answer text |
+| `Output` | Parsed struct when `OutputSchema` is set. See [structured output](/input-output/structured-output/agent). |
+| `RunID`, `SessionID` | Identifiers of the run |
+| `Status` | `models.RunStatusCompleted`, `RunStatusError`, `RunStatusCancelled`, or `RunStatusPaused` |
+| `CancellationStage` | Where a cancelled run stopped (`PENDING`, `EXECUTING`, `PAUSED`) |
+| `Model` | ID of the model that answered |
+| `Messages` | The assistant message, including tool calls |
+| `Metrics`, `RunMetrics` | Token and timing metrics. See [metrics](/sessions/metrics/overview). |
+| `ToolExecutions` | Tool calls of the run with their human-in-the-loop state |
+| `Requirements` | What a human must resolve before a paused run continues |
+| `Followups` | Suggested next prompts, when `Followups` is configured. See [follow-up suggestions](/agents/usage/agent-with-followups). |
+
+The response is populated even when `Run` returns an error, so `RunID` and `Status` are always available.
+
+## Streaming
+
+`RunStream` sends the answer to a callback as the model produces it:
+
+```go
+err := ag.RunStream("Explain channels in Go.", func(chunk []byte) error {
+	fmt.Print(string(chunk))
+	return nil
+})
+```
+
+Use `RunStreamWithResponse` to pass run options and get the final `RunResponse`:
+
+```go
+resp, err := ag.RunStreamWithResponse("Explain select in Go.", func(chunk []byte) error {
+	fmt.Print(string(chunk))
+	return nil
+}, agent.WithSessionID("support-42"))
+```
+
+Returning an error from the callback stops the stream. With output guardrails, or guardrails in `PostRunHooks`, the callback receives the text only after they approve the whole answer.
+
+| Feature | `Run` | `RunStream` / `RunStreamWithResponse` |
+|---------|-------|---------------------------------------|
+| Input type | `string`, struct, or map | `string` |
+| `OutputSchema` parsing | Yes | No |
+| Media options | Yes | No |
+| Dependencies and session state in context | Yes | No |
+| Knowledge search | Yes | Yes |
+| Retries | Yes | No |
+| Hooks and guardrails | Yes | Yes |
+
+## Cancelling a Run
+
+Pass a context to stop a run on timeout:
+
+```go
+ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+defer cancel()
+
+resp, err := ag.Run("Write a long essay about Go.", agent.WithContext(ctx))
+if errors.Is(err, context.DeadlineExceeded) || resp.Status == models.RunStatusCancelled {
+	fmt.Println("run cancelled at stage", resp.CancellationStage)
+}
+```
+
+To cancel from another goroutine, start the run with `agent.WithRunID(id)` and call `ag.CancelRun(id)`. See [run cancellation](/run-cancellation/overview).
+
+## Pausing and Continuing a Run
+
+A run pauses when it calls a tool that needs confirmation, user input, or external execution. The response has `Status` `PAUSED` and its `Requirements`. Resolve them and call `Agent.ContinueRun`. `RunStream` returns a `*agent.RunPausedError` (matching `agent.ErrRunPaused`) instead. See [Human-in-the-loop](/hitl/overview).
+
+## Developer Resources
+
+- [Run status example](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/run_status)
+- [Retry example](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/retries_example)

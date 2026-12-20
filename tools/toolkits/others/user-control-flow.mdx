@@ -1,0 +1,76 @@
+---
+title: User Control Flow
+description: Let the agent pause the run and ask the user to fill in fields.
+---
+
+Let the agent pause the run and ask the user to fill in fields. The toolkit is `usercontrolflow.UserControlFlowTools`, in package `github.com/devalexandre/agno-golang/agno/tools/usercontrolflow`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/usercontrolflow"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{usercontrolflow.NewUserControlFlowTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Book a table for dinner", true, true)
+}
+```
+
+`GetUserInput` pauses the run with a user-input requirement. Fill the fields and continue the run as described in [Human-in-the-loop](/hitl/overview).
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `usercontrolflow.NewUserControlFlowTools(opts ...Option)` | `*UserControlFlowTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithGetUserInput(b bool)` | Enables or disables GetUserInput (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithInstructions(s string)` | Replaces the default instructions. |
+| `WithAddInstructions(b bool)` | Controls whether instructions are added to the prompt (default true). |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GetUserInput` | Use this tool to get user input for the given fields. Provide all the fields that you require the user to fill in, as if they were filling in a form. |
+
+The model sees each function as `user_control_flow_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/usercontrolflow)

@@ -1,0 +1,85 @@
+---
+title: Redis
+sidebarTitle: Overview
+description: Store knowledge in Redis Stack with RediSearch KNN vector search.
+keywords: [redis, redis stack, redisearch, vector database]
+---
+
+```go redis_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/redis"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db := redis.New(redis.Options{
+		Addr:     "localhost:6379",
+		Index:    "recipes_idx",
+		Prefix:   "recipes:",
+		Embedder: embedder.NewOpenAIEmbedder(),
+	})
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err := kb.LoadDocuments(ctx, []document.Document{
+		{ID: "1", Name: "tom-kha-gai", Content: "Tom Kha Gai is a Thai chicken soup with coconut milk."},
+		{ID: "2", Name: "minestrone", Content: "Minestrone is an Italian vegetable soup."},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.Search(ctx, "coconut soup", 3)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+## Setup
+
+```bash
+docker run -d -p 6379:6379 redis/redis-stack-server:latest
+```
+
+`Create` runs `FT.CREATE` on hashes under `Prefix` with a `content` TEXT field, a `name` TEXT field, a `source` TAG field and an HNSW `embedding` vector field (FLOAT32, COSINE).
+
+## Search
+
+| Method | Implementation |
+|--------|----------------|
+| `Search` / `VectorSearch` | `FT.SEARCH` KNN query |
+| `KeywordSearch` | `FT.SEARCH` with the query text |
+| `HybridSearch` | Returns an error |
+
+Filters are ignored, and `Document.Metadata` is not persisted. For TAG filters and hybrid search on the Redis protocol, use [Valkey](/knowledge/vector-stores/valkey/overview).
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `Addr` | `string` | | `host:port`. Ignored when `Client` is set |
+| `Password` | `string` | | Password |
+| `DB` | `int` | `0` | Database number |
+| `Client` | `*redis.Client` (go-redis v9) | | Existing client |
+| `Index` | `string` | `agno_idx` | RediSearch index name |
+| `Prefix` | `string` | `agno:` | Key prefix |
+| `Dimension` | `int` | embedder dimensions | Vector size |
+| `Embedder` | `embedder.Embedder` | | Embedder for documents and queries |
+
+## Developer Resources
+
+- [Vector stores](/knowledge/vector-stores)
+- [Vector DB interface](/knowledge/concepts/vector-db)

@@ -1,0 +1,110 @@
+---
+title: Filter Expressions
+description: Build AND, OR, NOT, comparison, IN, CONTAINS and STARTSWITH filters with the agno/filters package and apply them to knowledge searches.
+keywords: [filter expressions, filters, metadata, and, or, not]
+---
+
+```go filter_expressions.go
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/filters"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "articles",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	kb := knowledge.NewBaseKnowledge("articles", db)
+
+	expr := filters.OR(
+		filters.AND(filters.EQ("type", "article"), filters.GT("word_count", 500)),
+		filters.AND(filters.EQ("type", "tutorial"), filters.NOT(filters.EQ("difficulty", "beginner"))),
+	).And(filters.IN("lang", "en", "pt"))
+
+	results, err := kb.SearchWithFilterExpr(ctx, "vector databases", 5, expr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Println(r.Document.Metadata, r.Document.Content)
+	}
+
+	data, _ := json.Marshal(expr)
+	fmt.Println(string(data))
+}
+```
+
+`SearchWithFilterExpr` asks the vector database for `4 x n` candidates (with the static `Include` filters), keeps those whose metadata matches the expression, and returns at most `n`. It works with any store that returns `Document.Metadata`. It does not run the knowledge base's reranker or query transformer.
+
+## Operators
+
+| Function | Matches when |
+|----------|--------------|
+| `filters.EQ(key, value)` | `key` equals `value` |
+| `filters.NEQ(key, value)` | `key` differs from `value`, or is missing |
+| `filters.GT`, `GTE`, `LT`, `LTE` | Numeric, string or time comparison |
+| `filters.IN(key, values...)` | `key` equals one of `values` |
+| `filters.CONTAINS(key, s)` | `key` contains `s`, case-insensitive |
+| `filters.STARTSWITH(key, s)` | `key` starts with `s` |
+| `filters.AND(exprs...)` / `expr.And(other)` | All match |
+| `filters.OR(exprs...)` / `expr.Or(other)` | Any matches |
+| `filters.NOT(expr)` / `expr.Not()` | `expr` does not match |
+
+Keys can be dotted paths into nested maps (`"meta.author"`). A missing key never matches a comparison.
+
+## Serialization
+
+Expressions marshal to the same JSON shape as Agno Python (`{"op": "EQ", "key": ..., "value": ...}`), so they can travel through HTTP APIs:
+
+| Function | Description |
+|----------|-------------|
+| `json.Marshal(expr)` / `json.Unmarshal(data, &expr)` | JSON round trip |
+| `expr.ToDict()` / `filters.FromDict(map)` | Map round trip. Nesting is limited to `filters.MaxFilterDepth` (10) |
+| `filters.FromMap(map)` | Turn an equality map into `AND(EQ...)`. Slice values become `IN` |
+| `expr.String()` | Readable form, e.g. `AND(EQ(type, article), GT(word_count, 500))` |
+
+## Filtering Results You Already Have
+
+```go filter_results.go
+package main
+
+import (
+	"fmt"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/filters"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+)
+
+func main() {
+	results := []*knowledge.SearchResult{
+		{Document: document.NewDocumentWithMetadata("Long article", map[string]interface{}{"type": "article", "word_count": 1200}), Score: 0.9},
+		{Document: document.NewDocumentWithMetadata("Short article", map[string]interface{}{"type": "article", "word_count": 200}), Score: 0.8},
+	}
+	kept := knowledge.FilterResults(results, filters.GTE("word_count", 1000))
+	fmt.Println(len(kept)) // 1
+}
+```
+
+`expr.Match(metadata)` evaluates an expression against one metadata map.
+
+## Developer Resources
+
+- [Filters cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/filters/knowledge_filters)
+- [Knowledge filters](/knowledge/concepts/filters/overview)

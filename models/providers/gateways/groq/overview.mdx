@@ -1,0 +1,80 @@
+---
+title: Groq
+sidebarTitle: Groq
+description: Use Groq's fast inference API with Agno-Go agents.
+---
+
+`groq.NewGroqChat` connects an agent to [Groq](https://console.groq.com/docs/models) through its OpenAI-compatible API.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/groq"
+)
+
+func main() {
+	model, err := groq.NewGroqChat(
+		models.WithID("llama-3.3-70b-versatile"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `GROQ_API_KEY` or pass `models.WithAPIKey`. Get a key from [console.groq.com](https://console.groq.com/keys).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export GROQ_API_KEY=***
+```
+
+```bash Windows
+setx GROQ_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `llama-3.3-70b-versatile` |
+| API key | `models.WithAPIKey` | `GROQ_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | `https://api.groq.com/openai/v1` |
+| Factory string | `factory.GetModel` | `groq:<model-id>` |
+
+The package exports model constants: `groq.ModelLlama33_70BVersatile`, `groq.ModelLlama31_8BInstant`, `groq.ModelMixtral8x7B` and `groq.ModelGemma2_9B`.
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images, audio and files, sent as OpenAI content parts. The endpoint must accept them. |
+
+## Next steps
+
+- [OpenAI-compatible models](/models/providers/openai-like)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

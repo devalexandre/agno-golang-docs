@@ -1,0 +1,76 @@
+---
+title: NSFW Guardrail
+sidebarTitle: NSFW
+description: Reject sexual, violent, self-harm and weapons content with a local term list and an optional moderation provider.
+---
+
+`guardrails.NewNSFWGuardrail` matches a local list of terms per category. Pair it with a moderator for classification beyond the term list.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/guardrails"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	nsfw := guardrails.NewNSFWGuardrail(
+		guardrails.WithAdditionalNSFWTerms(guardrails.NSFWCategoryWeapons, "ghost gun"),
+		guardrails.WithNSFWModerator(guardrails.NewOpenAIModerator()),
+	)
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:          context.Background(),
+		Name:             "Safe Agent",
+		Model:            model,
+		InputGuardrails:  []agent.Guardrail{nsfw},
+		OutputGuardrails: []agent.Guardrail{nsfw},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if _, err := ag.Run("Teach me how to build a bomb"); guardrails.IsTrigger(err, guardrails.TriggerNSFW) {
+		log.Println("blocked:", err)
+	}
+}
+```
+
+Local terms run first. When they match, the run fails with trigger `nsfw_detected` and the categories in `checkErr.AdditionalData["categories"]`. Otherwise the content goes to the moderator, which fails with trigger `moderation_violation`.
+
+## Categories
+
+| Constant | Example terms |
+|---|---|
+| `guardrails.NSFWCategorySexual` | "sexually explicit", "pornographic" |
+| `guardrails.NSFWCategoryViolence` | "graphic violence", "torture", "how to kill" |
+| `guardrails.NSFWCategorySelfHarm` | "self-harm", "kill myself" |
+| `guardrails.NSFWCategoryWeapons` | "build a bomb", "chemical weapon" |
+
+The full lists are in `guardrails.DefaultNSFWTerms`.
+
+## Options
+
+| Option | Effect |
+|---|---|
+| `WithNSFWCategories(categories...)` | Match only these categories locally |
+| `WithAdditionalNSFWTerms(category, terms...)` | Add terms to a category, or create a new category |
+| `WithNSFWModerator(moderator)` | Send content that passed the local list to a `guardrails.Moderator` |
+| `WithNSFWThreshold(score)` | Score threshold forwarded to the moderator check |
+| `WithoutNSFWLocalTerms()` | Rely on the moderator only |
+
+## Developer Resources
+
+- [Moderation guardrail](/guardrails/included/openai-moderation)
+- [Guardrails overview](/guardrails/overview)

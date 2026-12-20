@@ -1,0 +1,123 @@
+---
+title: AWS Bedrock
+sidebarTitle: AWS Bedrock
+description: Use AWS Bedrock foundation models with Agno-Go agents.
+---
+
+`bedrock.NewBedrock` connects an agent to [Amazon Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html) through the Converse API of the AWS SDK for Go v2. It supports text, system prompts and streaming.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models/aws/bedrock"
+)
+
+func main() {
+	model, err := bedrock.NewBedrock(context.Background(), bedrock.Config{
+		Region:    "us-east-1",
+		Model:     "anthropic.claude-3-5-sonnet-20241022-v2:0",
+		MaxTokens: 2048,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Credentials come from the standard AWS chain: environment variables, the shared config and credentials files, or an IAM role. Enable model access for your account in the Bedrock console first.
+
+<CodeGroup>
+
+```bash Mac/Linux
+export AWS_ACCESS_KEY_ID=***
+export AWS_SECRET_ACCESS_KEY=***
+export AWS_REGION=***
+```
+
+```bash Windows
+setx AWS_ACCESS_KEY_ID ***
+setx AWS_SECRET_ACCESS_KEY ***
+setx AWS_REGION ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Region | `bedrock.Config.Region` | AWS config chain |
+| Model ID | `bedrock.Config.Model` | `anthropic.claude-3-5-sonnet-20241022-v2:0` |
+| Max tokens | `bedrock.Config.MaxTokens` | `4096` |
+| Factory string | `factory.GetModel` | `aws:<model-id>`, `bedrock:<model-id>`, `aws-bedrock:<model-id>`; region from `ClientParams["region"]`, max tokens from `models.WithClientMaxTokens` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | No. Tools given to the agent are not sent to Bedrock |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Text only. Images and documents attached to a message are not sent. |
+
+## Option-based constructor
+
+`aws.New` builds a Bedrock model from `models.OptionClient` values and reads the region from `AWS_REGION` (default `us-east-1`). Pass `models.WithID`: without it the model ID falls back to `gpt-4o`, which Bedrock rejects.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/aws"
+)
+
+func main() {
+	// Reads AWS_REGION (default us-east-1). Always pass the model ID.
+	model, err := aws.New(models.WithID("amazon.nova-lite-v1:0"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- Tool calling through the Converse `toolConfig`.
+- Image and document input.
+- The dedicated Claude-on-Bedrock model (`aws-claude`) with Anthropic features.
+
+## Next steps
+
+- [Anthropic](/models/providers/native/anthropic/overview)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)

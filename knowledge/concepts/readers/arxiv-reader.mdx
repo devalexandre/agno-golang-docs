@@ -1,0 +1,47 @@
+---
+title: arXiv Reader
+description: Search arXiv and read paper abstracts with reader.ArxivReader.
+keywords: [arxiv, papers, research, reader]
+---
+
+`ArxivReader` runs the source as an arXiv search query and returns one document per paper.
+
+```go arxiv_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewArxivReader(3)
+
+	docs, err := r.Read(ctx, "retrieval augmented generation")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Metadata["title"], d.Metadata["published"])
+	}
+}
+```
+
+Content is the paper's abstract. Metadata holds `source` (`arxiv`), `title`, `authors` and `published`.
+
+## Options
+
+| Argument / field | Default | Description |
+|------------------|---------|-------------|
+| `maxResults` / `MaxResults` | `5` | Papers returned |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Readers overview](/knowledge/concepts/readers/overview)

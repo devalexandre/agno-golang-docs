@@ -1,0 +1,84 @@
+---
+title: Input Transformation Pre-Hook
+description: "Rewrite the input before the model sees it."
+---
+
+A pre-run hook sets `args.Input.Content` to replace the prompt. The model, the history, and the database only see the rewritten text.
+
+<Steps>
+  <Step title="Create the file">
+    ```go input_transformation.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+    	"regexp"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    )
+
+    var email = regexp.MustCompile(`[\w.+-]+@[\w-]+\.[\w.]+`)
+
+    func maskEmails(ctx context.Context, args *agent.HookArgs) error {
+    	args.Input.Content = email.ReplaceAllString(args.Input.Content, "[email]")
+    	return nil
+    }
+
+    func addDisclaimer(ctx context.Context, args *agent.HookArgs) error {
+    	args.Output.TextContent += "\n\nThis answer is informational and not financial advice."
+    	return nil
+    }
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:      context.Background(),
+    		Model:        model,
+    		PreRunHooks:  []agent.Hook{agent.HookFunc(maskEmails)},
+    		PostRunHooks: []agent.Hook{agent.HookFunc(addDisclaimer)},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("I'm ava@example.com. Should I pay off my loan early?",
+    		agent.WithOnInput(func(input string) { fmt.Println("model sees:", input) }),
+    	)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run input_transformation.go
+    ```
+  </Step>
+</Steps>
+
+The output shows the input the model received, with the email replaced by `[email]`, and the answer with the disclaimer added by the post-run hook.
+
+## How It Works
+
+| Piece | Role |
+|-------|------|
+| `args.Input.Content` | The prompt. Rewriting it replaces a string input. Struct inputs cannot be rewritten. |
+| `agent.WithOnInput(fn)` | Receives the final input after all hooks and guardrails |
+| `args.Output.TextContent` | The answer, in post-run hooks |
+
+To rewrite the input with a model, for example to expand a short question, call the model inside the hook and assign the result to `args.Input.Content`. For PII masking, use the built-in PII guardrail. See [guardrails](/guardrails/overview).

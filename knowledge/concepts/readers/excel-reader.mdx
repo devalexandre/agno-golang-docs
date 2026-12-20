@@ -1,0 +1,48 @@
+---
+title: Excel Reader
+description: Read Excel workbooks with reader.ExcelReader, one document per sheet.
+keywords: [excel, xlsx, spreadsheet, reader]
+---
+
+`ExcelReader` returns one document per non-empty sheet, with one comma-separated line per non-empty row.
+
+```go excel_reader.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+)
+
+func main() {
+	ctx := context.Background()
+
+	r := reader.NewExcelReader().WithSheets("Q1", 3)
+
+	docs, err := r.Read(ctx, "reports/sales.xlsx")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range docs {
+		fmt.Println(d.Metadata["sheet_name"], d.Metadata["sheet_index"])
+	}
+}
+```
+
+`.xlsx` and `.xlsm` are parsed with the standard library. Date cells are written as ISO-8601. Legacy binary `.xls` is not supported; convert it or use the [Docling reader](/knowledge/concepts/readers/docling-reader). `ReadBytes(ctx, data, name)` reads an in-memory workbook.
+
+## Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Sheets` | all | Sheet names (case-insensitive) or 1-based indexes. Set with `WithSheets(...)` |
+
+Load the documents into a knowledge base with `kb.LoadDocuments`. See [Readers](/knowledge/concepts/readers/overview#load-into-a-knowledge-base).
+
+## Developer Resources
+
+- [Excel reader cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/knowledge/reader/excel)
+- [Readers overview](/knowledge/concepts/readers/overview)

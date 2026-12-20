@@ -1,0 +1,94 @@
+---
+title: State in Context
+sidebarTitle: State in Context
+description: "Hand a state map to one run with WithSessionState and show it to the model with WithAddSessionStateToContext."
+keywords: [session state, context, WithSessionState, WithAddSessionStateToContext]
+mode: wide
+---
+
+Run state is data your application already has (the user's plan, open tickets, preferences) that the model should see for one run.
+
+<Steps>
+  <Step title="Create the program">
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{Context: context.Background(), Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	state := map[string]interface{}{
+		"user_name":    "Alex",
+		"plan":         "pro",
+		"answer_style": "technical, with code",
+		"open_tickets": 2,
+	}
+
+	resp, err := ag.Run("How many open tickets do I have, and what plan am I on?",
+		agent.WithSessionState(state),
+		agent.WithAddSessionStateToContext(true),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+  </Step>
+  <Step title="Set your API key">
+```bash
+export OPENAI_API_KEY=sk-***
+```
+  </Step>
+  <Step title="Run">
+```bash
+go run main.go
+```
+  </Step>
+</Steps>
+
+## How It Works
+
+The map is serialized to JSON and added to the request as a system message, `Session State: {...}`, ahead of the other messages. Without `WithAddSessionStateToContext(true)` the map is accepted but not shown to the model.
+
+## Change State Between Runs
+
+Run state is read once per run and never stored. To change it, change the map in your code and pass it again:
+
+```go
+state["open_tickets"] = 3
+resp, err = ag.Run("And now?",
+	agent.WithSessionState(state),
+	agent.WithAddSessionStateToContext(true),
+)
+```
+
+For state that the model changes, or that must survive restarts, use [Agentic State](/state/agent/agentic-session-state).
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Both kinds of state | [Agent State](/state/agent/overview) |
+| Other run options | [Running Agents](/agents/running-agents) |

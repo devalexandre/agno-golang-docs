@@ -1,0 +1,90 @@
+---
+title: Dependencies
+sidebarTitle: Overview
+description: "Pass run-time values to an agent run and add them to the context."
+keywords: [dependencies, dependency injection, context, run options]
+---
+
+Dependencies are values computed by your application for one run, such as the user profile or the current time. Pass them with `agent.WithDependencies` and add them to the context with `agent.WithAddDependenciesToContext(true)`.
+
+```go dependencies.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func currentUserProfile(userID string) map[string]interface{} {
+	return map[string]interface{}{
+		"name":     "Ava",
+		"plan":     "pro",
+		"language": "pt-BR",
+		"user_id":  userID,
+	}
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:      context.Background(),
+		Model:        model,
+		Instructions: "Personalize the answer using the user profile in the dependencies.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Which features can I use?",
+		agent.WithDependencies(map[string]interface{}{
+			"user_profile": currentUserProfile("u-123"),
+			"now":          time.Now().Format(time.RFC3339),
+		}),
+		agent.WithAddDependenciesToContext(true),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+The agent adds a system message in front of the built one:
+
+```
+Dependencies: {"now":"2026-03-03T10:42:00Z","user_profile":{"language":"pt-BR","name":"Ava","plan":"pro","user_id":"u-123"}}
+```
+
+## Run Options
+
+| Option | Description |
+|--------|-------------|
+| `WithDependencies(map[string]interface{})` | Values for this run. Each value must marshal to JSON. |
+| `WithAddDependenciesToContext(bool)` | Add the values to the context as a JSON system message |
+
+Both are needed. Dependencies without `WithAddDependenciesToContext(true)` are not sent to the model.
+
+Dependencies are applied by `Run`. `RunStream` and `RunStreamWithResponse` ignore them.
+
+## Dependencies vs Other Context
+
+| Value | Use |
+|-------|-----|
+| Changes per request, computed by your code | Dependencies |
+| Fixed for the agent | `ContextData` or `AdditionalContext`. See [agent context](/context/agent/overview). |
+| Changes during the session and is written by tools | [Session state](/state/overview) |
+| Facts about the user learned over time | [Memory](/memory/overview) |
+
+<Note>
+`AgentConfig` also has `Dependencies` and `AddDependenciesToContext` fields, but they are not applied to runs yet. Use the run options.
+</Note>

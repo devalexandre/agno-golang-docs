@@ -1,0 +1,158 @@
+---
+title: AgentUI
+sidebarTitle: AgentUI
+description: "Chat with a Go AgentOS from the open source Agent UI (Next.js)."
+keywords: [agent ui, agentui, agent interface, self-hosted ui, agno ui]
+---
+
+<Frame>
+  <img
+    height="200"
+    src="/images/agent-ui.png"
+    style={{ borderRadius: '8px' }}
+  />
+</Frame>
+
+Agent UI is an open source chat interface for an AgentOS, built with Next.js and TypeScript. It talks to the AgentOS REST API, so it works with a Go AgentOS.
+
+<Note>
+The AgentOS only uses data in your database. No data is sent to Agno.
+</Note>
+
+## Create the Agent UI
+
+```bash
+npx create-agent-ui@latest
+```
+
+Enter `y` to create the project and install dependencies, then start it:
+
+```bash
+cd agent-ui && npm run dev
+```
+
+To clone it manually:
+
+```bash
+git clone https://github.com/agno-agi/agent-ui.git
+cd agent-ui && pnpm install && pnpm dev
+```
+
+## Run a Go AgentOS
+
+Save as `main.go` in a Go module (`go get github.com/devalexandre/agno-golang`):
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	ctx := context.Background()
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	dbFile := "tmp/agents.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+		TableName: "agno_sessions",
+		DBFile:    &dbFile,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	webAgent, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Name:                 "Web Agent",
+		Model:                model,
+		Tools:                []toolkit.Tool{tools.NewDuckDuckGoTool()},
+		Instructions:         "Always include sources.",
+		DB:                   db,
+		AddDatetimeToContext: true,
+		AddHistoryToMessages: true,
+		NumHistoryRuns:       5,
+		Markdown:             true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	financeAgent, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Name:                 "Finance Agent",
+		Model:                model,
+		Tools:                []toolkit.Tool{tools.NewYFinanceTool()},
+		Instructions:         "Always use tables to display data.",
+		DB:                   db,
+		AddDatetimeToContext: true,
+		AddHistoryToMessages: true,
+		NumHistoryRuns:       5,
+		Markdown:             true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	server, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:   "agent-ui-demo",
+		Agents: []*agent.Agent{webAgent, financeAgent},
+		Settings: &agnoos.AgentOSSettings{
+			Host:       "0.0.0.0",
+			Port:       7777,
+			EnableCORS: true,
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(server.Serve())
+}
+```
+
+```bash
+export OPENAI_API_KEY=sk-***
+mkdir -p tmp
+go run .
+```
+
+The server listens on `localhost:7777` with CORS enabled, which the browser needs to reach it from `localhost:3000`.
+
+## Connect
+
+1. Open http://localhost:3000.
+2. Enter `localhost:7777` as the endpoint in the left sidebar.
+3. Pick an agent and chat.
+
+<video
+  autoPlay
+  muted
+  controls
+  className="w-full aspect-video"
+  src="/videos/agent-ui-demo.mp4"
+></video>
+
+## Next steps
+
+| Task | Guide |
+|:--|:--|
+| Configure the server | [AgentOS reference](/reference/agent-os/agent-os) |
+| Build agents | [Building agents](/agents/building-agents) |
+| Fix browser connection errors | [AgentOS connection issues](/faq/agentos-connection) |

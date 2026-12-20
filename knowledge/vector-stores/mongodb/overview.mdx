@@ -1,0 +1,96 @@
+---
+title: MongoDB Atlas
+sidebarTitle: Overview
+description: Store knowledge in MongoDB Atlas and search it with the $vectorSearch aggregation stage.
+keywords: [mongodb, atlas, vector search, vector database]
+---
+
+```go mongodb_knowledge.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/vectordb/mongodb"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := mongodb.New(ctx, mongodb.Options{
+		URI:         os.Getenv("MONGODB_URI"),
+		Database:    "agno",
+		Collection:  "recipes",
+		VectorIndex: "vector_index",
+		Embedder:    embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	kb := knowledge.NewBaseKnowledge("recipes", db)
+	err = kb.LoadDocuments(ctx, []document.Document{
+		{ID: "1", Name: "tom-kha-gai", Content: "Tom Kha Gai is a Thai chicken soup with coconut milk."},
+		{ID: "2", Name: "minestrone", Content: "Minestrone is an Italian vegetable soup."},
+	}, true)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	results, err := kb.Search(ctx, "coconut soup", 3)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, r := range results {
+		fmt.Printf("%.3f %s\n", r.Score, r.Document.Content)
+	}
+}
+```
+
+## Setup
+
+Vector search needs MongoDB Atlas, or a local Atlas deployment (`atlas deployments setup --type local`). Create a vector search index on the collection:
+
+```json
+{
+  "fields": [
+    { "type": "vector", "path": "embedding", "numDimensions": 1536, "similarity": "cosine" }
+  ]
+}
+```
+
+```bash
+export MONGODB_URI="mongodb+srv://user:pass@cluster.mongodb.net"
+```
+
+## Search
+
+| Method | Implementation |
+|--------|----------------|
+| `Search` / `VectorSearch` | `$vectorSearch` on the `embedding` field with the index named by `VectorIndex` |
+| `KeywordSearch` | Case-insensitive `$regex` on `content` |
+| `HybridSearch` | Returns an error |
+
+Documents are stored as `{_id, content, name, source, embedding}`. Filters are ignored, and `Document.Metadata` is not persisted. Azure Cosmos DB for MongoDB vCore uses a different search stage and is not supported.
+
+## Configuration
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `URI` | `string` | | Connection string. Required unless `Client` is set |
+| `Client` | `*mongo.Client` | | Existing client |
+| `Database` | `string` | `agno` | Database name |
+| `Collection` | `string` | `documents` | Collection name |
+| `VectorIndex` | `string` | `vector_index` | Atlas vector search index name |
+| `Embedder` | `embedder.Embedder` | | Embedder for documents and queries |
+
+## Developer Resources
+
+- [Vector stores](/knowledge/vector-stores)
+- [Vector DB interface](/knowledge/concepts/vector-db)

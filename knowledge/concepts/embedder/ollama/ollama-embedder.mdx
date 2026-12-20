@@ -1,0 +1,58 @@
+---
+title: Ollama Embedder
+description: "Embed text locally with Ollama using embedder.NewOllamaEmbedder."
+---
+
+`embedder.NewOllamaEmbedder` calls a local Ollama server. Pull the model first with `ollama pull nomic-embed-text`.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewOllamaEmbedder(
+		embedder.WithOllamaHost("http://localhost:11434"),
+		embedder.WithOllamaModel("nomic-embed-text", 768),
+	)
+
+	vec, err := emb.GetEmbedding("The quick brown fox jumps over the lazy dog.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(vec), vec[:5])
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "ollama_docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+## Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `WithOllamaHost(host)` | `http://localhost:11434` | Ollama server URL. |
+| `WithOllamaModel(model, dims)` | `nomic-embed-text`, `768` | Model and its vector size. |
+| `WithOllamaTimeout(d)` | `60s` | HTTP timeout. |
+| `WithOllamaOptions(map)` | none | Extra model options sent to Ollama. |
+
+The host is not read from `OLLAMA_HOST`. Pass it with `WithOllamaHost`.
+
+## Developer Resources
+
+- [Embedders overview](/knowledge/concepts/embedder/overview)
+- [Vector databases](/knowledge/concepts/vector-db)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

@@ -1,0 +1,147 @@
+---
+title: Custom Functions in Workflows
+sidebarTitle: Custom Functions in Workflows
+description: "Use Go functions and struct methods as step executors to transform data and call agents with full control."
+---
+
+A function step is any `func(*v2.StepInput) (*v2.StepOutput, error)`. Use it to prepare input, call agents or teams with a prompt you build, and shape the output.
+
+<img
+  className="block dark:hidden"
+  src="/images/custom-function-steps-light.png"
+  alt="Custom function steps diagram"
+/>
+
+<img
+  className="hidden dark:block"
+  src="/images/custom-function-steps-dark.png"
+  alt="Custom function steps diagram"
+/>
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	planner, err := agent.NewAgent(agent.AgentConfig{
+		Name: "Content Planner", Model: model,
+		Instructions: "Plan a content calendar from the research and requirements you are given.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	research, err := v2.NewStep(v2.WithName("research"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		return &v2.StepOutput{Content: "Key trends: agent frameworks, small models, evals."}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	plan, err := v2.NewStep(v2.WithName("plan"), v2.WithExecutor(func(in *v2.StepInput) (*v2.StepOutput, error) {
+		prompt := fmt.Sprintf(`Topic: %s
+
+Research:
+%v
+
+Requirements:
+1. Four weeks of posts
+2. One theme per week`, in.GetMessageAsString(), in.PreviousStepContent)
+
+		resp, err := planner.Run(prompt)
+		if err != nil {
+			return nil, err
+		}
+		return &v2.StepOutput{
+			Content:  resp.TextContent,
+			Metadata: map[string]interface{}{"prompt_chars": len(prompt)},
+		}, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Content Planning"),
+		v2.WithWorkflowSteps([]*v2.Step{research, plan}),
+	)
+	resp, err := workflow.Run(context.Background(), "AI in software teams")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+## Ways to Use a Function
+
+| Form | Gets retries, timeout, name |
+|------|-----------------------------|
+| `v2.NewStep(v2.WithName("x"), v2.WithExecutor(fn))` | Yes |
+| `v2.ExecutorFunc(fn)` in a `[]interface{}` or container | No. Runs once |
+| A function literal in a `[]interface{}` or container | No. Runs once |
+
+## Struct Executors
+
+A method value has the executor signature, so a struct carries configuration and dependencies into a step:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+type Formatter struct {
+	Prefix    string
+	MaxLength int
+}
+
+func (f *Formatter) Execute(in *v2.StepInput) (*v2.StepOutput, error) {
+	text := strings.TrimSpace(in.GetMessageAsString())
+	if len(text) > f.MaxLength {
+		text = text[:f.MaxLength] + "..."
+	}
+	return &v2.StepOutput{Content: f.Prefix + text}, nil
+}
+
+func main() {
+	formatter := &Formatter{Prefix: "[draft] ", MaxLength: 40}
+	format, err := v2.NewStep(v2.WithName("format"), v2.WithExecutor(formatter.Execute))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	workflow := v2.NewWorkflow(v2.WithWorkflowSteps([]*v2.Step{format}))
+	resp, err := workflow.Run(context.Background(), "  A long headline about agent frameworks written in Go  ")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+## Developer Resources
+
+- [Step with function example](/workflows/usage/step-with-function)
+- [Built-in step functions](/workflows/builtin-functions)
+- [Function workflows](/workflows/workflow-patterns/fully-go-workflow)

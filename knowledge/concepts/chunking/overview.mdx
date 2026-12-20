@@ -1,0 +1,138 @@
+---
+title: Chunking
+description: "Split documents into chunks before embedding with the strategies in the chunking package."
+---
+
+Chunking splits each document returned by a reader into smaller documents. Each chunk is embedded and stored as a separate row in the vector database.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/knowledge"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+	"github.com/devalexandre/agno-golang/agno/knowledge/reader"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	ctx := context.Background()
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "handbook",
+		Embedder:         embedder.NewOpenAIEmbedder(),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	docs, err := reader.NewTextReader().Read(ctx, "handbook.txt")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	chunker := chunking.NewRecursiveChunking(1000, 100)
+	var chunks []document.Document
+	for i, doc := range docs {
+		doc.ID = fmt.Sprintf("handbook-%d", i)
+		parts, err := chunker.Chunk(doc)
+		if err != nil {
+			log.Fatal(err)
+		}
+		chunks = append(chunks, knowledge.ConvertDocumentPointers(parts)...)
+	}
+
+	kb := knowledge.NewBaseKnowledge("handbook", db)
+	if err := kb.LoadDocuments(ctx, chunks, false); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("loaded", len(chunks), "chunks")
+}
+```
+
+Chunking is a separate step. Knowledge bases do not take a chunking strategy, so read, chunk, then call `LoadDocuments`. `PDFKnowledgeBase` is the exception: it chunks with its own `ChunkSize` and `Overlap` fields.
+
+## Strategies
+
+| Strategy | Constructor | Splits on | Best for |
+|----------|-------------|-----------|----------|
+| [Fixed size](/knowledge/concepts/chunking/fixed-size-chunking) | `NewFixedChunking(size, overlap)` | Character count | Unstructured text |
+| [Recursive](/knowledge/concepts/chunking/recursive-chunking) | `NewRecursiveChunking(size, overlap)` | Paragraphs, lines, sentences, words | General prose |
+| [Document](/knowledge/concepts/chunking/document-chunking) | `NewDocumentChunking(size, overlap)` | Blank lines | Articles, policies |
+| [Markdown](/knowledge/concepts/chunking/markdown-chunking) | `NewMarkdownChunking(size, overlap)` | Headings | Markdown files |
+| [Page](/knowledge/concepts/chunking/page-chunking) | `NewPageMarkdownChunking(size, splitLevel)` | H1/H2 headings, with breadcrumbs | Documentation sites |
+| [Code](/knowledge/concepts/chunking/code-chunking) | `NewCodeChunking(size, overlap)` | Blank lines, definitions | Source code |
+| [CSV row](/knowledge/concepts/chunking/csv-row-chunking) | `NewRowChunking(rows, includeHeader)` | Lines | CSV and tables |
+| [Semantic](/knowledge/concepts/chunking/semantic-chunking) | `NewSemanticChunking(emb, size, threshold)` | Embedding similarity | Mixed-topic text |
+| [Agentic](/knowledge/concepts/chunking/agentic-chunking) | `NewAgenticChunking(model, size, overlap)` | Model-chosen boundaries | Small, high-value documents |
+| [Custom](/knowledge/concepts/chunking/custom-chunking) | Your type | Your rules | Domain formats |
+
+Sizes are counted in characters (runes). `chunking.DefaultChunkSize` is `1000` and `chunking.DefaultOverlap` is `100`.
+
+## Chunk Fields
+
+Every strategy except page chunking builds chunks the same way:
+
+| Field | Value |
+|-------|-------|
+| `ID` | `<parent ID>_chunk_<i>`. Empty when the parent has no `ID`. |
+| `Name` | `<parent Name> (<i+1>/<total>)` |
+| `ChunkIndex`, `ChunkTotal` | Position and count |
+| `ParentID` | Parent `ID` |
+| `Metadata`, `Source`, `ContentType` | Copied from the parent |
+
+Readers do not set `ID` on most documents. Set one before chunking, as in the example, so each chunk gets a unique ID.
+
+## Choose a Strategy by Name
+
+`chunking.NewStrategy` builds a strategy from a `StrategyType`. `ParseStrategyType` accepts exact names (`"RecursiveChunker"`) and short aliases (`"recursive"`, `"fixed_size"`, `"markdown"`, `"page"`).
+
+```go by_name.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/document"
+	"github.com/devalexandre/agno-golang/agno/knowledge/chunking"
+)
+
+func main() {
+	t, err := chunking.ParseStrategyType("markdown")
+	if err != nil {
+		log.Fatal(err)
+	}
+	strategy, err := chunking.NewStrategy(t, chunking.StrategyOptions{ChunkSize: 500, Overlap: 50})
+	if err != nil {
+		log.Fatal(err)
+	}
+	chunks, err := strategy.Chunk(document.NewDocument("# Title\n\nBody"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(t, len(chunks))
+}
+```
+
+| Option | Used by |
+|--------|---------|
+| `ChunkSize`, `Overlap` | All size-based strategies |
+| `Model` | `AgenticChunker` (required) |
+| `Embedder`, `SimilarityThreshold` | `SemanticChunker` (`Embedder` required) |
+| `RowsPerChunk`, `IncludeHeader` | `RowChunker` |
+| `SplitLevel` | `PageChunker` |
+
+## Developer Resources
+
+- [Readers](/knowledge/concepts/readers/overview)
+- [Knowledge bases](/knowledge/knowledge-bases)
+- [chunking package source](https://github.com/devalexandre/agno-golang/tree/main/agno/knowledge/chunking)

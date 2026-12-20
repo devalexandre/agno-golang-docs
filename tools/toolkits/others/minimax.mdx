@@ -1,0 +1,83 @@
+---
+title: MiniMax
+description: Generate videos from text with MiniMax.
+---
+
+Generate videos from text with MiniMax. The toolkit is `minimax.MiniMaxTools`, in package `github.com/devalexandre/agno-golang/agno/tools/minimax`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export MINIMAX_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/minimax"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{minimax.NewMiniMaxTools()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Generate a video of a paper boat on a river", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `minimax.NewMiniMaxTools(opts ...Option)` | `*MiniMaxTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default MINIMAX_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the video generation endpoint. |
+| `WithRegion(r string)` | Selects global_en (default) or cn_zh. |
+| `WithModel(m string)` | Sets the model (default MiniMax-H3). |
+| `WithPollInterval(d time.Duration)` | Sets the polling interval (default 5s). |
+| `WithMaxWaitTime(d time.Duration)` | Caps the total wait (default 600s). |
+| `WithTimeout(d time.Duration)` | Sets the per-request timeout (default 30s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithGenerateVideo(on bool)` | Enables/disables GenerateVideo (default true). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GenerateVideo` | Generate a video from a text prompt. |
+
+The model sees each function as `minimax_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/minimax)

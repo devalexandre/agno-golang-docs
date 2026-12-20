@@ -1,0 +1,96 @@
+---
+title: Embedders
+description: "Turn text into vectors for semantic search with the providers in the embedder package."
+---
+
+An embedder converts text into a vector. The vector database calls it when documents are inserted and when a query is searched.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/embedder"
+	"github.com/devalexandre/agno-golang/agno/vectordb/pgvector"
+)
+
+func main() {
+	emb := embedder.NewOpenAIEmbedder()
+
+	vec, err := emb.GetEmbedding("Embed me")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(emb.GetID(), emb.GetDimensions(), len(vec))
+
+	db, err := pgvector.NewPgVector(pgvector.PgVectorConfig{
+		ConnectionString: "postgres://ai:ai@localhost:5532/ai?sslmode=disable",
+		TableName:        "docs",
+		Embedder:         emb,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+}
+```
+
+The embedder belongs to the vector database. Use the same embedder for loading and searching. A table created with 1536-dimension vectors cannot store 768-dimension vectors.
+
+## Interface
+
+```go
+type Embedder interface {
+	GetEmbedding(text string) ([]float64, error)
+	GetEmbeddingAndUsage(text string) ([]float64, map[string]interface{}, error)
+	GetDimensions() int
+	GetID() string
+}
+```
+
+## Providers
+
+| Provider | Constructor | Default model | Dimensions | Runs |
+|----------|-------------|---------------|------------|------|
+| [OpenAI](/knowledge/concepts/embedder/openai/openai-embedder) | `NewOpenAIEmbedder(opts...)` | `text-embedding-3-small` | 1536 | API |
+| [Ollama](/knowledge/concepts/embedder/ollama/ollama-embedder) | `NewOllamaEmbedder(opts...)` | `nomic-embed-text` | 768 | Local |
+| [Sentence Transformers](/knowledge/concepts/embedder/sentencetransformers/sentence-transformer-embedder) | `NewSentenceTransformerEmbedder(url, model, dims)` | `all-MiniLM-L6-v2` | 384 | Local TEI server |
+| [vLLM](/knowledge/concepts/embedder/vllm/vllm-embedder) | `NewVLLMEmbedder(url, model, key, dims)` | `BAAI/bge-small-en-v1.5` | 384 | Self-hosted |
+| [Azure OpenAI](/knowledge/concepts/embedder/azure-openai/azure-embedder) | `NewAzureOpenAIEmbedder(key, endpoint, deployment, version, dims)` | your deployment | 1536 | API |
+| [AWS Bedrock](/knowledge/concepts/embedder/aws-bedrock/aws-bedrock-embedder) | `NewAwsBedrockEmbedder(opts)` | `cohere.embed-multilingual-v3` | 1024 | API |
+| [Cohere](/knowledge/concepts/embedder/cohere/cohere-embedder) | `NewCohereEmbedder(key, model, dims)` | `embed-english-v3.0` | 1024 | API |
+| [Gemini](/knowledge/concepts/embedder/gemini/gemini-embedder) | `NewGoogleEmbedder(key, model, dims)` | `text-embedding-004` | 768 | API |
+| [Voyage AI](/knowledge/concepts/embedder/voyageai/voyageai-embedder) | `NewVoyageEmbedder(key, model, dims)` | `voyage-3` | 1024 | API |
+| [Mistral](/knowledge/concepts/embedder/mistral/mistral-embedder) | `NewMistralEmbedder(key, model, dims)` | `mistral-embed` | 1024 | API |
+| [Jina](/knowledge/concepts/embedder/jina/jina-embedder) | `NewJinaEmbedder(key, model, dims)` | `jina-embeddings-v3` | 1024 | API |
+| [Together](/knowledge/concepts/embedder/together/together-embedder) | `NewTogetherEmbedder(key, model, dims)` | `m2-bert-80M-8k-retrieval` | 768 | API |
+| [Nebius](/knowledge/concepts/embedder/nebius/nebius-embedder) | `NewNebiusEmbedder(key, model, dims)` | `BAAI/bge-en-icl` | 4096 | API |
+| [Fireworks](/knowledge/concepts/embedder/fireworks/fireworks-embedder) | `NewFireworksEmbedder(key, model, dims)` | `nomic-embed-text-v1.5` | 768 | API |
+| [Hugging Face](/knowledge/concepts/embedder/huggingface/huggingface-embedder) | `NewHuggingFaceEmbedder(key, model, dims)` | `multilingual-e5-large` | 1024 | API |
+| [LangDB](/knowledge/concepts/embedder/langdb/langdb-embedder) | `NewLangDBEmbedder(key, project, model, dims, url)` | `text-embedding-ada-002` | 1536 | API |
+| OpenAI-compatible | `NewOpenAILikeEmbedder(url, model, key, dims)` | none | your value | Any |
+| Tests | `NewMockEmbedder(dims)` | none | your value | In-process |
+
+Positional constructors treat empty strings and `0` as "use the default". API keys fall back to the provider's environment variable.
+
+## Choosing an Embedder
+
+| Need | Choice |
+|------|--------|
+| Default for examples and prototypes | OpenAI `text-embedding-3-small` |
+| No data leaves your machine | Ollama or Sentence Transformers (TEI) |
+| Multilingual content | Cohere `embed-multilingual-v3.0`, Bedrock Cohere multilingual, Hugging Face `multilingual-e5-large` |
+| Smaller vectors, less storage | OpenAI with `WithDimensions(512)` |
+| Unit tests without network | `NewMockEmbedder` |
+
+## Custom Embedder
+
+Implement the four methods of `embedder.Embedder` and pass the value as the vector database `Embedder`.
+
+## Developer Resources
+
+- [Vector databases](/knowledge/concepts/vector-db)
+- [Semantic chunking](/knowledge/concepts/chunking/semantic-chunking)
+- [embedder package source](https://github.com/devalexandre/agno-golang/tree/main/agno/embedder)

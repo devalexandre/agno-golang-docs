@@ -1,0 +1,117 @@
+---
+title: A2A
+description: "Serve AgentOS agents, teams, and workflows over the Agent2Agent protocol (v1.0, with v0.3 compatibility)."
+---
+
+Set `Protocols.A2A` to serve every agent, team, and workflow over A2A:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/a2a"
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	agnoos "github.com/devalexandre/agno-golang/agno/os"
+	"github.com/devalexandre/agno-golang/agno/os/a2aserver"
+	"github.com/devalexandre/agno-golang/agno/os/component"
+)
+
+func main() {
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	joker, err := agent.NewAgent(agent.AgentConfig{
+		Context:     context.Background(),
+		Name:        "Joker",
+		Description: "Tells short, clean jokes",
+		Model:       model,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app, err := agnoos.NewAgentOS(agnoos.AgentOSOptions{
+		OSID:     "a2a-os",
+		Agents:   []*agent.Agent{joker},
+		Settings: &agnoos.AgentOSSettings{Host: "localhost", Port: 7777, EnableCORS: true},
+		Protocols: agnoos.ProtocolOptions{
+			A2A: &a2aserver.Config{
+				Provider: &a2a.AgentProvider{Organization: "Example Org", URL: "https://example.com"},
+			},
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("A2A agent: http://localhost:7777/a2a/agents/%s", component.FromAgent(joker).ID())
+	log.Fatal(app.Serve())
+}
+```
+
+Fetch the agent card and send a message:
+
+```bash
+curl http://localhost:7777/a2a/agents/<id>/.well-known/agent-card.json
+
+curl -X POST http://localhost:7777/a2a/agents/<id> \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"SendMessage",
+       "params":{"message":{"messageId":"m1","role":"ROLE_USER","parts":[{"text":"Tell me a joke"}]}}}'
+```
+
+## Routes
+
+| Path | Description |
+|------|-------------|
+| `GET /a2a/{agents,teams,workflows}/{id}/.well-known/agent-card.json` | Agent card |
+| `POST /a2a/{agents,teams,workflows}/{id}` | JSON-RPC endpoint |
+| `GET /a2a/.well-known/agent-card.json` | Card of the only component, when exactly one is registered |
+
+## JSON-RPC Methods
+
+| v1.0 | v0.3 | Description |
+|------|------|-------------|
+| `SendMessage` | `message/send` | Run and return the task |
+| `SendStreamingMessage` | `message/stream` | Run and stream task updates as SSE |
+| `GetTask` | `tasks/get` | Read a task |
+| `CancelTask` | `tasks/cancel` | Cancel a running task |
+| `ListTasks` | | Page through tasks |
+
+Task resubscription is not supported. A run that pauses for human input ends in the `input-required` state. Continue it by sending a message with the same task ID and the resolved requirements as data.
+
+## Config
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Prefix` | `/a2a` | Mount prefix |
+| `BaseURL` | from the request | Public base URL written in the agent cards |
+| `Provider` | none | Organization and URL on the cards |
+| `Version` | `1.0.0` | Card version |
+| `DocumentationURL`, `IconURL` | none | Card links |
+| `SecuritySchemes` | none | Advertised schemes, for example `a2a.BearerSecuritySchemes("JWT")` |
+| `DisableV03Compat` | `false` | Stop serving v0.3 method names |
+| `TaskStore` | in memory | Persists tasks. Implement `a2aserver.TaskStore` for a database. |
+| `Identity` | none | Returns the authenticated caller for each request |
+| `Authorize` | security key check when `SecurityKey` is set | Gate each request. An error returns 403. |
+
+Anonymous callers may attribute runs with the `X-User-ID` header or the `userId` message metadata. When `Identity` returns a user, that user wins.
+
+## Call It from Go
+
+```go
+client := a2a.NewClient("http://localhost:7777/a2a/agents/<agent-id>")
+res, err := client.SendMessage(ctx, "Tell me a joke about Go.", a2a.SendOptions{UserID: "alice"})
+```
+
+See [A2A client](/agent-os/client/a2a-client).
+
+## Developer Resources
+
+- [A2A server cookbook](https://github.com/devalexandre/agno-golang/tree/main/cookbook/a2a/server)
+- [A2A protocol](https://a2a-protocol.org)

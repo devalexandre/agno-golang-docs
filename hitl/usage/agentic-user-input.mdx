@@ -1,0 +1,105 @@
+---
+title: Agentic User Input
+sidebarTitle: Agentic User Input
+description: Let the model ask the user for missing details with UserControlFlowTools before it sends an email.
+mode: wide
+---
+
+<Steps>
+
+  <Step title="Create a Go file">
+    ```go main.go
+    package main
+
+    import (
+    	"bufio"
+    	"context"
+    	"fmt"
+    	"log"
+    	"os"
+    	"strings"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+    	"github.com/devalexandre/agno-golang/agno/tools/usercontrolflow"
+    )
+
+    type EmailParams struct {
+    	Subject string `json:"subject" description:"Subject of the email" required:"true"`
+    	Body    string `json:"body" description:"Body of the email" required:"true"`
+    	ToAddr  string `json:"to_address" description:"Recipient address" required:"true"`
+    }
+
+    type EmailTool struct{ toolkit.Toolkit }
+
+    func (e *EmailTool) Send(p EmailParams) (interface{}, error) {
+    	return fmt.Sprintf("Sent email to %s with subject %q", p.ToAddr, p.Subject), nil
+    }
+
+    func main() {
+    	ctx := context.Background()
+    	email := &EmailTool{Toolkit: toolkit.NewToolkit()}
+    	email.Name, email.Description = "Email", "Email tools"
+    	email.Register("Send", "Send an email", email, email.Send, EmailParams{})
+
+    	uc := usercontrolflow.NewUserControlFlowTools()
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:      ctx,
+    		Model:        model,
+    		Instructions: "Ask the user for any detail you need before sending an email.\n" + uc.Instructions,
+    		Tools:        []toolkit.Tool{email, uc},
+    		Markdown:     true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("Send an email with the body 'What is the weather in Tokyo?'")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	reader := bufio.NewReader(os.Stdin)
+    	for resp.IsPaused() {
+    		for _, req := range resp.RequirementsNeedingUserInput() {
+    			values := map[string]interface{}{}
+    			for _, f := range req.UserInputSchema() {
+    				fmt.Printf("%s (%s): ", f.Name, f.Description)
+    				answer, _ := reader.ReadString('\n')
+    				values[f.Name] = strings.TrimSpace(answer)
+    			}
+    			if err := req.ProvideUserInput(values); err != nil {
+    				log.Fatal(err)
+    			}
+    		}
+    		if resp, err = ag.ContinueRun(ctx, &resp); err != nil {
+    			log.Fatal(err)
+    		}
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=xxx
+    ```
+  </Step>
+
+  <Step title="Run">
+    ```bash
+    go run main.go
+    ```
+  </Step>
+
+</Steps>
+
+The model decides which fields to ask for. See [Dynamic User Input](/hitl/dynamic-user-input).

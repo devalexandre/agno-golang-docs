@@ -1,0 +1,181 @@
+---
+title: Scheduler
+description: "agno/scheduler: cron, interval, and one-shot schedules that run agents, teams, and workflows with retries and run history."
+---
+
+Register what can run, create schedules with a `Manager`, and start the poller:
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/ollama"
+	"github.com/devalexandre/agno-golang/agno/scheduler"
+)
+
+func main() {
+	ctx := context.Background()
+	model, err := ollama.NewOllamaChat(models.WithID("llama3.2:latest"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	reporter, err := agent.NewAgent(agent.AgentConfig{Context: ctx, Name: "reporter", Model: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	store := scheduler.NewMemoryStore()
+	manager := scheduler.NewManager(store)
+
+	runner := scheduler.RunnerFunc(func(ctx context.Context, r scheduler.RunRequest) (*scheduler.RunOutput, error) {
+		resp, err := reporter.Run(r.Input)
+		if err != nil {
+			return nil, err
+		}
+		return &scheduler.RunOutput{RunID: resp.RunID, Content: resp.TextContent}, nil
+	})
+	exec := scheduler.NewComponentExecutor().RegisterAgent("reporter", runner)
+
+	sched := scheduler.New(store, exec)
+	sched.PollInterval = 15 * time.Second
+	sched.Start(ctx)
+	defer sched.Stop(ctx) //nolint:errcheck
+
+	daily, err := manager.Create(ctx, scheduler.CreateRequest{
+		Name:       "daily-report",
+		CronExpr:   "0 9 * * MON-FRI",
+		Timezone:   "America/Sao_Paulo",
+		TargetType: "agent",
+		TargetID:   "reporter",
+		Payload:    map[string]any{"message": "Summarize yesterday's metrics."},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("next run:", time.Unix(*daily.NextRunAt, 0))
+
+	retries := 2
+	runAt := time.Now().Add(time.Minute).Unix()
+	if _, err := manager.Create(ctx, scheduler.CreateRequest{
+		Name:       "kickoff",
+		RunAt:      &runAt,
+		MaxRetries: &retries,
+		TargetType: "agent",
+		TargetID:   "reporter",
+		Payload:    map[string]any{"message": "Write the kickoff summary."},
+	}); err != nil {
+		log.Fatal(err)
+	}
+
+	if _, err := manager.Create(ctx, scheduler.CreateRequest{
+		Name:            "hourly-sync",
+		IntervalSeconds: 3600,
+		Endpoint:        "/agents/reporter/runs",
+		Payload:         map[string]any{"message": "sync"},
+	}); err != nil {
+		log.Fatal(err)
+	}
+
+	run, err := sched.Trigger(ctx, daily.ID, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(run.Status, run.Output)
+
+	runs, total, err := manager.GetRuns(ctx, daily.ID, nil, 10, 1)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(total, len(runs))
+}
+```
+
+The poller wakes every `PollInterval`, claims due schedules, runs them through the executor, records a `ScheduleRun`, and computes the next run time.
+
+## Components
+
+| Component | Constructor | Role |
+|-----------|-------------|------|
+| Store | `NewMemoryStore()`, `NewSQLStore(db, dialect, opts)` | Persists schedules and runs |
+| Manager | `NewManager(store)` | Create, update, enable, disable, delete, and read runs |
+| Executor | `NewComponentExecutor()`, `&HTTPExecutor{...}`, `ExecutorFunc` | Runs a due schedule |
+| Scheduler | `New(store, executor)` | Polls, claims, retries, and records runs |
+
+## Schedule Kinds
+
+Set at most one timing field. A schedule with none runs only on `Trigger`.
+
+| Kind | Field | Example |
+|------|-------|---------|
+| `cron` | `CronExpr` (5 fields, names like `MON-FRI` allowed) | `"0 9 * * MON-FRI"` |
+| `interval` | `IntervalSeconds` | `3600` |
+| `once` | `RunAt` (Unix seconds) | `time.Now().Add(time.Hour).Unix()` |
+| `on_demand` | none | Fires with `sched.Trigger(ctx, id, nil)` |
+
+A one-shot schedule disables itself after it fires.
+
+## CreateRequest
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Name` | required | Unique per owner |
+| `TargetType`, `TargetID` | none | `agent`, `team`, or `workflow` and its ID. Builds `Endpoint` as `/{type}s/{id}/runs`. |
+| `Endpoint`, `Method` | `POST` | AgentOS path to call. Used instead of the target. |
+| `Payload` | none | `message` (or `input`) becomes the run input. `session_id` sets the session. |
+| `Timezone` | `UTC` | IANA name for cron schedules |
+| `TimeoutSeconds` | 3600 | 1 to 86400 |
+| `MaxRetries` | 0 | 0 to 10 |
+| `RetryDelaySeconds` | 60 | 1 to 3600 |
+| `Enabled` | `true` | Start disabled with `false` |
+| `UserID` | none | Owner. Scopes reads and is sent as the run's `user_id`. |
+
+## Executors
+
+| Executor | Runs the schedule by |
+|----------|----------------------|
+| `ComponentExecutor` | Calling a `Runner` registered with `RegisterAgent`, `RegisterTeam`, or `RegisterWorkflow`, in process |
+| `HTTPExecutor{BaseURL, Token}` | Calling the schedule's endpoint on an AgentOS. Run endpoints get `stream=false` form data. |
+| `ExecutorFunc` | Your own function |
+
+## Durable Store
+
+```go
+db, err := sql.Open("sqlite", "scheduler.db?_pragma=busy_timeout(5000)")
+if err != nil {
+	log.Fatal(err)
+}
+db.SetMaxOpenConns(1)
+store, err := scheduler.NewSQLStore(db, scheduler.SQLite, nil)
+if err != nil {
+	log.Fatal(err)
+}
+if err := store.Migrate(ctx); err != nil {
+	log.Fatal(err)
+}
+```
+
+Use `scheduler.Postgres` with a Postgres `*sql.DB` to run several pollers against one database. Each claim is locked, and a lock older than `LockGrace` (default 5 minutes) can be reclaimed.
+
+## Scheduler Fields
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `PollInterval` | 15s | Time between polls. `Wake()` polls at once. |
+| `MaxConcurrent` | 10 | Executions in flight |
+| `LockGrace` | 5m | Lock age after which another poller may reclaim a schedule |
+| `WorkerID` | random | Identifies this poller in locks |
+| `Logger` | standard logger | Operational messages |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Expose `/schedules` on an AgentOS | [AgentOS scheduler](/agent-os/scheduler/overview) |
+| Run durable one-off background jobs | [Job queue](/agent-os/background-tasks/job-queue) |

@@ -1,0 +1,93 @@
+---
+title: Session Search
+description: "Query stored sessions with AND/OR/NOT filter trees through storage.SessionSearcher."
+keywords: [sessions, search, filters, database]
+---
+
+Backends that implement `storage.SessionSearcher` return a filtered, sorted page of sessions plus the total number of matches:
+
+```go
+filter := storage.And(
+	storage.Where("agent_id", storage.FilterEq, "support-agent"),
+	storage.Or(
+		storage.Where("session_name", storage.FilterContains, "billing"),
+		storage.WhereIn("user_id", "bob", "carol"),
+	),
+)
+
+sessions, total, err := db.SearchSessions(ctx, filter, storage.SessionSearchOptions{
+	Limit:     10,
+	SortBy:    "updated_at",
+	SortOrder: "desc",
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Printf("%d matches, page has %d\n", total, len(sessions))
+```
+
+`SearchSessions` is available on the in-memory store, the SQL stores (`postgres.New`, `mysql.New`, `singlestore.New`) and every document backend. `SqliteStorage` and the JSON store do not implement it.
+
+## Builders
+
+| Function | Builds |
+|----------|--------|
+| `storage.Where(key, op, value)` | One condition |
+| `storage.WhereIn(key, values...)` | An `IN` condition |
+| `storage.And(conds...)` | All conditions match |
+| `storage.Or(conds...)` | Any condition matches |
+| `storage.Not(cond)` | Negation |
+
+## Fields and Operators
+
+| Field | Operators |
+|-------|-----------|
+| `session_id`, `session_name`, `user_id`, `agent_id`, `team_id`, `workflow_id` | `FilterEq`, `FilterNeq`, `FilterIn`, `FilterContains`, `FilterStartsWith` |
+| `session_type` | `FilterEq`, `FilterNeq`, `FilterIn` |
+| `created_at`, `updated_at` | `FilterEq`, `FilterNeq`, `FilterGt`, `FilterGte`, `FilterLt`, `FilterLte` |
+
+Timestamps accept epoch seconds or ISO-8601 strings. `session_name` is read from `SessionData["session_name"]`. A missing field never matches, even under `Not`, following SQL `NULL` semantics. Trees are limited to depth 10 and 100 conditions or values per node.
+
+## Search Options
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `UserID` | `nil` | Restrict to one user |
+| `Limit` | `20` | Page size |
+| `Page` | `1` | 1-based page number |
+| `SortBy` | `"created_at"` | `"created_at"` or `"updated_at"` |
+| `SortOrder` | `"desc"` | `"asc"` or `"desc"` |
+
+## JSON Filters
+
+Parse the same JSON format the AgentOS API accepts:
+
+```go
+filter, err := storage.ParseSessionFilter([]byte(`{
+	"op": "AND",
+	"conditions": [
+		{"op": "EQ", "key": "agent_id", "value": "support"},
+		{"op": "IN", "key": "user_id", "values": ["alice", "bob"]}
+	]
+}`))
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+Validate a filter before running it with `storage.NormalizeSessionFilter`. It returns an error for unknown fields, unsupported operators and limits that are exceeded.
+
+## Match in Memory
+
+Check a single session against a filter without a query:
+
+```go
+if storage.MatchesSession(sess, filter) {
+	fmt.Println("match:", sess.SessionID)
+}
+```
+
+## Developer Resources
+
+- [Session Storage](/database/session-storage)
+- [Cookbook: session filters](https://github.com/devalexandre/agno-golang/tree/main/cookbook/storage/session_filters)

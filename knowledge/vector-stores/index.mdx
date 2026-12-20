@@ -1,0 +1,57 @@
+---
+title: Vector Stores
+sidebarTitle: Overview
+description: The 18 vector databases Agno Go supports, with their search types and metadata filter support.
+keywords: [vector database, vector store, pgvector, qdrant, chroma, pinecone, elasticsearch]
+---
+
+Every store implements `vectordb.VectorDB` and plugs into a knowledge base the same way:
+
+```go
+kb := knowledge.NewBaseKnowledge("docs", db)
+```
+
+## Supported Stores
+
+| Store | Package | Constructor | Vector | Keyword | Hybrid | Metadata filters |
+|-------|---------|-------------|--------|---------|--------|------------------|
+| [PgVector](/knowledge/vector-stores/pgvector/overview) | `vectordb/pgvector` | `NewPgVector(PgVectorConfig)` | Yes | Yes | Yes | Yes |
+| [Qdrant](/knowledge/vector-stores/qdrant/overview) | `vectordb/qdrant` | `NewQdrant(QdrantConfig)` | Yes | Yes | Yes | Yes |
+| [Chroma](/knowledge/vector-stores/chroma/overview) | `vectordb/chroma` | `NewChromaDB(ChromaOptions)` | Yes | No | No | Yes |
+| [Pinecone](/knowledge/vector-stores/pinecone/overview) | `vectordb/pinecone` | `NewPineconeDB(PineconeOptions)` | Yes | No | No | Yes |
+| [Elasticsearch](/knowledge/vector-stores/elasticsearch/overview) | `vectordb/elasticsearch` | `New(Config)` | Yes | Yes | Yes | Yes |
+| [OpenSearch](/knowledge/vector-stores/opensearch/overview) | `vectordb/opensearch` | `New(Config)` | Yes | Yes | Yes | Yes |
+| [Couchbase](/knowledge/vector-stores/couchbase/overview) | `vectordb/couchbase` | `New(Config)` | Yes | Yes | Yes | Yes |
+| [Valkey](/knowledge/vector-stores/valkey/overview) | `vectordb/valkey` | `New(Config)` | Yes | Yes | Yes | TAG fields only |
+| [Cassandra](/knowledge/vector-stores/cassandra/overview) | `vectordb/cassandra` | `New(Session, Config)`, `NewWithGocql` | Yes | No | No | Yes |
+| [Upstash](/knowledge/vector-stores/upstash/overview) | `vectordb/upstash` | `New(Config)` | Yes | No | Hosted embeddings only | Yes |
+| [Weaviate](/knowledge/vector-stores/weaviate/overview) | `vectordb/weaviate` | `New(Options)` | Yes | Yes (BM25) | No | No |
+| [Milvus](/knowledge/vector-stores/milvus/overview) | `vectordb/milvus` | `New(Options)` | Yes | No | No | No |
+| [MongoDB Atlas](/knowledge/vector-stores/mongodb/overview) | `vectordb/mongodb` | `New(ctx, Options)` | Yes | Yes (regex) | No | No |
+| [Redis](/knowledge/vector-stores/redis/overview) | `vectordb/redis` | `New(Options)` | Yes | Yes | No | No |
+| [ClickHouse](/knowledge/vector-stores/clickhouse/overview) | `vectordb/clickhouse` | `New(Options)` | Yes | Yes (substring) | No | No |
+| [SingleStore](/knowledge/vector-stores/singlestore/overview) | `vectordb/singlestore` | `New(Options)` | Yes | Yes (`LIKE`) | No | No |
+| [SurrealDB](/knowledge/vector-stores/surrealdb/overview) | `vectordb/surrealdb` | `New(Options)` | Yes | No | No | No |
+| [LightRAG](/knowledge/vector-stores/lightrag/overview) | `vectordb/lightrag` | `New(Config)` | Server-side graph RAG | Local mode | Hybrid mode | No |
+
+"Yes" under a search type means the method is implemented. `Search` follows the configured `SearchType` only on PgVector, Qdrant, Elasticsearch, OpenSearch, Couchbase and Valkey. The other stores run vector search from `Search`; call `KeywordSearch` or `HybridSearch` directly to use the other types.
+
+Stores marked "No" under metadata filters ignore the filter map and do not persist `Document.Metadata`: Weaviate, MongoDB, Redis, ClickHouse, SingleStore and SurrealDB keep the ID, content, name and source; Milvus keeps the ID and content. Choose a store with filter support when you need metadata. See [Filtering](/knowledge/concepts/filters/overview).
+
+## Choosing a Store
+
+| Need | Store |
+|------|-------|
+| Already run PostgreSQL | PgVector |
+| Dedicated vector database, self-hosted | Qdrant, Milvus, Weaviate, Chroma |
+| Managed, serverless | Pinecone, Upstash |
+| Full-text search plus vectors | Elasticsearch, OpenSearch, PgVector |
+| Already run Redis or Valkey | Redis Stack, Valkey |
+| Graph-based retrieval | LightRAG |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Understand the interface | [Vector DB](/knowledge/concepts/vector-db) |
+| Pick an embedder | [Embedders](/knowledge/concepts/embedder/overview) |

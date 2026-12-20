@@ -1,0 +1,71 @@
+---
+title: DuckDB
+description: Run analytical SQL, load CSV files and export results with DuckDB.
+---
+
+Run analytical SQL, load CSV files and export results with DuckDB. The toolkit is `tools.DuckDBTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export DUCKDB_PATH=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewDuckDBTool(":memory:")},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Load sales.csv into a table called sales and show the total per region", true, true)
+}
+```
+
+The toolkit opens the database with the `duckdb` driver name but does not import a driver. Add one to your program, for example `import _ "github.com/marcboeker/go-duckdb"` (requires cgo), or open the database yourself and pass it with `tools.NewDuckDBToolWithDB(db)`. `NewDuckDBTool(dbPath)` reads `DUCKDB_PATH` when `dbPath` is empty and defaults to `:memory:`.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewDuckDBTool(dbPath string)` | `*DuckDBTool` |
+| `tools.NewDuckDBToolWithDB(db *sql.DB)` | `*DuckDBTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `Query` | Execute a SQL query on DuckDB. |
+| `LoadCSV` | Load a CSV file into a DuckDB table. |
+| `ExportCSV` | Export query results to a CSV file. |
+
+The model sees each function as `DuckDBTool_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/duckdb.go)

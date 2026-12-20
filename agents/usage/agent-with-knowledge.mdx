@@ -1,0 +1,96 @@
+---
+title: Agent with Knowledge
+description: "Search a vector database on every run and add the results to the context."
+mode: wide
+---
+
+Set `Knowledge` to a knowledge base. On every run the agent searches it with the user message and adds the matching documents to the system message.
+
+<Steps>
+  <Step title="Start Qdrant">
+    ```bash
+    docker run -d -p 6333:6333 -p 6334:6334 qdrant/qdrant
+    ```
+  </Step>
+  <Step title="Create the file">
+    ```go agent_with_knowledge.go
+    package main
+
+    import (
+    	"context"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/embedder"
+    	"github.com/devalexandre/agno-golang/agno/knowledge"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    	"github.com/devalexandre/agno-golang/agno/vectordb"
+    	"github.com/devalexandre/agno-golang/agno/vectordb/qdrant"
+    )
+
+    func main() {
+    	ctx := context.Background()
+
+    	vectorDB, err := qdrant.NewQdrant(qdrant.QdrantConfig{
+    		Host:       "localhost",
+    		Port:       6334,
+    		Collection: "recipes",
+    		Embedder:   embedder.NewOpenAIEmbedder(),
+    		SearchType: vectordb.SearchTypeVector,
+    		Distance:   vectordb.DistanceCosine,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	kb := knowledge.NewPDFKnowledgeBase("recipes", vectorDB)
+    	if err := kb.LoadDocumentFromPath(ctx, "https://agno-public.s3.amazonaws.com/recipes/ThaiRecipes.pdf", nil); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:               ctx,
+    		Model:                 model,
+    		Knowledge:             kb,
+    		KnowledgeMaxDocuments: 5,
+    		Instructions:          "Answer from the recipe knowledge base. Be concise.",
+    		Markdown:              true,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("How do I make Pad Thai?")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	fmt.Println(resp.TextContent)
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run agent_with_knowledge.go
+    ```
+  </Step>
+</Steps>
+
+## How It Works
+
+1. `LoadDocumentFromPath` reads the PDF, splits it into chunks, embeds them, and stores them in Qdrant.
+2. Each run searches the knowledge base with the user message, returning up to `KnowledgeMaxDocuments` results.
+3. The results are added to the system message inside `<knowledge>` tags, each cut to its first 200 characters.
+
+Pass `agent.WithKnowledgeFilters(map)` to a run to filter the search by metadata. See [Knowledge](/knowledge/overview).

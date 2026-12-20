@@ -1,0 +1,80 @@
+---
+title: Baidu Search
+description: Search the web with Baidu.
+---
+
+Search the web with Baidu. The toolkit is `baidusearch.BaiduSearchTools`, in package `github.com/devalexandre/agno-golang/agno/tools/baidusearch`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/baidusearch"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{baidusearch.New()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("What are the latest developments in electric vehicles in China?", true, true)
+}
+```
+
+No API key is needed: the toolkit fetches Baidu's results page and parses it.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `baidusearch.New(opts ...Option)` | `*BaiduSearchTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithBaseURL(u string)` | Overrides the Baidu host (useful for tests). |
+| `WithFixedMaxResults(n int)` | Forces the number of results regardless of the call argument. |
+| `WithFixedLanguage(l string)` | Forces the search language regardless of the call argument. |
+| `WithHeaders(h map[string]string)` | Overrides/adds request headers. |
+| `WithEnableBaiduSearch(v bool)` | Toggles BaiduSearch (default true). |
+| `WithAll()` | Enables every tool. |
+| `WithTimeout(d time.Duration)` | Sets the HTTP timeout (default 10s). |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `BaiduSearch` | Execute Baidu search and return results as a JSON formatted string. |
+
+The model sees each function as `baidusearch_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/baidusearch)

@@ -1,0 +1,84 @@
+---
+title: WaveSpeed
+description: Generate images and videos with WaveSpeed AI.
+---
+
+Generate images and videos with WaveSpeed AI. The toolkit is `wavespeed.WaveSpeedTools`, in package `github.com/devalexandre/agno-golang/agno/tools/wavespeed`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export WAVESPEED_API_KEY=***
+```
+
+The toolkit reads its variables when the matching option or argument is not set.
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+	"github.com/devalexandre/agno-golang/agno/tools/wavespeed"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{wavespeed.NewWaveSpeedTools(wavespeed.WithAll())},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Generate an image of a red fox in the snow", true, true)
+}
+```
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `wavespeed.NewWaveSpeedTools(opts ...Option)` | `*WaveSpeedTools` |
+
+## Toolkit Options
+
+| Option | Description |
+| :--- | :--- |
+| `WithAPIKey(k string)` | Sets the API key (default WAVESPEED_API_KEY). |
+| `WithBaseURL(u string)` | Overrides the API base URL. |
+| `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
+| `WithTimeout(d time.Duration)` | Sets the overall wait for a prediction (default 600s). |
+| `WithPollInterval(d time.Duration)` | Sets the polling interval (default 1s). |
+| `WithImageModel(m string)` | Sets the default image model. |
+| `WithVideoModel(m string)` | Sets the default video model. |
+| `WithGenerateImage(on bool)` | Enables/disables GenerateImage (default true). |
+| `WithGenerateVideo(on bool)` | Enables/disables GenerateVideo (default true). |
+| `WithAll()` | Enables every tool. |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `GenerateImage` | Use this function to generate an image from a text prompt using a WaveSpeed model. See https://wavespeed.ai/models for the full model catalog. |
+| `GenerateVideo` | Use this function to generate a video from a text prompt using a WaveSpeed model. See https://wavespeed.ai/models for the full model catalog. |
+
+The model sees each function as `wavespeed_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/wavespeed)

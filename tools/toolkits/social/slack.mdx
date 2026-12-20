@@ -1,0 +1,96 @@
+---
+title: Slack
+description: Send messages and manage channels, users, files, reactions and pins in Slack.
+---
+
+Send messages and manage channels, users, files, reactions and pins in Slack. The toolkit is `tools.SlackTool`, in package `github.com/devalexandre/agno-golang/agno/tools`.
+
+## Prerequisites
+
+```shell
+go get github.com/devalexandre/agno-golang
+export OPENAI_API_KEY=***  # model used in the example
+export SLACK_TOKEN=***
+```
+
+## Example
+
+```go main.go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewSlackTool(os.Getenv("SLACK_TOKEN"))},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Send \"Deploy finished\" to #general", true, true)
+}
+```
+
+`NewSlackTool(token)` panics when `token` is empty and does not read the environment. The bot token needs the OAuth scopes of the operations you use.
+
+## Constructor
+
+| Constructor | Returns |
+| :--- | :--- |
+| `tools.NewSlackTool(token string)` | `*SlackTool` |
+
+## Toolkit Functions
+
+| Function | Description |
+| :--- | :--- |
+| `sendMessage` | Send a new message to a Slack channel. |
+| `sendThreadReply` | Send a reply in an existing message thread. |
+| `updateMessage` | Update the text of an existing message. |
+| `deleteMessage` | Delete a message from a channel. |
+| `listChannels` | List all public and private channels in the workspace. |
+| `getChannelInfo` | Get detailed information about a specific channel. |
+| `getChannelHistory` | Retrieve recent message history from a channel. |
+| `createChannel` | Create a new public or private channel. |
+| `archiveChannel` | Archive (deactivate) a channel. |
+| `setChannelTopic` | Update the topic of a channel. |
+| `setChannelPurpose` | Update the purpose/description of a channel. |
+| `inviteToChannel` | Invite one or more users to a channel. |
+| `removeFromChannel` | Remove a user from a channel. |
+| `getUserInfo` | Get detailed profile information for a user. |
+| `listUsers` | List all active users in the workspace. |
+| `getUserPresence` | Check if a user is currently online or away. |
+| `uploadFile` | Upload a file (text or binary) to Slack. |
+| `listFiles` | List files shared in the workspace or a specific channel/user. |
+| `deleteFile` | Permanently delete a file by its ID. |
+| `addReaction` | Add an emoji reaction to a message. |
+| `removeReaction` | Remove an emoji reaction from a message. |
+| `getReactions` | List all reactions on a specific message. |
+| `searchMessages` | Search for messages matching a query across the workspace. |
+| `searchFiles` | Search for files matching a query. |
+| `getThreadReplies` | Fetch all replies in a specific message thread. |
+| `pinMessage` | Pin a message to the top of a channel. |
+| `unpinMessage` | Unpin a previously pinned message. |
+| `listPins` | List all pinned items in a channel. |
+
+The model sees each function as `slack_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
+
+## Developer Resources
+
+- [Source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/slack_tool.go)

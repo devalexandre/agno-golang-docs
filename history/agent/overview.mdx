@@ -1,0 +1,97 @@
+---
+title: Agent History
+sidebarTitle: Overview
+description: "Configure how many previous runs an agent replays, filter tool calls out of history, and turn history off per run."
+keywords: [agent history, AddHistoryToMessages, NumHistoryRuns, MaxToolCallsFromHistory]
+---
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              context.Background(),
+		Model:                model,
+		AddHistoryToMessages: true,
+		NumHistoryRuns:       3,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, q := range []string{
+		"Tell me a short fact about octopuses.",
+		"Another one, please.",
+		"What were the two facts you told me?",
+	} {
+		resp, err := ag.Run(q, agent.WithSessionID("facts"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(resp.TextContent)
+	}
+
+	// Turn history off for one run.
+	resp, err := ag.Run("What did we talk about?",
+		agent.WithSessionID("facts"),
+		agent.WithAddHistoryToContext(false),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.TextContent)
+}
+```
+
+The agent adds the user message and the answer of each run to the session. On the next run of the same session, those messages are placed between the system message and the new input.
+
+## Settings
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `AddHistoryToMessages` | `false` | Replay previous runs of the session. |
+| `NumHistoryRuns` | `0` (all) | Number of most recent runs replayed. Ignored when [compaction](/compression/compaction) has a threshold: compaction then decides what is kept. |
+| `MaxToolCallsFromHistory` | `0` (all) | Keep only the N most recent tool calls in the replayed messages. |
+| `DB` | nil | Store runs and reload history after a restart. See [Persistent History](/history/agent/persistent-session-history). |
+| `EnableReadChatHistoryTool` | `false` | Give the model `ReadHistory` and `SearchHistory` tools. See [Chat History Tool](/history/agent/chat-history). |
+
+## Per Run
+
+`agent.WithAddHistoryToContext(false)` turns history off for one run; `true` turns it on for an agent configured without it. A run with history off is not added to the replayed history; with a `DB` it is still stored.
+
+History is per session ID. Runs with `agent.WithSessionID("a")` never see runs of `"b"`. When no session ID is set, all runs of the agent share the session ID generated at creation.
+
+## History vs Memory vs Summaries
+
+| Feature | Keeps | Scope |
+|---------|-------|-------|
+| History | The messages of previous runs | One session |
+| [Memory](/memory/overview) | Facts extracted about the user | All sessions of a user |
+| [Session summaries](/sessions/session-summaries) | A summary of the session | One session |
+| [Compaction](/compression/compaction) | A summary of old runs plus recent runs verbatim | One session, inside the request |
+
+## Next Steps
+
+| Task | Guide |
+|------|-------|
+| Keep history across restarts | [Persistent History](/history/agent/persistent-session-history) |
+| Fit long sessions in the context window | [Compaction](/compression/compaction) |

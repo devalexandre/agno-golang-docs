@@ -1,0 +1,122 @@
+---
+title: Runtime Limit Guardrails
+sidebarTitle: Runtime Limits
+description: Cap input length, filter dangerous output and tool calls, limit request rate, stop runaway loops and repeated answers.
+---
+
+These guardrails enforce limits instead of detecting content categories.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"log"
+	"time"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/guardrails"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// The rate limit is counted per user ID read from the agent's context.
+	ctx := context.WithValue(context.Background(), guardrails.UserIDKey, "alice")
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context: ctx,
+		Model:   model,
+		InputGuardrails: []agent.Guardrail{
+			guardrails.NewInputLengthGuardrail(4000),
+			guardrails.NewRateLimitGuardrail(20, time.Minute),
+		},
+		OutputGuardrails: []agent.Guardrail{
+			guardrails.NewOutputContentGuardrail(`(?i)internal use only`),
+		},
+		ToolGuardrails: []agent.Guardrail{
+			guardrails.NewOutputContentGuardrail(),
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	resp, err := ag.Run("Summarize our refund policy.")
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Println(resp.TextContent)
+}
+```
+
+## Guardrails
+
+| Constructor | Rejects | Trigger |
+|---|---|---|
+| `NewInputLengthGuardrail(maxLength)` | Content longer than `maxLength` bytes | `validation_failed` |
+| `NewOutputContentGuardrail(extraPatterns...)` | Destructive SQL, `exec(`/`system(`-style calls, inline credentials, `/etc/passwd`-style paths, plus your patterns | `output_not_allowed` |
+| `NewRateLimitGuardrail(maxRequests, window)` | More than `maxRequests` checks per user in `window` | `rate_limited` |
+| `NewLoopDetectionGuardrail(maxIterations)` | More than `maxIterations` checks for the same run ID | `loop_detected` |
+| `NewSemanticSimilarityGuardrail(maxSimilarity)` | Text whose character overlap with one of the last 5 texts of the run exceeds `maxSimilarity` (0 to 1) | `validation_failed` |
+
+The default patterns of the output filter are in `guardrails.DefaultBannedOutputPatterns`.
+
+## Keys read from the context
+
+Rate limiting, loop detection and similarity read their key from the context passed to `Check`. For an agent, that is `AgentConfig.Context`.
+
+| Guardrail | Context key | Value when missing |
+|---|---|---|
+| `RateLimitGuardrail` | `guardrails.UserIDKey` | `anonymous` |
+| `LoopDetectionGuardrail` | `guardrails.RunIDKey` | `default` |
+| `SemanticSimilarityGuardrail` | `guardrails.RunIDKey` | `default` |
+
+The agent does not set these keys per run. Without them, every run of the agent shares one counter. For per-user or per-run limits, call `Check` yourself with a context carrying the key, or build one agent per user. `LoopDetectionGuardrail.ResetLoopCounter(runID)` and `SemanticSimilarityGuardrail.ResetHistory(runID)` clear the state of a run.
+
+## Tool guardrails
+
+`ToolGuardrails` run before each tool call. The guardrail receives a map with `method_name` (the name the model called, such as `Files_Delete`), `tool_name` (`<toolkit name>.<method_name>`, such as `Files.Files_Delete`) and `arguments`. A rejection fails the tool call and the model receives the error.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/devalexandre/agno-golang/agno/guardrails"
+)
+
+func main() {
+	noDeletes := guardrails.NewFunc("NoDeletes", "Blocks delete tools",
+		func(ctx context.Context, data interface{}) error {
+			call, ok := data.(map[string]interface{})
+			if !ok {
+				return nil
+			}
+			if call["method_name"] == "Files_Delete" {
+				return fmt.Errorf("%v is not allowed", call["tool_name"])
+			}
+			return nil
+		})
+
+	fmt.Println(noDeletes.Check(context.Background(), map[string]interface{}{
+		"tool_name":   "Files.Files_Delete",
+		"method_name": "Files_Delete",
+		"arguments":   map[string]interface{}{"path": "/tmp/report.txt"},
+	}))
+}
+```
+
+To ask a person before a tool runs, use [user confirmation](/hitl/user-confirmation) instead.
+
+## Developer Resources
+
+- [Guardrails overview](/guardrails/overview)
+- [Sandboxed execution](/guardrails/sandbox)

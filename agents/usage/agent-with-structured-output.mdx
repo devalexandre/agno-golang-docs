@@ -1,0 +1,74 @@
+---
+title: Agent with Structured Output
+description: "Parse the answer into a Go struct with OutputSchema."
+mode: wide
+---
+
+Set `OutputSchema` to a pointer to a struct. The agent adds the JSON schema to the system message and parses the answer into `resp.Output`.
+
+<Steps>
+  <Step title="Create the file">
+    ```go structured_output.go
+    package main
+
+    import (
+    	"context"
+    	"encoding/json"
+    	"fmt"
+    	"log"
+
+    	"github.com/devalexandre/agno-golang/agno/agent"
+    	"github.com/devalexandre/agno-golang/agno/models"
+    	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+    )
+
+    type MovieScript struct {
+    	Name       string   `json:"name" description:"Title of the movie"`
+    	Genre      string   `json:"genre" description:"Action, thriller or romantic comedy"`
+    	Setting    string   `json:"setting" description:"Where the movie takes place"`
+    	Characters []string `json:"characters" description:"Names of the main characters"`
+    	Storyline  string   `json:"storyline" description:"Three-sentence storyline"`
+    }
+
+    func main() {
+    	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	ag, err := agent.NewAgent(agent.AgentConfig{
+    		Context:      context.Background(),
+    		Model:        model,
+    		Description:  "You write movie scripts.",
+    		OutputSchema: &MovieScript{},
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	resp, err := ag.Run("New York")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	script := resp.Output.(*MovieScript)
+    	fmt.Println(script.Name, "-", script.Genre)
+
+    	out, _ := json.MarshalIndent(script, "", "  ")
+    	fmt.Println(string(out))
+    }
+    ```
+  </Step>
+  <Step title="Set your API key">
+    ```bash
+    export OPENAI_API_KEY=sk-***
+    ```
+  </Step>
+  <Step title="Run">
+    ```bash
+    go run structured_output.go
+    ```
+  </Step>
+</Steps>
+
+`resp.TextContent` keeps the raw JSON returned by the model. `resp.Output` holds the parsed `*MovieScript`. See [structured output](/input-output/structured-output/agent) for slices, field tags, and output models.

@@ -1,0 +1,118 @@
+---
+title: What are Sessions?
+sidebarTitle: Overview
+description: "A session is one conversation thread, identified by a session ID, whose runs an agent stores and replays."
+keywords: [sessions, session_id, user_id, conversation, multi-turn]
+---
+
+**A session groups the runs of one conversation. Runs with the same session ID share history; a new session ID starts empty.**
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/storage/sqlite"
+)
+
+func main() {
+	ctx := context.Background()
+
+	dbFile := "sessions.db"
+	db, err := sqlite.NewSqliteStorage(sqlite.SqliteStorageConfig{
+		DBFile:    &dbFile,
+		TableName: "agno_sessions",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.CreateTables(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	model, err := chat.NewOpenAIChat(
+		models.WithID("gpt-4o-mini"),
+		models.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Context:              ctx,
+		Model:                model,
+		DB:                   db,
+		AddHistoryToMessages: true,
+		NumHistoryRuns:       5,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ask := func(session, input string) {
+		resp, err := ag.Run(input,
+			agent.WithUserID("alice"),
+			agent.WithSessionID(session),
+		)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("[%s] %s\n", session, resp.TextContent)
+	}
+
+	ask("trip-planning", "I'm planning a trip to Japan in April.")
+	ask("trip-planning", "Which month did I say?") // same session: sees the first turn
+	ask("go-help", "Which month did I say?")       // new session: starts empty
+}
+```
+
+## Key Concepts
+
+| Concept | Description |
+|---------|-------------|
+| Session ID | Names the conversation. Set `AgentConfig.SessionID` or pass `agent.WithSessionID` per run. When neither is set, the agent generates a UUID at creation and uses it for every run. |
+| User ID | Owner of the session. Set `AgentConfig.UserID` or pass `agent.WithUserID`. A session created by one user is not replayed to another. |
+| Run | One call to `Run`. With a `DB`, each completed run is saved as a `storage.AgentRun` (input, answer, messages). |
+| Session | `storage.AgentSession`, created on the first run of a session ID. Holds `SessionData` (session state, compaction record). |
+
+## With and Without a Database
+
+| | No `DB` | With `DB` |
+|---|---|---|
+| History within the process | Yes, with `AddHistoryToMessages` | Yes |
+| History after a restart | No | Yes |
+| Session state | In memory | Persisted with `EnableAgenticState` |
+| Reading sessions from code | No | `storage.DB` methods |
+
+The agent keeps the history of up to `MaxCachedSessions` idle sessions in memory (default 1000). The least recently used are dropped; with a `DB` they are reloaded on their next run, without one their history is lost.
+
+## Learn More
+
+<CardGroup cols={2}>
+  <Card title="Session Management" icon="list-check" href="/sessions/session-management">
+    Choose session and user IDs, read and delete sessions.
+  </Card>
+  <Card title="Chat History" icon="clock-rotate-left" href="/history/overview">
+    Replay previous runs of a session in each request.
+  </Card>
+  <Card title="Session State" icon="database" href="/state/overview">
+    Keep key-value data for a session.
+  </Card>
+  <Card title="Session Summaries" icon="file-lines" href="/sessions/session-summaries">
+    Summarize a long session with the memory model.
+  </Card>
+  <Card title="Metrics" icon="chart-line" href="/sessions/metrics/overview">
+    Tokens, cost and timing of runs and sessions.
+  </Card>
+  <Card title="Database" icon="server" href="/database/overview">
+    Choose and configure the session database.
+  </Card>
+</CardGroup>

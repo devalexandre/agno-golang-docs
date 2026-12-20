@@ -1,0 +1,82 @@
+---
+title: Function Workflows
+sidebarTitle: Function Workflow
+description: "Replace the step list with one Go function that runs agents and teams with ordinary control flow."
+---
+
+Pass a single `v2.ExecutorFunc` as the steps. The function receives the run input and controls everything else in Go.
+
+```go main.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	v2 "github.com/devalexandre/agno-golang/agno/workflow/v2"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	researcher, err := agent.NewAgent(agent.AgentConfig{Name: "Researcher", Model: model, Instructions: "Research the market."})
+	if err != nil {
+		log.Fatal(err)
+	}
+	analyst, err := agent.NewAgent(agent.AgentConfig{Name: "Analyst", Model: model, Instructions: "Rate the market potential from 1 to 10 and explain."})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	evaluate := func(in *v2.StepInput) (*v2.StepOutput, error) {
+		research, err := researcher.Run(in.GetMessageAsString())
+		if err != nil {
+			return nil, err
+		}
+		if len(research.TextContent) < 200 {
+			research, err = researcher.Run("Go deeper: " + in.GetMessageAsString())
+			if err != nil {
+				return nil, err
+			}
+		}
+		analysis, err := analyst.Run(research.TextContent)
+		if err != nil {
+			return nil, err
+		}
+		return &v2.StepOutput{Content: analysis.TextContent}, nil
+	}
+
+	workflow := v2.NewWorkflow(
+		v2.WithWorkflowName("Market Evaluation"),
+		v2.WithWorkflowSteps(v2.ExecutorFunc(evaluate)),
+	)
+	resp, err := workflow.Run(context.Background(), "Quantum computing applications")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(resp.Content)
+}
+```
+
+The run emits one `StepStarted` and one `StepCompleted` event, both with step name `function_workflow`. `StepInput.ReportProgress` works inside the function.
+
+## Function Workflow or Step List
+
+| Need | Choose |
+|------|--------|
+| Arbitrary Go control flow, early returns, retries you write yourself | Function workflow |
+| Per-step events, retries, timeouts, checkpoints | [Step list](/workflows/workflow-patterns/sequential) |
+| Some steps in Go, some declarative | Step list with [custom function steps](/workflows/workflow-patterns/custom-function-step-workflow) |
+
+Durable checkpoints apply only to step lists.
+
+## Developer Resources
+
+- [Building workflows](/workflows/building-workflows)
+- [Custom function steps](/workflows/workflow-patterns/custom-function-step-workflow)

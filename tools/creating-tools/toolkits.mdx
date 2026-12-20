@@ -1,0 +1,153 @@
+---
+title: Custom Toolkits
+description: Group related Go methods into a toolkit with typed parameters, confirmation and per-method hooks.
+---
+
+A toolkit is a struct that embeds `toolkit.Toolkit` and registers its methods. Each method becomes one tool.
+
+```go main.go
+package main
+
+import (
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+type NotesTools struct {
+	toolkit.Toolkit
+	notes []string
+}
+
+type AddNoteParams struct {
+	Text string `json:"text" description:"The note to save." required:"true"`
+}
+
+type SearchNotesParams struct {
+	Query string `json:"query" description:"Text to look for." required:"true"`
+	Limit int    `json:"limit,omitempty" description:"Maximum number of notes to return."`
+}
+
+type ClearNotesParams struct{}
+
+func NewNotesTools() *NotesTools {
+	t := &NotesTools{Toolkit: toolkit.NewToolkit()}
+	t.Name = "notes"
+	t.Description = "Save and search short notes."
+
+	t.Register("AddNote", "Save a note.", t, t.AddNote, AddNoteParams{})
+	t.Register("SearchNotes", "Search the saved notes.", t, t.SearchNotes, SearchNotesParams{})
+	t.RegisterWithOptions("ClearNotes", "Delete every note.", t, t.ClearNotes, ClearNotesParams{},
+		toolkit.WithConfirmation())
+	return t
+}
+
+func (t *NotesTools) AddNote(p AddNoteParams) (interface{}, error) {
+	t.notes = append(t.notes, p.Text)
+	return fmt.Sprintf("saved note %d", len(t.notes)), nil
+}
+
+func (t *NotesTools) SearchNotes(p SearchNotesParams) (interface{}, error) {
+	var out []string
+	for _, n := range t.notes {
+		if strings.Contains(strings.ToLower(n), strings.ToLower(p.Query)) {
+			out = append(out, n)
+		}
+		if p.Limit > 0 && len(out) == p.Limit {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (t *NotesTools) ClearNotes(ClearNotesParams) (interface{}, error) {
+	t.notes = nil
+	return "all notes deleted", nil
+}
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model: model,
+		Tools: []toolkit.Tool{NewNotesTools()},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Save a note: buy coffee. Then find my notes about coffee.", true, true)
+}
+```
+
+## Registering methods
+
+`Register(methodName, description, receiver, fn, paramExample)`:
+
+| Argument | Description |
+| :--- | :--- |
+| `methodName` | Method name. The model sees `<Toolkit.Name>_<methodName>`, so set `Name` before registering. |
+| `description` | What the method does. Required. |
+| `receiver` | The toolkit value. Must not be nil. |
+| `fn` | The function to run. |
+| `paramExample` | A zero value of the parameter struct. Its fields become the JSON schema. |
+
+`fn` must have one of these shapes, where `P` is the type of `paramExample` and `R` is any result type:
+
+| Shape | Arguments |
+| :--- | :--- |
+| `func(params P) (R, error)` | Decoded parameter struct |
+| `func(ctx context.Context, params P) (R, error)` | Context and parameter struct |
+| `func(params map[string]interface{}) (R, error)` | Raw arguments |
+| `func(ctx context.Context, params map[string]interface{}) (R, error)` | Context and raw arguments |
+
+With a map, the function receives only the fields the model sent, so it can tell a missing value from a zero value. `Execute` has no context of its own: functions that take a `context.Context` receive `context.Background()`.
+
+`Register` panics on a duplicate method name, an empty name or description, a nil receiver or function, or a `paramExample` that is not a struct.
+
+## Parameter struct tags
+
+| Tag | Effect |
+| :--- | :--- |
+| `json:"name"` | Parameter name in the schema. Without it, the lowercased field name is used. |
+| `description:"..."` | Parameter description shown to the model. |
+| `required:"true"` | Marks the parameter as required. |
+
+Go kinds map to JSON types: strings to `string`, integers and floats to `number`, `bool` to `boolean`, slices and arrays to `array`, maps and structs to `object`. Numbers and booleans sent as strings are converted before the call.
+
+## Method options
+
+`RegisterWithOptions` takes the same arguments plus options:
+
+| Option | Effect |
+| :--- | :--- |
+| `toolkit.WithConfirmation()` | Pause the run until the user confirms the call. See [Human-in-the-loop](/hitl/overview). |
+| `toolkit.WithUserInput(fields...)` | Pause the run and ask the user for these fields instead of the model. No fields means all of them. |
+| `toolkit.WithExternalExecution()` | Pause the run so your code executes the call and returns the result. |
+| `toolkit.WithApproval(toolkit.ApprovalRequired)` | Require an approval record; implies confirmation. `toolkit.ApprovalAudit` records the decision of another pause flag. |
+| `toolkit.WithStopAfterCall()` | End the tool-calling loop after this method runs. Implies `WithShowResult`. |
+| `toolkit.WithShowResult()` | Show the tool result as the response. |
+| `toolkit.WithMethodPreHook(hook)` / `toolkit.WithMethodPostHook(hook)` | Hooks for this method only. See [Tool Hooks](/tools/hooks). |
+
+## Toolkit fields
+
+| Field | Description |
+| :--- | :--- |
+| `Name` | Toolkit name, used as the prefix of every method. |
+| `Description` | Toolkit description. |
+| `Timeout` | Timeout for `HTTPClient()` (default 30s). |
+| `Cache` | Result caching. See [Tool Result Caching](/tools/caching). |
+
+## Developer Resources
+
+- [Functions as Tools](/tools/creating-tools/functions)
+- [Including and excluding tools](/tools/selecting-tools)
+- [Toolkit source](https://github.com/devalexandre/agno-golang/tree/main/agno/tools/toolkit)

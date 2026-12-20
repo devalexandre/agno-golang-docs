@@ -1,0 +1,85 @@
+---
+title: What are Tools?
+sidebarTitle: Overview
+description: Tools are functions that agents call to interact with external systems.
+---
+
+Tools let an agent act: search the web, run SQL, send an email, call an API. The model decides when to call a tool, the agent runs it and sends the result back to the model.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+	"github.com/devalexandre/agno-golang/agno/tools"
+	"github.com/devalexandre/agno-golang/agno/tools/toolkit"
+)
+
+func main() {
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Tools:    []toolkit.Tool{tools.NewWikipediaTool()},
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Who was Ada Lovelace?", true, true)
+}
+```
+
+`AgentConfig.Tools` takes any value that implements `toolkit.Tool`. Agno ships more than 100 toolkits under `agno/tools`, and you can write your own.
+
+## How tools work
+
+1. The agent sends the messages and the tool definitions (name, description, JSON schema of the parameters) to the model.
+2. The model answers with text or with one or more tool calls.
+3. The agent runs each tool call and appends the result to the messages. A tool error is sent back to the model as `Error executing tool: ...`, so the model can retry or change course.
+4. The loop repeats until the model answers without tool calls.
+
+## Kinds of tools
+
+| Kind | Use it when | Page |
+| :--- | :--- | :--- |
+| Built-in toolkit | A service or task already has a toolkit (search, databases, email, ...) | [Toolkit Index](/tools/toolkits/overview) |
+| Function tool | You have one Go function with simple arguments | [Functions as Tools](/tools/creating-tools/functions) |
+| Custom toolkit | You need named parameters, several related methods, shared state, hooks or confirmation | [Custom Toolkits](/tools/creating-tools/toolkits) |
+| MCP tools | The tools live in an MCP server | [MCP](/tools/mcp/overview) |
+
+## The `toolkit.Tool` interface
+
+| Method | Returns |
+| :--- | :--- |
+| `GetName() string` | Toolkit name |
+| `GetDescription() string` | Toolkit description |
+| `GetMethods() map[string]toolkit.Method` | Registered methods, keyed by full name |
+| `GetParameterStruct(methodName string) map[string]interface{}` | JSON schema of a method's parameters |
+| `GetDescriptionOfMethod(methodName string) string` | Description of a method |
+| `GetFunction(methodName string) interface{}` | The Go function behind a method |
+| `Execute(methodName string, input json.RawMessage) (interface{}, error)` | Runs a method with JSON arguments |
+
+Every built-in toolkit embeds `toolkit.Toolkit`, which implements this interface. Each registered method becomes one tool the model can call, named `<ToolkitName>_<Method>`.
+
+## Learn more
+
+<CardGroup cols={3}>
+  <Card title="Agent Tools" icon="robot" href="/tools/agent">
+    Give an agent toolkits and custom tools
+  </Card>
+  <Card title="Creating Tools" icon="code" href="/tools/creating-tools/overview">
+    Write your own functions and toolkits
+  </Card>
+  <Card title="Toolkit Index" icon="box-open" href="/tools/toolkits/overview">
+    Browse the built-in toolkits
+  </Card>
+</CardGroup>

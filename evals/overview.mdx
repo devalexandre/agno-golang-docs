@@ -1,0 +1,112 @@
+---
+title: What is Evals
+description: Measure the accuracy, performance, and reliability of your agents with the eval package.
+sidebarTitle: Overview
+keywords: [evals, accuracy evals, performance evals, reliability evals, agent evals, llm as a judge]
+---
+
+The `eval` package measures agents along three dimensions: how close the answer is to the expected one, how fast and memory-hungry a piece of code is, and whether the expected tools were called.
+
+```go quick_eval.go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/eval"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/openai/chat"
+)
+
+func main() {
+	ctx := context.Background()
+
+	model, err := chat.NewOpenAIChat(models.WithID("gpt-4o-mini"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	judge, err := chat.NewOpenAIChat(models.WithID("gpt-4o"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	calculator, err := agent.NewAgent(agent.AgentConfig{
+		Context:      ctx,
+		Name:         "Calculator",
+		Model:        model,
+		Instructions: "You are a calculator. Answer with the final number.",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	evaluation := &eval.AccuracyEval{
+		Name:           "calculator-accuracy",
+		Agent:          calculator,
+		Judge:          judge,
+		Input:          "What is 10*5 then to the power of 2? Do it step by step.",
+		ExpectedOutput: "2500",
+		AdditionalGuidelines: []string{
+			"Only the final numeric answer matters.",
+		},
+		NumIterations: 3,
+		PrintResults:  true,
+		PrintSummary:  true,
+	}
+
+	result, err := evaluation.Run(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("average score: %.2f/10\n", result.AvgScore)
+}
+```
+
+The agent runs three times. A judge model scores each answer from 1 to 10 against `ExpectedOutput`, and the result holds the average, minimum, maximum, and standard deviation.
+
+## Evaluation Types
+
+| Type | Measures | Needs a model | Entry point |
+|------|----------|---------------|-------------|
+| [Accuracy](/evals/accuracy/overview) | How close the output is to an expected output (score 1-10) | Yes, as judge | `eval.AccuracyEval` |
+| [Performance](/evals/performance/overview) | Latency and memory allocated by any function | No | `eval.PerformanceEval` |
+| [Reliability](/evals/reliability/overview) | Whether the expected tool calls happened, with the expected arguments | No | `eval.ReliabilityEval` |
+
+## Common Fields
+
+Every evaluation struct shares these fields:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `Name` | `string` | Name of the evaluation. |
+| `EvalID` | `string` | Unique ID. A UUID is generated when empty. |
+| `PrintResults` | `bool` | Print each result after the run. |
+| `Writer` | `io.Writer` | Where results are printed. Defaults to `os.Stdout`. |
+| `FilePathToSaveResults` | `string` | Write the result as JSON to this path. Parent directories are created. |
+| `Result` | pointer | Result of the last run. |
+
+Every result type has a `JSON() ([]byte, error)` method.
+
+## Run Evals from AgentOS
+
+AgentOS exposes the same evaluations over HTTP on `/eval-runs`, against a registered agent, and stores the results in the OS database:
+
+```bash
+curl -X POST localhost:7777/eval-runs -H 'Content-Type: application/json' \
+  -d '{"agent_id":"math","eval_type":"accuracy","input":"What is 2+2?","expected_output":"4"}'
+```
+
+Accuracy evals run from AgentOS use the agent's model as judge. Team evaluations are not supported there. See `cookbook/os/eval_runs` for a runnable server.
+
+## Tips
+
+- Run evals in CI with fixed inputs, and fail the build on `AssertPassed` or a minimum score.
+- Use a stronger model as judge than the model under evaluation.
+- Set `FilePathToSaveResults` to compare results across commits.
+
+## Developer Resources
+
+- [cookbook/eval](https://github.com/devalexandre/agno-golang/tree/main/cookbook/eval)

@@ -1,0 +1,94 @@
+---
+title: Anthropic
+sidebarTitle: Anthropic
+description: Use Anthropic Claude models with Agno-Go agents.
+---
+
+`anthropic.NewAnthropic` connects an agent to [Claude](https://docs.anthropic.com/en/docs/about-claude/models) through the official Anthropic Go SDK.
+
+```go main.go
+package main
+
+import (
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/agent"
+	"github.com/devalexandre/agno-golang/agno/models"
+	"github.com/devalexandre/agno-golang/agno/models/anthropic"
+)
+
+func main() {
+	model, err := anthropic.NewAnthropic(
+		models.WithID("claude-sonnet-4-5"),
+		models.WithClientMaxTokens(2048),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag, err := agent.NewAgent(agent.AgentConfig{
+		Model:    model,
+		Markdown: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ag.PrintResponse("Share a 2 sentence horror story.", true, true)
+}
+```
+
+## Authentication
+
+Set `ANTHROPIC_API_KEY` or pass `models.WithAPIKey`. The constructor returns an error when neither is set. Get a key from [console.anthropic.com](https://console.anthropic.com/settings/keys).
+
+<CodeGroup>
+
+```bash Mac/Linux
+export ANTHROPIC_API_KEY=***
+```
+
+```bash Windows
+setx ANTHROPIC_API_KEY ***
+```
+
+</CodeGroup>
+
+## Configuration
+
+| Setting | How to set it | Default |
+| ------- | ------------- | ------- |
+| Model ID | `models.WithID` | `claude-sonnet-4-5` |
+| API key | `models.WithAPIKey` | `ANTHROPIC_API_KEY` environment variable |
+| Base URL | `models.WithBaseURL` | SDK default |
+| Max tokens for every call | `models.WithClientMaxTokens` | client default |
+| Factory string | `factory.GetModel` | `anthropic:<model-id>`, `claude:<model-id>` |
+
+## Supported features
+
+| Feature | Support |
+| ------- | ------- |
+| Tool calling | Yes |
+| Streaming | Yes |
+| Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
+| Media input | Images and files (PDF), sent as content blocks. |
+
+## Call options
+
+Temperature, top-p and stop sequences are per-request `models.Option` values. Pass them with `AgentConfig.ModelOptions`. Claude 5 models reject `temperature` and `top_p` together; set only one.
+
+## Not supported yet
+
+These features of the Python SDK are not available in Go yet:
+
+- Extended thinking and interleaved thinking.
+- Prompt caching (`cache_system_prompt`, cache control blocks).
+- Beta features: code execution, web fetch and web search server tools, Agent Skills, context management, files API upload.
+- Native structured outputs and strict tools.
+- Claude through AWS Bedrock or Vertex AI as a dedicated Claude model (use [AWS Bedrock](/models/providers/cloud/aws-bedrock/overview) for text-only Claude on Bedrock).
+
+## Next steps
+
+- [Fallback models](/models/fallback)
+- [Model as string](/models/model-as-string)
+- [Compatibility](/models/compatibility)
