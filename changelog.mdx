@@ -1,0 +1,37 @@
+---
+title: Changelog
+sidebarTitle: Changelog
+description: "What changed in each Agno Go release."
+---
+
+Install the latest release:
+
+```bash
+go get github.com/devalexandre/agno-golang@latest
+```
+
+<Update label="v0.4.1" description="December 2026">
+  **Go concurrency for teams and tools.** This is the release v0.4.0 announced, and it includes everything in v0.3.0.
+
+  - [Async teams](/teams/async): members run as goroutines, in planned stages, with `MaxConcurrency` and `MemberTimeout`.
+  - [Team events](/teams/stream-events): `Team.Stream` returns a Go iterator of member and text events.
+  - [Parallel tool calls](/tools/parallel-tool-calls) with `ParallelToolCalls`.
+  - [Rate limits](/models/rate-limit) shared between agents and members, with `models.WithHTTPClient`.
+  - [Typed output](/input-output/typed-output) with `agent.RunAs[T]`.
+  - Identical cached tool calls in flight at the same time run once. See [Caching](/tools/caching).
+  - Gemini runs tools over many rounds, keeps the conversation, and streams with tools. See [Gemini](/models/providers/native/google/overview).
+</Update>
+
+<Update label="v0.4.0" description="Retracted">
+  Tagged on an old commit, without the changes it announced. It is retracted in `go.mod`, so `go get` skips it. Use v0.4.1.
+</Update>
+
+<Update label="v0.3.0" description="December 2026">
+  **Team streaming, MCP tasks, workflow and privacy fixes.**
+
+  - `PrintResponse` streams the leader's answer live, and each member's answer as soon as it finishes.
+  - MCP: long tools run as MCP tasks, the client answers elicitation requests, and skills are published and loaded over MCP.
+  - Workflows: a failed `Parallel` member fails the group, unless `WithContinueOnError(true)`. `ParallelRace` returns the first answer. See [Parallel](/workflows/workflow-patterns/parallel-workflow).
+  - Ollama streams with tools. Teams cancel their members. Agents isolate each run's state and run guardrails on streamed runs.
+  - Thinking, tool calls and stored inputs are redacted. Llamafile provider. Team guardrails.
+</Update>

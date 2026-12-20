@@ -4,6 +4,10 @@ sidebarTitle: Parallel Tool Calls
 description: "Run the tool calls of one model turn at the same time, each in its own goroutine."
 ---
 
+<Info>
+Available since v0.4.1. See the [changelog](/changelog).
+</Info>
+
 A model often asks for several tools in one turn, for example the weather in three cities. By default these calls run one after the other. With `ParallelToolCalls: true` they run at the same time, each in its own goroutine, so three one-second calls take about one second.
 
 ```go

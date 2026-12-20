@@ -4,6 +4,10 @@ sidebarTitle: Async Teams
 description: "Run team members at the same time, each in its own goroutine, with Async, MaxConcurrency and MemberTimeout."
 ---
 
+<Info>
+Available since v0.4.1. See the [changelog](/changelog).
+</Info>
+
 With `Async: true`, members that do not depend on each other work at the same time, each in its own goroutine. The leader then writes the answer from all their results. Use it when members search, read or write independent parts of a task.
 
 ```go

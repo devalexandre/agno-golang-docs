@@ -4,6 +4,10 @@ sidebarTitle: Typed Output
 description: "Get the structured answer of an agent as a Go value, checked by the compiler, with agent.RunAs."
 ---
 
+<Info>
+Available since v0.4.1. See the [changelog](/changelog).
+</Info>
+
 `agent.RunAs[T]` runs the agent and returns its structured answer as a `T`. Any mismatch between the schema and your code is caught when it compiles, not when the program runs.
 
 ```go

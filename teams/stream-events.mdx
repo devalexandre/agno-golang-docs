@@ -4,6 +4,10 @@ sidebarTitle: Team Events
 description: "Follow a team run as it happens with Team.Stream, a Go iterator of member and text events."
 ---
 
+<Info>
+Available since v0.4.1. See the [changelog](/changelog).
+</Info>
+
 `Team.Stream` returns an `iter.Seq2[team.Event, error]`. A `for range` loop gets each event as it happens: a member starts, a member finishes, the leader writes a piece of the answer, the run ends.
 
 ```go

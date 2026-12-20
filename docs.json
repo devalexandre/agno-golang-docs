@@ -88,6 +88,7 @@
             "group": "Get Started",
             "pages": [
               "introduction",
+              "changelog",
               "first-agent",
               "first-multi-agent-system"
             ]
