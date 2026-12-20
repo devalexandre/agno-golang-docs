@@ -59,6 +59,8 @@ setx GEMINI_API_KEY ***
 | ------- | ------------- | ------- |
 | Model ID | `models.WithID` | `gemini-2.0-flash` |
 | API key | `models.WithAPIKey` | `GEMINI_API_KEY` environment variable |
+| HTTP client | `models.WithHTTPClient`, for example a [rate limiter](/models/rate-limit) | default client |
+| API endpoint | `models.WithBaseURL` | Google's endpoint |
 | Max tokens for every call | `models.WithClientMaxTokens` | provider default |
 | Factory string | `factory.GetModel` | `google:<model-id>`, `gemini:<model-id>`, `googleai:<model-id>` |
 
@@ -68,8 +70,9 @@ Pass `models.WithID` explicitly: without it the client uses `gemini-2.0-flash`, 
 
 | Feature | Support |
 | ------- | ------- |
-| Tool calling | Yes |
-| Streaming | Yes |
+| Tool calling | Yes, over as many rounds as the model needs. A tool error goes back to the model as the function's answer. |
+| Parallel tool calls | Yes, with [`ParallelToolCalls`](/tools/parallel-tool-calls) |
+| Streaming | Yes, with tools too: the text of every round streams, and the reasoning the model shares streams inside `<think>` tags |
 | Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
 | Media input | Images, audio, video and files, sent as inline parts. |
 

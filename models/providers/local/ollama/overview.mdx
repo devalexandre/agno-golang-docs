@@ -62,7 +62,8 @@ ollama pull llama3.1:8b
 | Feature | Support |
 | ------- | ------- |
 | Tool calling | Yes |
-| Streaming | Yes |
+| Parallel tool calls | Yes, with [`ParallelToolCalls`](/tools/parallel-tool-calls) |
+| Streaming | Yes, with tools too: the tools run between rounds and the answer keeps streaming |
 | Structured output | Yes, through the agent `OutputSchema` (prompt-based JSON) |
 | Media input | Text only. Images attached to a message are not sent yet. |
 

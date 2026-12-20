@@ -35,6 +35,11 @@
   "navbar": {
     "links": [
       {
+        "label": "deep-agent-go",
+        "icon": "robot",
+        "href": "https://devalexandre.github.io/deep-agent-go/"
+      },
+      {
         "label": "Github",
         "icon": "github",
         "href": "https://github.com/devalexandre/agno-golang"
@@ -117,6 +122,8 @@
                   "teams/overview",
                   "teams/building-teams",
                   "teams/running-teams",
+                  "teams/async",
+                  "teams/stream-events",
                   "teams/delegation",
                   "teams/debugging-teams",
                   "teams/guardrails",
@@ -222,7 +229,8 @@
                     ]
                   },
                   "input-output/multimodal",
-                  "input-output/output-model"
+                  "input-output/output-model",
+                  "input-output/typed-output"
                 ]
               },
               {
@@ -644,6 +652,7 @@
                   "models/overview",
                   "models/model-as-string",
                   "models/fallback",
+                  "models/rate-limit",
                   "models/compatibility",
                   {
                     "group": "Model Providers",
@@ -1097,6 +1106,7 @@
                   },
                   "tools/selecting-tools",
                   "tools/caching",
+                  "tools/parallel-tool-calls",
                   "tools/attaching-tools",
                   {
                     "group": "Toolkits",
@@ -3137,33 +3147,6 @@
               "examples/rag-reranking",
               "examples/registry/component-registry",
               "examples/tracing"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "Examples",
-        "groups": [
-          {
-            "group": "Examples",
-            "pages": [
-              "examples/introduction"
-            ]
-          },
-          {
-            "group": "Primitives",
-            "pages": [
-              {
-                "group": "Agents",
-                "pages": [
-                  {
-                    "group": "Human in the Loop",
-                    "pages": [
-                      "examples/agents/human-in-the-loop/confirmation-required"
-                    ]
-                  }
-                ]
-              }
             ]
           }
         ]

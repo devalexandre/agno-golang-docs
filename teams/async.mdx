@@ -1,0 +1,62 @@
+---
+title: Async Teams
+sidebarTitle: Async Teams
+description: "Run team members at the same time, each in its own goroutine, with Async, MaxConcurrency and MemberTimeout."
+---
+
+With `Async: true`, members that do not depend on each other work at the same time, each in its own goroutine. The leader then writes the answer from all their results. Use it when members search, read or write independent parts of a task.
+
+```go
+desk := team.NewTeam(team.TeamConfig{
+	Context: ctx,
+	Name:    "Editorial desk",
+	Mode:    team.CoordinateMode,
+	Model:   model,
+	Members: []*agent.Agent{historian, techResearcher, writer},
+
+	Async:          true,             // members of a stage run together
+	MaxConcurrency: 4,                // at most 4 members at once (0: no cap)
+	MemberTimeout:  2 * time.Minute,  // a slow member fails only its own task
+})
+resp, err := desk.Run("Write a short article about Go: its history and why teams use it.")
+```
+
+## How the work is split
+
+In `CoordinateMode`, the leader plans the work as JSON tasks, grouped in stages:
+
+```json
+{"tasks": [
+  {"member": "History researcher", "task": "Key dates of Go", "stage": 1},
+  {"member": "Tech researcher",    "task": "Where Go is used", "stage": 1},
+  {"member": "Writer",             "task": "Write the article", "stage": 2}
+]}
+```
+
+- The tasks of a stage run together. With `Async` off, they run one after the other.
+- A later stage gets what the earlier stages found, so the writer reads the research.
+- The leader receives the answers in the order of the plan, no matter which member finished first.
+- If the plan cannot be read, every member gets the whole request.
+
+In `CollaborateMode`, every member works on the whole request, all in one stage.
+
+## What can go wrong
+
+| Situation | What happens |
+|---|---|
+| The run's context is cancelled | Every running member stops. See [Cancel a team run](/run-cancellation/team-cancel-run). |
+| A member panics | Only its task fails. The panic becomes an error the leader sees. |
+| A member takes longer than `MemberTimeout` | Its task fails with `member <name> did not answer within <timeout>`. The others go on. |
+| A member pauses for approval | The members of its stage finish first, then the run pauses. Paused members resume one at a time. See [Human-in-the-Loop](/teams/human-in-the-loop). |
+
+<Tip>
+Local providers answer only so many requests at once. Ollama, for example, queues anything above `OLLAMA_NUM_PARALLEL`. To cap the calls made to a hosted provider, share a [rate limiter](/models/rate-limit) between the members.
+</Tip>
+
+## Example
+
+Run [`cookbook/teams/async`](https://github.com/devalexandre/agno-golang/tree/main/cookbook/teams/async):
+
+```bash
+go run ./cookbook/teams/async
+```

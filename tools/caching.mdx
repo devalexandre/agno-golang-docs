@@ -54,3 +54,7 @@ The cache lives in memory, per toolkit value. Pre-hooks run before the cache loo
 
 - [Custom Toolkits](/tools/creating-tools/toolkits)
 - [Tool Hooks](/tools/hooks)
+
+## Identical calls at the same time
+
+With the cache on, identical calls that are in flight at the same time run the method once. The other calls wait and share the same result, through `golang.org/x/sync/singleflight`. This matters with [parallel tool calls](/tools/parallel-tool-calls) and [async teams](/teams/async), where several agents can ask for the same thing at once.

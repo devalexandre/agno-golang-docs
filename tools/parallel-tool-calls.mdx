@@ -1,0 +1,34 @@
+---
+title: Parallel Tool Calls
+sidebarTitle: Parallel Tool Calls
+description: "Run the tool calls of one model turn at the same time, each in its own goroutine."
+---
+
+A model often asks for several tools in one turn, for example the weather in three cities. By default these calls run one after the other. With `ParallelToolCalls: true` they run at the same time, each in its own goroutine, so three one-second calls take about one second.
+
+```go
+a, err := agent.NewAgent(agent.AgentConfig{
+	Context:           ctx,
+	Model:             model,
+	Tools:             []toolkit.Tool{&weather},
+	ParallelToolCalls: true,
+})
+```
+
+- The results go back to the model in the order the model asked for them.
+- A tool that panics fails only its own call. The model gets the panic as an error and can explain it or try another way.
+- When calling a model directly, pass `models.WithParallelToolCalls(true)`.
+
+Supported by Ollama, OpenAI (Chat and Responses), Anthropic, Gemini and IBM watsonx.
+
+<Note>
+The tools must be safe to run at the same time. A toolkit with shared state needs its own locking.
+</Note>
+
+## Example
+
+Run [`cookbook/agents/parallel_tool_calls`](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/parallel_tool_calls):
+
+```bash
+go run ./cookbook/agents/parallel_tool_calls
+```

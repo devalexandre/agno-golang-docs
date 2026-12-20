@@ -1,0 +1,58 @@
+---
+title: Team Events
+sidebarTitle: Team Events
+description: "Follow a team run as it happens with Team.Stream, a Go iterator of member and text events."
+---
+
+`Team.Stream` returns an `iter.Seq2[team.Event, error]`. A `for range` loop gets each event as it happens: a member starts, a member finishes, the leader writes a piece of the answer, the run ends.
+
+```go
+for ev, err := range desk.Stream(ctx, "One day in Porto: what to see and where to eat.") {
+	if err != nil {
+		log.Fatal(err)
+	}
+	switch ev.Kind {
+	case team.EventMemberStarted:
+		fmt.Printf("%s started: %s\n", ev.Member, ev.Task)
+	case team.EventMemberDone:
+		fmt.Printf("%s done (%d characters)\n", ev.Member, len(ev.Text))
+	case team.EventText:
+		fmt.Print(ev.Text) // the leader's answer, as it is written
+	case team.EventDone:
+		fmt.Println("\nstatus:", ev.Response.Status)
+	}
+}
+```
+
+| Kind | Fields set |
+|---|---|
+| `EventMemberStarted` | `Member`, `Task` |
+| `EventMemberDone` | `Member`, `Task`, `Text` (the member's answer) |
+| `EventText` | `Text` (a piece of the final answer) |
+| `EventDone` | `Response` (the whole `models.RunResponse`) |
+
+An error, when there is one, comes last.
+
+## Leaving early cancels the run
+
+Leaving the loop (`break`, `return`) cancels the run and its members. `Stream` waits for them to stop before it returns, so no goroutine keeps running after the loop:
+
+```go
+for ev, err := range desk.Stream(ctx, prompt) {
+	if err != nil || ev.Kind == team.EventMemberDone {
+		break // the first member answer is enough
+	}
+}
+```
+
+## Printing to the terminal
+
+`PrintResponse(prompt, stream, markdown)` with `stream` set to `true` does the same for the terminal. The leader's answer is drawn in a live panel while it is written. With `ShowMembersResponses`, each member's answer is printed in its own panel as soon as that member finishes.
+
+## Example
+
+Run [`cookbook/teams/stream_events`](https://github.com/devalexandre/agno-golang/tree/main/cookbook/teams/stream_events), which combines events with [async members](/teams/async):
+
+```bash
+go run ./cookbook/teams/stream_events
+```

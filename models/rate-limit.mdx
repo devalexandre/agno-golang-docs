@@ -1,0 +1,49 @@
+---
+title: Rate Limits
+sidebarTitle: Rate Limits
+description: "Share one request budget between agents and team members with the ratelimit package."
+---
+
+Agents and team members that run at the same time can go past a provider's rate limit. The `ratelimit` package (`agno/models/ratelimit`) gives them one shared budget.
+
+```go
+limiter := ratelimit.New(ratelimit.Config{
+	RequestsPerMinute: 60, // a steady rate (0: no rate limit)
+	Burst:             5,  // requests allowed at once above the rate
+	MaxInFlight:       2,  // calls open at the same time (0: no cap)
+})
+```
+
+There are two ways to use the limiter.
+
+## Limit the HTTP requests
+
+`ratelimit.NewHTTPClient` gives an `*http.Client` that waits for the limiter before each request. When the provider answers `429 Too Many Requests`, it waits as long as `Retry-After` says, then retries. Pass the client to the model with `models.WithHTTPClient`:
+
+```go
+model, err := ollama.NewOllamaChat(
+	models.WithID("llama3.2:latest"),
+	models.WithHTTPClient(ratelimit.NewHTTPClient(limiter)),
+)
+```
+
+`WithHTTPClient` is honored by Ollama, OpenAI, Anthropic and Gemini. For other transports, set `ratelimit.Transport{Base, Limiter, MaxRetries}` yourself.
+
+## Limit any model
+
+`ratelimit.Wrap` limits each call of any model, whatever its client:
+
+```go
+limited := ratelimit.Wrap(model, limiter)
+a, _ := agent.NewAgent(agent.AgentConfig{Model: limited})
+```
+
+Every agent that uses the same limiter shares the budget, including the members and the leader of a team.
+
+## Example
+
+Run [`cookbook/models/rate_limit`](https://github.com/devalexandre/agno-golang/tree/main/cookbook/models/rate_limit). Four [async members](/teams/async) start together, and the limiter lets only two of them call the model at a time:
+
+```bash
+go run ./cookbook/models/rate_limit
+```

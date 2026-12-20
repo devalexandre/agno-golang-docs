@@ -1,0 +1,37 @@
+---
+title: Typed Output
+sidebarTitle: Typed Output
+description: "Get the structured answer of an agent as a Go value, checked by the compiler, with agent.RunAs."
+---
+
+`agent.RunAs[T]` runs the agent and returns its structured answer as a `T`. Any mismatch between the schema and your code is caught when it compiles, not when the program runs.
+
+```go
+type Recipe struct {
+	Name  string   `json:"name"`
+	Steps []string `json:"steps"`
+}
+
+cook, _ := agent.NewAgent(agent.AgentConfig{
+	Model:         model,
+	OutputSchema:  Recipe{},
+	ParseResponse: true,
+})
+
+recipe, resp, err := agent.RunAs[Recipe](cook, "A quick pasta")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(recipe.Name, len(recipe.Steps), resp.Status)
+```
+
+- `OutputSchema` must be a `T` or a `*T`. Any other type returns an error before the model is called.
+- Each run gets its own `T`, so you can call `RunAs` from many goroutines on the same agent.
+- `resp` is the whole run response, with its messages and status.
+- If the run pauses for [human input](/hitl/overview), `RunAs` returns the zero `T` and the paused response. Continue the run first.
+
+<Note>
+`resp.Output` also holds a fresh value for each run. A pointer `OutputSchema` is still filled in place, as before. Prefer `RunAs` or `resp.Output` when several runs can overlap.
+</Note>
+
+See [`cookbook/agents/input_and_output/output`](https://github.com/devalexandre/agno-golang/tree/main/cookbook/agents/input_and_output/output) (Method 3).
