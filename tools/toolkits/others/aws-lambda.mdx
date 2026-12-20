@@ -63,7 +63,7 @@ Without `WithStaticCredentials` or `WithCredentialsProvider`, the toolkit uses t
 | `WithRegion(r string)` | Sets the AWS region (default us-east-1). |
 | `WithStaticCredentials(accessKeyID, secretAccessKey, sessionToken string)` | Uses fixed credentials instead of the default AWS chain. |
 | `WithCredentialsProvider(p aws.CredentialsProvider)` | Sets a custom AWS credentials provider. |
-| `WithBaseURL(u string)` | Overrides the endpoint (default https://lambda.<region>.amazonaws.com). |
+| `WithBaseURL(u string)` | Overrides the endpoint (default `https://lambda.<region>.amazonaws.com`). |
 | `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
 | `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
 | `WithEnableListFunctions(v bool)` | Toggles ListFunctions (default true). |

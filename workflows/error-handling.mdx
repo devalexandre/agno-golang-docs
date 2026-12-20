@@ -91,7 +91,7 @@ The default of 3 retries means a failing step can take 6 seconds of backoff befo
 | `Condition`, `Router` | none | | A failing member fails the container |
 
 <Warning>
-A `Parallel` does not fail when a member fails, with or without `WithContinueOnError`. The failed member is left out of `Content` and `ParallelStepOutputs`. Check for the member's key in the next step, or give the member `WithSkipOnFailure(true)` and read its `StepSkipped` output.
+A `Parallel` fails when a member fails, after the other members finish, and its error joins the members' errors. With `WithContinueOnError(true)` it succeeds instead: the failed member is left out of `Content` and `ParallelStepOutputs`, so check for the member's key in the next step, or give the member `WithSkipOnFailure(true)` and read its `StepSkipped` output. A member that panics fails like any other.
 </Warning>
 
 ## What the Caller Sees

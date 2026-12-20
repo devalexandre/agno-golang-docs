@@ -65,7 +65,7 @@ The sender address must be verified in SES. Without explicit credentials the def
 | `WithRegion(r string)` | Sets the AWS region (default us-east-1). |
 | `WithStaticCredentials(accessKeyID, secretAccessKey, sessionToken string)` | Uses fixed credentials instead of the default AWS chain. |
 | `WithCredentialsProvider(p aws.CredentialsProvider)` | Sets a custom AWS credentials provider. |
-| `WithBaseURL(u string)` | Overrides the endpoint (default https://email.<region>.amazonaws.com). |
+| `WithBaseURL(u string)` | Overrides the endpoint (default `https://email.<region>.amazonaws.com`). |
 | `WithTimeout(d time.Duration)` | Sets the HTTP timeout. |
 | `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |
 | `WithEnableSendEmail(v bool)` | Toggles SendEmail (default true). |

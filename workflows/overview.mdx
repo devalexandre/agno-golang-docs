@@ -117,6 +117,23 @@ go run main.go
 | Go function | `v2.NewStep(v2.WithExecutor(fn))`, or `fn` itself as a `v2.ExecutorFunc` |
 | Parallel, Condition, Loop, Router | `v2.NewParallel`, `v2.NewCondition`, `v2.NewLoop`, `v2.NewRouter` |
 
+## What Agno Go Adds
+
+The workflow engine follows Agno's model of steps, and uses Go for what Python does not offer:
+
+| Feature | What it does | Guide |
+|---------|--------------|-------|
+| Goroutine parallelism | Members of a `Parallel` run as goroutines, with `MaxConcurrency`, a timeout and fail-fast. A member that panics fails alone | [Parallel](/workflows/workflow-patterns/parallel-workflow) |
+| Race | `ParallelRace` returns the first member that succeeds and cancels the rest | [Race](/workflows/workflow-patterns/parallel-workflow#race) |
+| Flow builder | Build a workflow by chaining `Step`, `If`, `Else`, `Loop`, `Parallel` and `Router` calls | [Flow Builder](/workflows/workflow-patterns/flow-builder) |
+| Durable runs | Each finished step is saved, and a failed run resumes from the next step | [Durable Workflows](/workflows/durable-workflows) |
+| Step progress | Steps report progress while they run, nested and across retries | [Step Progress](/workflows/running-workflows#step-progress) |
+| WebSocket delivery | Events go straight to a WebSocket handler | [WebSocket Delivery](/workflows/running-workflows#websocket-delivery) |
+| Files | Documents enter the run, steps produce files, and the response collects them | [Files](/workflows/files) |
+| Built-in functions | Deterministic steps for JSON, URLs, CSV and files, with no model call | [Built-in Functions](/workflows/builtin-functions) |
+| Context cancellation | `Workflow.Run(ctx, ...)` stops every step when the context ends | [Cancellation](/workflows/running-workflows#cancellation-and-timeouts) |
+| Input redaction | `RedactInput` applies the input guardrails of every agent and team in the workflow before the input is stored | [Guardrails](/guardrails/overview) |
+
 ## Guides
 
 <CardGroup cols={3}>

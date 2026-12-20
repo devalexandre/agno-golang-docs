@@ -357,7 +357,7 @@ func main() {
       {/* ============================================
           QUICK START CARDS
           ============================================ */}
-      <div className="mt-12 grid w-full max-w-5xl grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="mt-12 grid w-full max-w-5xl grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         {/* Getting Started Card */}
         <a
           href="/introduction"
@@ -371,6 +371,22 @@ func main() {
           <h3 className="text-base font-semibold text-start text-zinc-900 dark:text-zinc-100">Get Started</h3>
           <p className="text-xs leading-relaxed text-start text-zinc-500 dark:text-zinc-400">
             Explore the SDK and build your first Agent.
+          </p>
+        </a>
+
+        {/* Workflows Card */}
+        <a
+          href="/workflows/overview"
+          className="group relative flex flex-col gap-2 rounded-xl border border-[#e5e7eb] dark:border-zinc-700 bg-[#f6f7f9] dark:bg-zinc-900 p-5 transition hover:border-[#e5e7eb] dark:hover:border-zinc-600"
+        >
+          <span className="pointer-events-none absolute -left-2 -top-2 h-4 w-4 border-l-2 border-t-2 border-[#00ADD8] opacity-0 transition-opacity group-hover:opacity-100" />
+          <span className="pointer-events-none absolute -right-2 -top-2 h-4 w-4 border-r-2 border-t-2 border-[#00ADD8] opacity-0 transition-opacity group-hover:opacity-100" />
+          <span className="pointer-events-none absolute -bottom-2 -left-2 h-4 w-4 border-b-2 border-l-2 border-[#00ADD8] opacity-0 transition-opacity group-hover:opacity-100" />
+          <span className="pointer-events-none absolute -bottom-2 -right-2 h-4 w-4 border-b-2 border-r-2 border-[#00ADD8] opacity-0 transition-opacity group-hover:opacity-100" />
+
+          <h3 className="text-base font-semibold text-start text-zinc-900 dark:text-zinc-100">Workflows</h3>
+          <p className="text-xs leading-relaxed text-start text-zinc-500 dark:text-zinc-400">
+            Steps on goroutines: parallel, race, durable runs and live progress.
           </p>
         </a>
 

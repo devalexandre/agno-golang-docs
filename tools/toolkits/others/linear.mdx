@@ -75,7 +75,7 @@ func main() {
 | `UpdateIssue` | Update the title of an issue by ID. |
 | `GetUserAssignedIssues` | Retrieve issues assigned to a user by user ID. |
 | `GetWorkflowIssues` | Retrieve issues within a workflow state by workflow state ID. |
-| `GetHighPriorityIssues` | Retrieve issues with a high priority (priority <= 2). |
+| `GetHighPriorityIssues` | Retrieve issues with a high priority (priority 2 or lower). |
 
 The model sees each function as `linear_tools_<Function>`. Use the short names with [`IncludeTools` / `ExcludeTools`](/tools/selecting-tools).
 

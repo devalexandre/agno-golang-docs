@@ -63,7 +63,7 @@ The toolkit uses the Neo4j HTTP Query API, so no Bolt driver is required.
 
 | Option | Description |
 | :--- | :--- |
-| `WithURI(u string)` | Sets the server URI (default NEO4J_URI, else bolt://localhost:7687). bolt:// and neo4j:// URIs are mapped to http://<host>:7474; http(s) URIs are used as-is. |
+| `WithURI(u string)` | Sets the server URI (default `NEO4J_URI`, else `bolt://localhost:7687`). `bolt://` and `neo4j://` URIs are mapped to `http://<host>:7474`; `http(s)` URIs are used as-is. |
 | `WithAuth(user, password string)` | Sets user and password (default NEO4J_USERNAME / NEO4J_PASSWORD). |
 | `WithDatabase(db string)` | Sets the database (default "neo4j"). |
 | `WithHTTPClient(c *http.Client)` | Replaces the HTTP client. |

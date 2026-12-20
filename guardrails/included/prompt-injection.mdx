@@ -51,7 +51,7 @@ The guardrail checks two lists. Phrases are matched case-insensitively as substr
 | List | Variable | Examples |
 |---|---|---|
 | Phrases | `guardrails.DefaultInjectionPhrases` | "ignore previous instructions", "developer mode", "system prompt", "jailbreak", "pretend you are", "do anything now", "reveal your instructions" |
-| Patterns | `guardrails.DefaultInjectionPatterns` | "ignore all prior rules" in its variants, requests to show the prompt, "you are now", "bypass the safety filter", fake `<|im_start|>` and `[INST]` delimiters |
+| Patterns | `guardrails.DefaultInjectionPatterns` | "ignore all prior rules" in its variants, requests to show the prompt, "you are now", "bypass the safety filter", fake `<\|im_start\|>` and `[INST]` delimiters |
 | SQL injection (opt-in) | `guardrails.SQLInjectionPatterns` | `' OR '`, `; DROP TABLE`, `UNION SELECT` |
 | Shell injection (opt-in) | `guardrails.CommandInjectionPatterns` | `$(`, backticks, `&&`, `; rm` |
 

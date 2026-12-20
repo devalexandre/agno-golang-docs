@@ -82,13 +82,27 @@ The three sources take about 300 ms together.
 |--------|---------|-------------|
 | `WithParallelName(name)` | `""` | Name of the group's output |
 | `WithParallelSteps(steps...)` | none | Members |
-| `WithMaxConcurrency(n)` | `10` | Members running at once |
+| `WithMaxConcurrency(n)` | `10` | Members running at once. `0` means no cap |
 | `WithParallelTimeout(seconds)` | none | Deadline for the group |
 | `WithFailFast(bool)` | `false` | Cancel the other members on the first failure |
-| `WithContinueOnError(bool)` | `false` | Count failed members in `Metadata["failure_count"]` |
+| `WithContinueOnError(bool)` | `false` | Keep going when members fail: the group succeeds with the outputs it has and counts the failures in `Metadata["failure_count"]` |
 | `WithCombineOutputs(bool)` | `true` | Set `Content` and `ParallelStepOutputs`. When `false`, the group has no content |
 
 `v2.ParallelGroup(steps...)` builds an unnamed group with defaults.
+
+## Race
+
+`v2.ParallelRace(steps...)` runs the members at the same time and returns the first one that succeeds. The others are cancelled. Use it to ask two providers, or two mirrors, and take whichever answers first.
+
+```go
+fastest := v2.ParallelRace(askOpenAI, askAnthropic, askGemini)
+```
+
+| Field | Value |
+|-------|-------|
+| `Content` | The winner's content, as it is |
+| `Metadata["winner"]` | The winner's name |
+| Error | Only when every member fails. It joins all their errors |
 
 ## Data Rules
 
@@ -96,7 +110,9 @@ The three sources take about 300 ms together.
 |------|--------|
 | Member input | Each member gets a copy of the group's input. Members do not see each other's outputs |
 | Output keys | The member's name. Unnamed functions get `<group>_func_<i>` |
-| Failed members | Left out of the output. The group does not fail. See [Retries and errors](/workflows/error-handling) |
+| Failed members | The group fails with the members' errors, after the others finish. With `WithFailFast(true)` it fails on the first error and cancels the rest. With `WithContinueOnError(true)` it succeeds and leaves the failed members out of the output. See [Retries and errors](/workflows/error-handling) |
+| Panics | A member that panics fails with `panic: <value>`, like any other error. The program keeps running |
+| Timeout | When `WithParallelTimeout` ends, the group returns `context.DeadlineExceeded` at once. Members that ignore the context finish in the background |
 | Shared state | Members run concurrently. Guard any shared variables with a mutex |
 
 ## Developer Resources
