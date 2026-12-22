@@ -1557,6 +1557,7 @@
               },
               {
                 "group": "Evals",
+                "tag": "NEW",
                 "pages": [
                   "evals/overview",
                   {
@@ -1579,6 +1580,7 @@
                   },
                   {
                     "group": "RAG",
+                    "tag": "NEW",
                     "pages": [
                       "evals/rag/overview",
                       "evals/rag/suite"
