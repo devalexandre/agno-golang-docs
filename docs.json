@@ -1576,6 +1576,13 @@
                     "pages": [
                       "evals/reliability/overview"
                     ]
+                  },
+                  {
+                    "group": "RAG",
+                    "pages": [
+                      "evals/rag/overview",
+                      "evals/rag/suite"
+                    ]
                   }
                 ]
               },

@@ -1,0 +1,115 @@
+---
+title: RAG Eval Suites
+sidebarTitle: Suites and CLI
+description: Gate RAG quality in CI with suite.yaml profiles, min and max_drop limits, a baseline, and the agno-eval CLI exit codes.
+keywords: [rag evals, ci, agno-eval, suite, baseline, max_drop, exit codes]
+---
+
+A suite runs a profile of evaluations, compares the metrics with limits and with the last passed run, and returns an exit code for CI.
+
+```yaml evals/suite.yaml
+golden: evals/golden.yaml
+baseline: evals/baseline.json
+
+setup:
+  docs: docs
+  retriever: { type: qdrant, host: localhost, port: 6334, collection: docs, search: hybrid }
+  embedder:  { provider: ollama, model: nomic-embed-text, dimensions: 768 }
+  generator: { provider: ollama, model: llama3.1:8b }
+  judge:     { provider: anthropic, model: claude-opus-5-5 }
+
+profiles:
+  pr:
+    tags: [smoke]
+    check_golden: true
+    retrieval:
+      k: 5
+      min:      { hit: 0.90, mrr: 0.70 }
+      max_drop: { hit: 0.02, mrr: 0.03 }
+  nightly:
+    check_golden: true
+    retrieval:
+      min: { hit: 0.85, ndcg: 0.70 }
+    faithfulness:
+      min: { score: 0.85 }
+    correctness:
+      min: { avg_score: 7 }
+```
+
+```bash
+go install github.com/devalexandre/agno-golang/cmd/agno-eval@latest
+agno-eval lock
+agno-eval run --profile pr --json out.json --markdown report.md
+```
+
+## Limits
+
+| Key | Fails when |
+|-----|------------|
+| `min` | The metric is below the limit |
+| `max_drop` | The metric fell more than the limit from the baseline, over the cases both runs have |
+| `check_golden` | A cited chunk changed, moved, disappeared or is not locked |
+
+| Evaluation | Metrics |
+|------------|---------|
+| `retrieval` | `hit`, `recall`, `mrr`, `ndcg` |
+| `faithfulness` | `score` |
+| `correctness` | `avg_score` (1 to 10, from `AccuracyEval` on cases with `expected_answer`) |
+
+Faithfulness and correctness judge the same generated answer. A baseline taken with another `k` is not compared.
+
+## Exit Codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | Every gate passed |
+| 1 | A metric is below `min` or dropped more than `max_drop` |
+| 2 | The run failed: invalid YAML, database or judge unavailable |
+| 3 | The golden set needs review. Wins over 1. |
+
+## Commands
+
+| Command | Does |
+|---------|------|
+| `agno-eval lock` | Writes `golden.lock` with the hash of each cited chunk |
+| `agno-eval check` | Compares the cited chunks with the lock. Exit 3 if any needs review. |
+| `agno-eval run --profile pr` | Runs a profile. `--json` and `--markdown` write reports, `-` means stdout. |
+| `agno-eval baseline --from out.json` | Promotes a passed run to the baseline. Refuses failed runs. |
+| `agno-eval new-case "question"` | Shows the top 10 chunks and prints a case to paste into the golden set |
+
+Every command takes `--suite` (default `evals/suite.yaml`), `--golden` and `--docs`.
+
+## Setup
+
+| Component | Options |
+|-----------|---------|
+| `retriever.type` | `keyword` (in memory, over `docs`), `qdrant` |
+| `embedder.provider` | `ollama` |
+| `generator.provider`, `judge.provider` | `ollama`, `anthropic` (`ANTHROPIC_API_KEY`, default `claude-opus-5-5`), `openai` (`OPENAI_API_KEY`) |
+| `chunker.strategy` | Any agno strategy, for example `MarkdownChunker`. Default: blank-line paragraphs. |
+| `chunk_ids` | `path#n` (default) or `agno` (`path_chunk_n`) |
+
+For other components, build an `eval.Suite` in Go. `setup` only matters to the CLI.
+
+## GitHub Actions
+
+```yaml .github/workflows/rag-eval.yml
+on: pull_request
+jobs:
+  rag-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - run: go run github.com/devalexandre/agno-golang/cmd/agno-eval@latest run --profile pr --markdown report.md
+      - if: always()
+        run: cat report.md >> "$GITHUB_STEP_SUMMARY"
+```
+
+A nightly job that judges with Claude needs `ANTHROPIC_API_KEY` as a secret.
+
+## Developer Resources
+
+- [RAG evals overview](/evals/rag/overview)
+- [cookbook/eval/rag](https://github.com/devalexandre/agno-golang/tree/main/cookbook/eval/rag)
