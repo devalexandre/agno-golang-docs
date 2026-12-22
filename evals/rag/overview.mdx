@@ -1,0 +1,157 @@
+---
+title: RAG Evals
+sidebarTitle: Overview
+description: Score retrieval with hit@k, recall@k, MRR and NDCG@k against a golden set, lock the cited chunks, and judge answer faithfulness.
+keywords: [rag evals, retrieval evals, golden set, recall@k, mrr, ndcg, faithfulness, llm as a judge]
+---
+
+`eval.RetrievalEval` checks whether the search returns the chunks that answer each question in a golden set. It needs no model.
+
+```go retrieval_eval.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/devalexandre/agno-golang/agno/eval"
+)
+
+func main() {
+	ctx := context.Background()
+
+	golden, err := eval.LoadGoldenSet("evals/golden.yaml")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	chunks, err := eval.FromDir("docs", eval.SplitParagraphs).Chunks(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	r := &eval.RetrievalEval{
+		Retriever:    eval.KeywordRetriever(chunks), // or eval.FromKnowledge(kb), eval.FromVectorDB(db)
+		Golden:       golden,
+		K:            5,
+		PrintSummary: true,
+	}
+	if _, err := r.Run(ctx); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+```text
+Retrieval: 6 cases, k=3
+  hit@3     1.000
+  recall@3  1.000
+  MRR       0.917
+  NDCG@3    0.938
+```
+
+## The Golden Set
+
+```yaml evals/golden.yaml
+name: handbook
+k: 5
+cases:
+  - id: deploy-staging
+    query: how do I deploy the service to staging?
+    relevant:
+      - { id: "deploy.md#1", grade: 3 }
+      - { id: "deploy.md#2", grade: 1 }
+    expected_answer: Run make deploy.
+    tags: [smoke, deploy]
+```
+
+| Field | Description |
+|-------|-------------|
+| `id` | Unique and stable. Baselines compare cases by ID. |
+| `query` | The question, as users ask it. |
+| `relevant` | Chunk IDs that answer it. `grade` 0 to 3, default 1. Grades only affect NDCG. |
+| `expected_answer` | Optional. Enables correctness scoring in a suite. |
+| `tags` | Select cases per profile, for example a `smoke` set for pull requests. |
+
+`LoadGoldenSet` reports every problem at once: duplicate IDs, cases without relevant chunks, grades out of range, misspelled fields.
+
+The indexer must store a deterministic `Document.ID`. agno's chunkers name chunks `<document ID>_chunk_<n>`. `RetrievalEval` fails when a result has an empty ID.
+
+## Metrics
+
+| Metric | Name in limits | Meaning |
+|--------|----------------|---------|
+| hit@k | `hit` | 1 if any relevant chunk is in the top k |
+| recall@k | `recall` | Share of the relevant chunks in the top k |
+| MRR | `mrr` | 1 / rank of the first relevant chunk, 0 if none |
+| NDCG@k | `ndcg` | Ranking quality with grades: gain 2^g − 1, discount log2(rank + 1) |
+
+## Retrievers
+
+| Retriever | Use |
+|-----------|-----|
+| `eval.FromKnowledge(kb)` | An agno `knowledge.Knowledge` |
+| `eval.FromVectorDB(db)` | Any agno vector database |
+| `eval.KeywordRetriever(chunks)` | BM25 in memory. No database. A floor to compare a vector store with. |
+| `eval.RetrieverFunc` | Your own search |
+
+## Lock the Cited Chunks
+
+When a cited paragraph is edited, the case may be wrong while the metrics still pass. `golden.lock` stores a SHA-256 of each cited chunk, with whitespace normalized.
+
+```go
+src := eval.FromDir("docs", eval.SplitParagraphs)
+
+lock, _ := eval.LockGolden(ctx, golden, src)
+eval.WriteLock(eval.LockPath("evals/golden.yaml"), lock) // evals/golden.lock, commit it
+
+report, _ := eval.CheckGolden(ctx, golden, lock, src)
+report.Print(os.Stdout)
+if report.NeedsReview() {
+	os.Exit(3)
+}
+```
+
+| State | Meaning | Action |
+|-------|---------|--------|
+| `ok` | Same ID, same text | None |
+| `changed` | Same ID, different text | Reread the case, update it, lock again |
+| `moved` | Same text under another ID | Use the suggested ID |
+| `missing` | ID and text are gone | Find the new chunk or drop the case |
+| `unlocked` | Cited but not locked yet | Run lock |
+
+Use the indexer's chunker: `eval.ChunkerFromStrategy(strategy)` adapts any agno chunking strategy. Chunks are named `path#n` by default, or `path_chunk_n` with `eval.WithChunkID(eval.AgnoChunkID)`.
+
+## Faithfulness
+
+`eval.FaithfulnessEval` retrieves the chunks, generates an answer, and asks a judge to split it into claims and name the chunk that supports each.
+
+```go
+ollamaModel, _ := ollama.NewOllamaChat(models.WithID("llama3.1:8b"))
+claude, _ := anthropic.NewAnthropic(models.WithID("claude-opus-5-5")) // reads ANTHROPIC_API_KEY
+
+f := &eval.FaithfulnessEval{
+	Retriever:    retriever,
+	Generate:     eval.ModelGenerator(ollamaModel, ""),
+	Judge:        eval.WithoutSampling(claude),
+	Golden:       golden,
+	Tags:         []string{"smoke"},
+	PrintSummary: true,
+}
+res, err := f.Run(ctx)
+```
+
+The case score is supported claims divided by claims.
+
+| Situation | Result |
+|-----------|--------|
+| A claim cites a chunk that was not retrieved | Counted as unsupported |
+| The answer has no factual claims ("I don't know") | Score 1 |
+| The judge returns no JSON, broken JSON or nothing | Error |
+
+Claude models reject sampling parameters. `eval.WithoutSampling` drops the temperature the judge sends. Use a stronger model as judge than the one that answers.
+
+## Developer Resources
+
+- [Suites and the agno-eval CLI](/evals/rag/suite)
+- [cookbook/eval/rag](https://github.com/devalexandre/agno-golang/tree/main/cookbook/eval/rag)

@@ -1,11 +1,11 @@
 ---
 title: What is Evals
-description: Measure the accuracy, performance, and reliability of your agents with the eval package.
+description: Measure the accuracy, performance, and reliability of your agents, and the retrieval and faithfulness of RAG pipelines, with the eval package.
 sidebarTitle: Overview
 keywords: [evals, accuracy evals, performance evals, reliability evals, agent evals, llm as a judge]
 ---
 
-The `eval` package measures agents along three dimensions: how close the answer is to the expected one, how fast and memory-hungry a piece of code is, and whether the expected tools were called.
+The `eval` package measures agents along three dimensions: how close the answer is to the expected one, how fast and memory-hungry a piece of code is, and whether the expected tools were called. For RAG pipelines it also scores retrieval against a golden set and the faithfulness of answers.
 
 ```go quick_eval.go
 package main
@@ -74,6 +74,9 @@ The agent runs three times. A judge model scores each answer from 1 to 10 agains
 | [Accuracy](/evals/accuracy/overview) | How close the output is to an expected output (score 1-10) | Yes, as judge | `eval.AccuracyEval` |
 | [Performance](/evals/performance/overview) | Latency and memory allocated by any function | No | `eval.PerformanceEval` |
 | [Reliability](/evals/reliability/overview) | Whether the expected tool calls happened, with the expected arguments | No | `eval.ReliabilityEval` |
+| [Retrieval](/evals/rag/overview) | Whether the search returns the chunks that answer each golden question (hit@k, recall@k, MRR, NDCG@k) | No | `eval.RetrievalEval` |
+| [Faithfulness](/evals/rag/overview#faithfulness) | Whether every claim of a RAG answer comes from the retrieved chunks | Yes, as judge | `eval.FaithfulnessEval` |
+| [Suite](/evals/rag/suite) | Gates over the RAG evals with limits and a baseline, for CI | Depends on the profile | `eval.Suite`, `agno-eval` |
 
 ## Common Fields
 
