@@ -80,7 +80,7 @@ Faithfulness and correctness judge the same generated answer. The result records
 | `agno-eval baseline --from out.json` | Promotes a passed run to the baseline. Refuses failed runs. |
 | `agno-eval new-case "question"` | Shows the top 10 chunks and prints a case to paste, with every chunk commented out to uncomment by hand |
 
-Every command takes `--suite` (default `evals/suite.yaml`), `--golden` and `--docs`.
+Every command takes `--suite` (default `evals/suite.yaml`), `--golden`, `--docs` and `--color` (`auto`, `always` or `never`). The text report is colored, with a bar per metric, only on a terminal: logs, files and pipes get plain text, and `NO_COLOR` turns colors off.
 
 ## Setup
 

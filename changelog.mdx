@@ -10,6 +10,17 @@ Install the latest release:
 go get github.com/devalexandre/agno-golang@latest
 ```
 
+<Update label="v0.5.2" description="December 2026">
+  **Qdrant keyword and hybrid search work.**
+
+  - [Keyword search](/knowledge/vector-stores/qdrant/overview#keyword-and-hybrid-search) ranks chunks with BM25 over a full-text index on `content`. Before, it matched the whole query as one string and found nothing for a question, so hybrid search returned the vector results.
+  - Hybrid search fuses vector and keyword results with Reciprocal Rank Fusion. `HybridVectorWeight` sets the vector side's weight (default 0.7).
+  - The index folds accents: `configuracao` finds `Configuração`.
+  - The `agno-eval` report has colors and a bar per metric on a terminal. `--color auto|always|never`; `NO_COLOR` is respected.
+  - Qdrant `GetCount` returns the exact number of points (it returned at most 1).
+  - Qdrant Go client 1.21.0.
+</Update>
+
 <Update label="v0.5.1" description="December 2026">
   **Fixes to the RAG evals.**
 
