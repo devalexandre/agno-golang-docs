@@ -71,12 +71,32 @@ The Go client talks to the gRPC port (`6334`). `Create` creates the collection w
 | `Port` | `int` | | gRPC port, usually `6334` |
 | `Collection` | `string` | `documents` | Collection name |
 | `Embedder` | `embedder.Embedder` | `nil` | Embedder for documents and queries |
-| `SearchType` | `vectordb.SearchType` | `vector` | `vector`, `keyword` (text match on `content`) or `hybrid` (rank-weighted 70% vector, 30% keyword) |
+| `SearchType` | `vectordb.SearchType` | `vector` | `vector`, `keyword` (BM25 over the full-text index on `content`) or `hybrid` (both, fused by rank) |
 | `Distance` | `vectordb.Distance` | `cosine` | `cosine`, `l2`/`euclidean` (Euclid) or `max_inner_product`/`dot` (Dot) |
+| `KeywordCandidates` | `int` | `1000` | Most points keyword search reads back before ranking them |
+| `HybridVectorWeight` | `float64` | `0.7` | Weight of the vector side in hybrid search; keyword gets the rest |
 
 <Note>
 `QdrantConfig` has no API key or TLS option, so Qdrant Cloud clusters that require authentication are not reachable with this store yet.
 </Note>
+
+## Keyword and Hybrid Search
+
+`Create` adds a full-text index on `content` (word tokenizer, lowercase, accents folded). Collections created by an older version get the index on the first keyword search.
+
+Keyword search drops stopwords from the query, asks Qdrant for the points that contain at least one remaining term, and ranks them with BM25. Terms found in more than half of the collection are left out of the candidate selection when rarer terms exist, so a word like `agent` does not flood the results. An exact term such as an error code or a field name is found even when the embedding misses it.
+
+Hybrid search runs both searches and fuses them with Reciprocal Rank Fusion: each list adds `weight / (60 + rank)` to a chunk's score. A chunk found by both lists usually beats the first place of only one.
+
+The `agno-eval` suite measured it on 1701 chunks of the Agno docs and 21 golden questions, k=5:
+
+| Search | hit@5 | recall@5 | MRR | NDCG@5 |
+|--------|-------|----------|-----|--------|
+| vector | 0.762 | 0.619 | 0.599 | 0.495 |
+| keyword | 0.905 | 0.802 | 0.655 | 0.637 |
+| hybrid (0.7 vector) | 0.810 | 0.683 | 0.615 | 0.566 |
+
+Measure on your own golden set before choosing: see [RAG evals](/evals/rag/overview). Runnable example: `cookbook/vectordb/qdrant_hybrid`.
 
 ## Qdrant-Specific Methods
 
