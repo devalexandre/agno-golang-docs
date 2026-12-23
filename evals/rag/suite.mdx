@@ -1,4 +1,5 @@
 ---
+tag: "NEW"
 title: RAG Eval Suites
 sidebarTitle: Suites and CLI
 description: Gate RAG quality in CI with suite.yaml profiles, min and max_drop limits, a baseline, and the agno-eval CLI exit codes.
@@ -15,7 +16,7 @@ setup:
   docs: docs
   retriever: { type: qdrant, host: localhost, port: 6334, collection: docs, search: hybrid }
   embedder:  { provider: ollama, model: nomic-embed-text, dimensions: 768 }
-  generator: { provider: ollama, model: llama3.1:8b }
+  generator: { provider: ollama, model: qwen3.5:4b, num_ctx: 8192 }
   judge:     { provider: anthropic, model: claude-opus-5-5 }
 
 profiles:
@@ -28,6 +29,7 @@ profiles:
       max_drop: { hit: 0.02, mrr: 0.03 }
   nightly:
     check_golden: true
+    max_error_rate: 0.1
     retrieval:
       min: { hit: 0.85, ndcg: 0.70 }
     faithfulness:
@@ -49,6 +51,7 @@ agno-eval run --profile pr --json out.json --markdown report.md
 | `min` | The metric is below the limit |
 | `max_drop` | The metric fell more than the limit from the baseline, over the cases both runs have |
 | `check_golden` | A cited chunk changed, moved, disappeared or is not locked |
+| `max_error_rate` | More than this share of cases failed after a retry (default 0.1). Failed cases below it are reported and left out. Exit 2. |
 
 | Evaluation | Metrics |
 |------------|---------|
@@ -56,7 +59,7 @@ agno-eval run --profile pr --json out.json --markdown report.md
 | `faithfulness` | `score` |
 | `correctness` | `avg_score` (1 to 10, from `AccuracyEval` on cases with `expected_answer`) |
 
-Faithfulness and correctness judge the same generated answer. A baseline taken with another `k` is not compared.
+Faithfulness and correctness judge the same generated answer. The result records the retriever, embedder, chunker, generator and judge. `max_drop` does not compare with a baseline taken with another `k` or other components.
 
 ## Exit Codes
 
@@ -75,7 +78,7 @@ Faithfulness and correctness judge the same generated answer. A baseline taken w
 | `agno-eval check` | Compares the cited chunks with the lock. Exit 3 if any needs review. |
 | `agno-eval run --profile pr` | Runs a profile. `--json` and `--markdown` write reports, `-` means stdout. |
 | `agno-eval baseline --from out.json` | Promotes a passed run to the baseline. Refuses failed runs. |
-| `agno-eval new-case "question"` | Shows the top 10 chunks and prints a case to paste into the golden set |
+| `agno-eval new-case "question"` | Shows the top 10 chunks and prints a case to paste, with every chunk commented out to uncomment by hand |
 
 Every command takes `--suite` (default `evals/suite.yaml`), `--golden` and `--docs`.
 
@@ -86,8 +89,9 @@ Every command takes `--suite` (default `evals/suite.yaml`), `--golden` and `--do
 | `retriever.type` | `keyword` (in memory, over `docs`), `qdrant` |
 | `embedder.provider` | `ollama` |
 | `generator.provider`, `judge.provider` | `ollama`, `anthropic` (`ANTHROPIC_API_KEY`, default `claude-opus-5-5`), `openai` (`OPENAI_API_KEY`) |
-| `chunker.strategy` | Any agno strategy, for example `MarkdownChunker`. Default: blank-line paragraphs. |
-| `chunk_ids` | `path#n` (default) or `agno` (`path_chunk_n`) |
+| `num_ctx` | Ollama context window for the generator and the judge, such as `8192`. The default cuts long prompts silently. |
+| `chunker.strategy` | A deterministic agno strategy, for example `MarkdownChunker`. Chunks keep the strategy's IDs. Default: blank-line paragraphs. |
+| `chunk_ids` | Without a chunker: `path#n` (default) or `agno` (`path_chunk_n`). With one: the strategy's IDs, or `path#n` |
 
 For other components, build an `eval.Suite` in Go. `setup` only matters to the CLI.
 

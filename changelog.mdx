@@ -10,6 +10,25 @@ Install the latest release:
 go get github.com/devalexandre/agno-golang@latest
 ```
 
+<Update label="v0.5.1" description="December 2026">
+  **Fixes to the RAG evals.**
+
+  - Faithfulness counts a claim as supported only when the judge cites a chunk that was in the context. A "supported" claim with no chunk no longer raises the score.
+  - A case that fails (judge timeout, broken JSON) is retried once, then reported and left out of the metrics. A suite fails with exit 2 only above `max_error_rate` (default 0.1).
+  - The suite result records the retriever, embedder, chunker, generator and judge. `max_drop` does not compare with a baseline taken with other components.
+  - `golden.lock` reports a move only within the same file. `eval.FromDirStrategy` keeps the chunker's own IDs (including `PageChunker`'s `path_n`), returns its errors, and refuses chunkers that do not split the same way twice.
+  - `num_ctx` for Ollama models in `suite.yaml`. `new-case` leaves every chunk commented out. The keyword retriever ignores accents and indexes the docs once.
+</Update>
+
+<Update label="v0.5.0" description="December 2026">
+  **RAG evals and the `agno-eval` CLI.**
+
+  - [RAG evals](/evals/rag/overview): hit@k, recall@k, MRR and NDCG@k against a golden set of questions and the chunks that answer them.
+  - `golden.lock` notices when a cited chunk changes, moves or disappears.
+  - Faithfulness: a judge checks each claim of the answer against the retrieved chunks. Ollama can answer while Claude Opus judges.
+  - [Suites and the `agno-eval` CLI](/evals/rag/suite): `min` and `max_drop` limits against a baseline, with exit codes for CI.
+</Update>
+
 <Update label="v0.4.1" description="December 2026">
   **Go concurrency for teams and tools.** This is the release v0.4.0 announced, and it includes everything in v0.3.0.
 

@@ -1,4 +1,5 @@
 ---
+tag: "NEW"
 title: RAG Evals
 sidebarTitle: Overview
 description: Score retrieval with hit@k, recall@k, MRR and NDCG@k against a golden set, lock the cited chunks, and judge answer faithfulness.
@@ -92,15 +93,20 @@ The indexer must store a deterministic `Document.ID`. agno's chunkers name chunk
 |-----------|-----|
 | `eval.FromKnowledge(kb)` | An agno `knowledge.Knowledge` |
 | `eval.FromVectorDB(db)` | Any agno vector database |
-| `eval.KeywordRetriever(chunks)` | BM25 in memory. No database. A floor to compare a vector store with. |
+| `eval.KeywordRetriever(chunks)` | BM25 in memory. No database. Ignores case and accents. A floor to compare a vector store with. |
 | `eval.RetrieverFunc` | Your own search |
+
+A failed search is tried once more. A case that still fails keeps `Error` set and is left out of the metrics. `MaxErrorRate` sets how many may fail before `Run` returns an error. 0 stops at the first.
 
 ## Lock the Cited Chunks
 
 When a cited paragraph is edited, the case may be wrong while the metrics still pass. `golden.lock` stores a SHA-256 of each cited chunk, with whitespace normalized.
 
 ```go
-src := eval.FromDir("docs", eval.SplitParagraphs)
+src, err := eval.FromDirStrategy("docs", chunking.NewMarkdownChunking(1500, 0))
+if err != nil {
+	log.Fatal(err)
+}
 
 lock, _ := eval.LockGolden(ctx, golden, src)
 eval.WriteLock(eval.LockPath("evals/golden.yaml"), lock) // evals/golden.lock, commit it
@@ -116,18 +122,28 @@ if report.NeedsReview() {
 |-------|---------|--------|
 | `ok` | Same ID, same text | None |
 | `changed` | Same ID, different text | Reread the case, update it, lock again |
-| `moved` | Same text under another ID | Use the suggested ID |
+| `moved` | Same text under another ID of the same file | Use the suggested ID |
 | `missing` | ID and text are gone | Find the new chunk or drop the case |
 | `unlocked` | Cited but not locked yet | Run lock |
 
-Use the indexer's chunker: `eval.ChunkerFromStrategy(strategy)` adapts any agno chunking strategy. Chunks are named `path#n` by default, or `path_chunk_n` with `eval.WithChunkID(eval.AgnoChunkID)`.
+Old text found only in another file, such as a repeated paragraph, gives `changed` or `missing` with that file as a hint.
+
+| Source | Chunk names |
+|--------|-------------|
+| `eval.FromDirStrategy(root, strategy)` | The strategy's own: `path_chunk_n` for the base chunkers, `path_n` from 1 for `PageChunker` |
+| `eval.FromDir(root, eval.SplitParagraphs)` | `path#n`, or `path_chunk_n` with `eval.WithChunkID(eval.AgnoChunkID)` |
+
+`FromDirStrategy` returns the strategy's errors. It refuses `AgenticChunker` and `SemanticChunker`, which split the same text differently on each run.
 
 ## Faithfulness
 
 `eval.FaithfulnessEval` retrieves the chunks, generates an answer, and asks a judge to split it into claims and name the chunk that supports each.
 
 ```go
-ollamaModel, _ := ollama.NewOllamaChat(models.WithID("llama3.1:8b"))
+ollamaModel, _ := ollama.NewOllamaChat(
+	models.WithID("qwen3.5:4b"),
+	models.WithClientParams(map[string]interface{}{"num_ctx": 8192}), // Ollama cuts longer prompts silently
+)
 claude, _ := anthropic.NewAnthropic(models.WithID("claude-opus-5-5")) // reads ANTHROPIC_API_KEY
 
 f := &eval.FaithfulnessEval{
@@ -146,10 +162,11 @@ The case score is supported claims divided by claims.
 | Situation | Result |
 |-----------|--------|
 | A claim cites a chunk that was not retrieved | Counted as unsupported |
+| The judge says supported but cites no chunk | Counted as unsupported |
 | The answer has no factual claims ("I don't know") | Score 1 |
-| The judge returns no JSON, broken JSON or nothing | Error |
+| The judge returns no JSON, broken JSON or nothing | Retried once, then the case keeps `Error` and is left out |
 
-Claude models reject sampling parameters. `eval.WithoutSampling` drops the temperature the judge sends. Use a stronger model as judge than the one that answers.
+Claude models reject sampling parameters. `eval.WithoutSampling` drops the temperature the judge sends. Use a stronger model as judge than the one that answers: a model judging its own answers is too lenient.
 
 ## Developer Resources
 
